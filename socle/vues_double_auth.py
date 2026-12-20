@@ -20,7 +20,7 @@ from django.utils.translation import gettext_lazy
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from . import debit
+from . import debit, demo
 from . import double_auth as da
 from .droits import journaliser
 from .forms import ConnexionForm, PastilleUnique
@@ -94,6 +94,9 @@ def neuf(request):
 
 class Connexion(LoginView):
     authentication_form = ConnexionForm
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(**kwargs) | ({"demo": demo} if settings.DEMO else {})
 
     def form_valid(self, form):
         """Avec un second facteur, personne n'est connecté avant la vérification."""

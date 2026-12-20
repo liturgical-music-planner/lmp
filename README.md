@@ -13,6 +13,19 @@ LMP est en version bêta.
 
 Dépôts liés : [documentation](https://github.com/liturgical-music-planner/docs) et [site web](https://github.com/liturgical-music-planner/website).
 
+## Essayer la démo
+
+Sans rien installer : <https://demo.liturgicalmusicplanner.org>
+
+| Pour voir l'application comme | Adresse e-mail | Mot de passe |
+| --- | --- | --- |
+| un responsable | `chef@exemple.org` | `un-mot-de-passe-long` |
+| une musicienne | `claire@exemple.org` | `un-mot-de-passe-long` |
+
+Pour voir ce que reçoit une personne extérieure, sans compte : [ouvrir son lien d'essai](https://demo.liturgicalmusicplanner.org/planning/access/lien-de-demonstration-d-un-exterieur-0000/).
+
+La démo se consulte seulement : rien ne peut y être modifié et aucun e-mail n'est envoyé. Les noms sont inventés, et les données sont remises à zéro chaque nuit.
+
 ## Fonctions
 
 - **Planning** : offices, affectations, absences, calendrier liturgique, liens d'accès, agenda.

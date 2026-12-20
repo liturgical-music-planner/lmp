@@ -47,7 +47,7 @@ def bloque(request):
 
 def echec(request):
     """Un mot de passe ou un code refusé."""
-    if compter(request, "echecs", ECHECS_DUREE) == ECHECS_MAX:
+    if compter(request, "echecs", ECHECS_DUREE) == ECHECS_MAX and not settings.DEMO:  # démo : journal visible des visiteurs
         detail = _("%d essais refusés depuis une même adresse") % ECHECS_MAX
         journaliser(_("Sans compte"), _("Connexion bloquée quelques minutes"), _("Une adresse IP"), detail, Journal.Niveau.CRITICAL)
 

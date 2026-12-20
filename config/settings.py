@@ -8,6 +8,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = environ["CLE_SECRETE"]
 DEBUG = environ.get("DEBUG") == "1"
+# Site de démonstration public : consultation seulement (socle/demo.py).
+DEMO = environ.get("DEMO") == "1"
 
 URL_PUBLIQUE = environ.get("URL_PUBLIQUE", "http://localhost:8000").rstrip("/")
 _url = urlsplit(URL_PUBLIQUE)
@@ -51,6 +53,7 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    "socle.demo.consultation_seulement",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -144,6 +147,9 @@ EMAIL_USE_SSL = EMAIL_PORT == 465
 EMAIL_USE_TLS = bool(EMAIL_HOST_USER) and not EMAIL_USE_SSL
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = environ.get("SMTP_EXPEDITEUR") or EMAIL_HOST_USER or "webmaster@localhost"
+if DEMO:  # aucun e-mail ne part, quelles que soient les variables SMTP_*
+    EMAIL_HOST = ""
+    EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
 
 # Les erreurs vont dans `docker compose logs`, même sans DEBUG.
 LOGGING = {

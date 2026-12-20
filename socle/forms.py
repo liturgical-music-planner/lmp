@@ -16,7 +16,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from PIL import Image
 
-from . import debit, donnees
+from . import debit, demo, donnees
 from .confirmations import ACTIONS
 from .droits import catalogue, code, dernier_administrateur, droits, journaliser, par_categorie
 from .emails import CHOIX, CONFIRMABLES, ETATS, GROUPES, HTML_MAX, LIENS_MAX, MODELES, ORANGE, ORIGINE, PIED_MAX, ROUGE, VERT, action, actuel, envoyer_compte, lien_valide, permises, reglages, variables_inconnues, verifier_html
@@ -97,15 +97,18 @@ class ConnexionForm(AuthenticationForm):
 
     # Limite : compteur en mémoire, juste tant que gunicorn n'a qu'un processus ; sinon, cache partagé.
     def clean(self):
-        cle = f"connexion:{hash(self.cleaned_data.get('username', '').lower())}"
-        if cache.get(cle, 0) >= ESSAIS_MAX or debit.bloque(self.request):
+        saisi = self.cleaned_data.get("username", "").lower()
+        cle = f"connexion:{hash(saisi)}"
+        # Démo : ses identifiants sont publics, un visiteur ne doit pas pouvoir les bloquer pour tous (l'IP, si).
+        partage = settings.DEMO and saisi in (demo.CHEF, demo.MUSICIEN)
+        if (not partage and cache.get(cle, 0) >= ESSAIS_MAX) or debit.bloque(self.request):
             raise ValidationError(_("Trop d'essais. Réessayez dans quelques minutes."))
         try:
             donnees = super().clean()
         except ValidationError:
             debit.echec(self.request)
             cache.add(cle, 0, BLOCAGE)
-            if cache.incr(cle) == ESSAIS_MAX:
+            if cache.incr(cle) == ESSAIS_MAX and not settings.DEMO:  # démo : rien au journal
                 detail = _("%d mots de passe refusés de suite") % ESSAIS_MAX
                 email = self.cleaned_data.get("username", "")
                 journaliser(_("Sans compte"), _("Connexion bloquée quelques minutes"), email, detail, Niveau.CRITICAL)
