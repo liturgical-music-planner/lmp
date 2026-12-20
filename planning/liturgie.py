@@ -1,0 +1,305 @@
+"""Calendrier liturgique romain, calculé sans service externe.
+
+Le temps liturgique (dimanches, féries, Semaine sainte…) est calculé ici. Les solennités, fêtes et
+mémoires viennent de la base, où chaque instance les modifie (voir `Celebration`).
+"""
+
+from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
+
+from django.utils.translation import gettext as _
+
+from .models import Celebration
+
+Rang, Regle, Couleur = Celebration.Rang, Celebration.Regle, Celebration.Couleur
+
+# Préséance, du plus fort au plus faible, d'après la table des jours liturgiques.
+TRIDUUM, MOBILE, GRAND_JOUR, DIMANCHE, FERIE_FORTE, FERIE = 1, 2, 3, 6, 9, 13
+PRESEANCE = {
+    Rang.SOLENNITE: 4,
+    Rang.DEFUNTS: 4,
+    Rang.FETE_SEIGNEUR: 5,
+    Rang.FETE: 7,
+    Rang.MEMOIRE: 10,
+    Rang.FACULTATIVE: 12,
+}
+
+
+@dataclass
+class Jour:
+    date: date
+    nom: str
+    couleur: str
+    preseance: int
+    annee: str = ""
+    celebration: Celebration | None = None
+    facultatives: list = field(default_factory=list)
+
+    def get_couleur_display(self):
+        return Couleur(self.couleur).label
+
+    @property
+    def couleurs(self):
+        """Couleur du jour, puis celles que les facultatives permettent (en Carême et avant Noël, celle du temps)."""
+        autres = [self.couleur if self.preseance == FERIE_FORTE else c.couleur for c in self.facultatives]
+        return list(dict.fromkeys([self.couleur, *autres]))
+
+    def get_couleurs_display(self):
+        return " / ".join(str(Couleur(c).label) for c in self.couleurs)
+
+    @property
+    def fond_signet(self):
+        """Fond du signet : parts égales si plusieurs couleurs sont possibles, sinon vide (la classe de la couleur suffit)."""
+        n = len(self.couleurs)
+        if n < 2:
+            return ""
+        parts = ", ".join(f"var(--k-{c}) {i * 100 // n}% {(i + 1) * 100 // n}%" for i, c in enumerate(self.couleurs))
+        return f"linear-gradient(90deg, {parts})"
+
+
+def jours(n):
+    return timedelta(days=n)
+
+
+def paques(annee):
+    """Dimanche de Pâques, calendrier grégorien (algorithme de Meeus)."""
+    a, (b, c) = annee % 19, divmod(annee, 100)
+    d, e = divmod(b, 4)
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    m = (32 + 2 * e + 2 * i - h - k) % 7
+    n = (a + 11 * h + 22 * m) // 451
+    mois, jour = divmod(h + m - 7 * n + 114, 31)
+    return date(annee, mois, jour + 1)
+
+
+def dimanche_avant(jour):
+    """Ce jour s'il est un dimanche, sinon le dimanche précédent."""
+    return jour - jours((jour.weekday() + 1) % 7)
+
+
+def avent(annee):
+    return dimanche_avant(date(annee, 12, 24)) - jours(21)
+
+
+def bapteme(annee):
+    """Dimanche après l'Épiphanie ; le lundi si celle-ci tombe le 7 ou le 8 janvier."""
+    dimanche = dimanche_avant(date(annee, 1, 13))
+    return dimanche if dimanche.day > 8 else dimanche + jours(1)
+
+
+def date_dans(celebration, annee):
+    """Date normale d'une célébration cette année-là, avant report éventuel."""
+    if celebration.regle == Regle.PAQUES:
+        return paques(annee) + jours(celebration.decalage)
+    if celebration.regle == Regle.BAPTEME:
+        return bapteme(annee)
+    if celebration.regle == Regle.FAMILLE:
+        dimanche = dimanche_avant(date(annee, 12, 31))
+        return dimanche if dimanche.day > 25 else date(annee, 12, 30)
+    try:
+        jour = date(annee, celebration.mois, celebration.jour)
+    except ValueError:  # 29 février
+        return None
+    return dimanche_avant(jour + jours(6)) if celebration.regle == Regle.DIMANCHE else jour
+
+
+def temporal(jour):
+    """Le jour sans ses fêtes : dimanche, férie, Semaine sainte…"""
+    annee = jour.year
+    pq, av, bt = paques(annee), avent(annee), bapteme(annee)
+    semaine = [_("lundi"), _("mardi"), _("mercredi"), _("jeudi"), _("vendredi"), _("samedi"), _("dimanche")][jour.weekday()]
+    dimanche = jour.weekday() == 6
+
+    def rendre(nom, couleur, preseance):
+        return Jour(jour, nom[0].upper() + nom[1:], couleur, preseance)
+
+    def semaine_de(n, dimanche_de, semaine_du, couleur, fort, faible):
+        if dimanche:
+            return rendre(_(dimanche_de) % (_("1er") if n == 1 else _("%de") % n), couleur, fort)
+        return rendre(f"{semaine} {_(semaine_du) % (_('1re') if n == 1 else _('%de') % n)}", couleur, faible)
+
+    ecart = (jour - pq).days
+    if jour >= date(annee, 12, 25):
+        if jour.day == 25:
+            return rendre(_("Nativité du Seigneur"), Couleur.BLANC, MOBILE)
+        return rendre(_("%de jour dans l'octave de Noël") % (jour.day - 24), Couleur.BLANC, FERIE_FORTE)
+    if jour >= av:
+        n = (jour - av).days // 7 + 1
+        if jour >= date(annee, 12, 17) and not dimanche:
+            return rendre(_("%(semaine)s %(jour)d décembre") % {"semaine": semaine, "jour": jour.day}, Couleur.VIOLET, FERIE_FORTE)
+        couleur = Couleur.ROSE if dimanche and n == 3 else Couleur.VIOLET
+        return semaine_de(n, "%s dimanche de l'Avent", "de la %s semaine de l'Avent", couleur, GRAND_JOUR, FERIE)
+    if jour <= bt:
+        if dimanche:
+            return rendre(_("2e dimanche après la Nativité"), Couleur.BLANC, DIMANCHE)
+        return rendre(_("%s du temps de Noël") % semaine, Couleur.BLANC, FERIE)
+    if -46 <= ecart < -42:
+        if ecart == -46:
+            return rendre(_("Mercredi des Cendres"), Couleur.VIOLET, GRAND_JOUR)
+        return rendre(_("%s après les Cendres") % semaine, Couleur.VIOLET, FERIE_FORTE)
+    if -42 <= ecart < -7:
+        n = (ecart + 42) // 7 + 1
+        couleur = Couleur.ROSE if dimanche and n == 4 else Couleur.VIOLET
+        return semaine_de(n, "%s dimanche de Carême", "de la %s semaine de Carême", couleur, GRAND_JOUR, FERIE_FORTE)
+    if ecart == -7:
+        return rendre(_("Dimanche des Rameaux et de la Passion"), Couleur.ROUGE, GRAND_JOUR)
+    if -7 < ecart < 0:
+        couleur = {-3: Couleur.BLANC, -2: Couleur.ROUGE}.get(ecart, Couleur.VIOLET)
+        return rendre(_("%s saint") % semaine, couleur, TRIDUUM if ecart >= -3 else GRAND_JOUR)
+    if ecart == 0:
+        return rendre(_("Dimanche de Pâques"), Couleur.BLANC, TRIDUUM)
+    if 0 < ecart < 7:
+        return rendre(_("%s dans l'octave de Pâques") % semaine, Couleur.BLANC, GRAND_JOUR)
+    if 7 <= ecart < 49:
+        n = ecart // 7 + 1
+        return semaine_de(n, "%s dimanche de Pâques", "de la %s semaine de Pâques", Couleur.BLANC, GRAND_JOUR, FERIE)
+    if ecart == 49:
+        return rendre(_("Dimanche de la Pentecôte"), Couleur.ROUGE, GRAND_JOUR)
+    # Avant le Carême on compte depuis le Baptême ; après la Pentecôte, à rebours depuis l'Avent (34e semaine).
+    if ecart < 0:
+        n = (jour - dimanche_avant(bt)).days // 7 + 1
+    else:
+        n = 34 - (av - jours(7) - dimanche_avant(jour)).days // 7
+    return semaine_de(
+        n, "%s dimanche du temps ordinaire", "de la %s semaine du temps ordinaire", Couleur.VERT, DIMANCHE, FERIE
+    )
+
+
+def saison(jour):
+    """Temps liturgique d'un jour : clé de `repertoire.models.Temps.Saison`."""
+    if jour <= bapteme(jour.year) or jour >= date(jour.year, 12, 25):
+        return "noel"
+    if jour >= avent(jour.year):
+        return "avent"
+    ecart = (jour - paques(jour.year)).days
+    bornes = [(-46, "ordinaire"), (-7, "careme"), (0, "sainte"), (50, "paques")]
+    return next((nom for fin, nom in bornes if ecart < fin), "ordinaire")
+
+
+def preseance(celebration):
+    if celebration.rang == Rang.SOLENNITE and celebration.regle == Regle.PAQUES:
+        return MOBILE
+    return PRESEANCE[celebration.rang]
+
+
+def calendrier_annuel(annee, celebrations):
+    """Tous les jours de l'année civile, avec la célébration retenue pour chacun."""
+    debut = date(annee, 1, 1)
+    resultat = {j: temporal(j) for j in (debut + jours(n) for n in range((date(annee + 1, 1, 1) - debut).days))}
+    for j in resultat.values():
+        # Le cycle des lectures change au premier dimanche de l'Avent.
+        cycle = annee + (j.date >= avent(annee))
+        j.annee = _("année %s") % "CAB"[cycle % 3]
+        if j.date.weekday() != 6 and "vert" in j.couleur:
+            j.annee = _("année impaire") if cycle % 2 else _("année paire")
+
+    du_jour = {}
+    # À rang égal, ce que l'instance a ajouté l'emporte, puis les célébrations mobiles.
+    ordre = sorted(celebrations, key=lambda c: (preseance(c), c.cle is not None, c.regle != Regle.PAQUES, c.pk or 0))
+    for c in ordre:
+        if c.rang != Rang.SOLENNITE and (jour := date_dans(c, annee)) in resultat:
+            du_jour.setdefault(jour, []).append(c)
+
+    # Les solennités empêchées sont reportées ; les fêtes et mémoires empêchées sont omises.
+    solennites = {}
+    for c in sorted((c for c in ordre if c.rang == Rang.SOLENNITE), key=lambda c: (preseance(c), c.cle is None)):
+        jour = date_dans(c, annee)
+        if jour in resultat:
+            solennites[report(c, jour, resultat, solennites, du_jour)] = c
+
+    for jour, j in resultat.items():
+        candidates = [solennites[jour]] if jour in solennites else du_jour.get(jour, [])
+        if candidates and preseance(candidates[0]) < j.preseance and candidates[0].rang != Rang.FACULTATIVE:
+            c = candidates[0]
+            j.celebration, j.nom, j.couleur, j.preseance = c, c.nom, c.couleur, preseance(c)
+            # Deux mémoires obligatoires le même jour : l'autre reste possible.
+            j.facultatives = [a for a in candidates[1:] if a.rang == c.rang == Rang.MEMOIRE]
+        elif j.preseance in (FERIE, FERIE_FORTE):
+            # En Carême et avant Noël, les mémoires deviennent facultatives.
+            j.facultatives = candidates
+    return resultat
+
+
+def report(celebration, jour, temporaux, solennites, du_jour):
+    if preseance(celebration) < temporaux[jour].preseance and jour not in solennites:
+        return jour
+    pq = paques(jour.year)
+    if celebration.regle == Regle.FIXE_APRES and pq - jours(7) <= jour <= pq + jours(7):
+        jour = pq + jours(7)  # la recherche commence le lendemain
+
+    def libre(j):
+        return (
+            j in temporaux
+            and temporaux[j].preseance >= FERIE_FORTE
+            and j not in solennites
+            and not any(PRESEANCE[c.rang] < FERIE_FORTE for c in du_jour.get(j, []))
+        )
+
+    # Un dimanche, on reporte d'abord au lendemain ; sinon au jour libre le plus proche, avant puis après.
+    sens = (1, -1) if jour.weekday() == 6 else (-1, 1)
+    return next((j for n in range(1, 366) for s in sens if libre(j := jour + jours(n * s))), jour)
+
+
+def calendrier(debut, fin):
+    """Jours liturgiques du début à la fin, inclus."""
+    celebrations = list(Celebration.objects.all())
+    tous = {}
+    for annee in range(debut.year, fin.year + 1):
+        tous |= calendrier_annuel(annee, celebrations)
+    return {jour: j for jour, j in tous.items() if debut <= jour <= fin}
+
+
+ANTICIPEE, MARIE = "anticipee", "marie"
+
+
+def anticipable(j, demain):
+    """Dimanche, solennité ou fête dont on peut célébrer la messe la veille au soir."""
+    if j.preseance == TRIDUUM or demain.preseance == TRIDUUM:
+        return False
+    rangs = (Rang.SOLENNITE, Rang.FETE_SEIGNEUR, Rang.FETE)
+    return (
+        demain.date.weekday() == 6
+        or demain.preseance == MOBILE  # Noël
+        or bool(demain.celebration and demain.celebration.rang in rangs)
+    )
+
+
+def anticipee_par_defaut(j, demain):
+    """Pour une série : seulement les veilles de dimanche et de solennité, si le jour même ne l'emporte pas."""
+    if not anticipable(j, demain) or demain.preseance == PRESEANCE[Rang.FETE]:
+        return False
+    dimanche = demain.date.weekday() == 6
+    if demain.preseance == PRESEANCE[Rang.FETE_SEIGNEUR] and not dimanche:
+        return False
+    return demain.preseance < j.preseance or (dimanche and demain.preseance == j.preseance)
+
+
+def choix(j, demain):
+    """Célébrations possibles ce jour-là : clé enregistrée sur l'office -> jour liturgique célébré."""
+
+    def variante(nom, **champs):
+        return replace(j, nom=nom, celebration=None, facultatives=[], **champs)
+
+    possibles = {"": j}
+    ecart = (j.date - paques(j.date.year)).days
+    if (j.date.month, j.date.day) == (12, 24):
+        possibles["nuit"] = replace(demain, nom=_("%s, messe de la nuit") % demain.nom)
+    elif (j.date.month, j.date.day) == (12, 25):
+        possibles["nuit"] = replace(j, nom=_("%s, messe de la nuit") % j.nom)
+        possibles["aurore"] = replace(j, nom=_("%s, messe de l'aurore") % j.nom)
+    elif ecart == -3:
+        possibles["chrismale"] = variante(_("Messe chrismale"))
+        possibles["cene"] = variante(_("Messe du soir en mémoire de la Cène du Seigneur"))
+    elif ecart in (-1, 0):
+        possibles["veillee"] = variante(_("Veillée pascale"), couleur=Couleur.BLANC, annee=demain.annee)
+    for c in j.facultatives:
+        # En Carême et avant Noël, on garde la couleur du temps.
+        couleur = j.couleur if j.preseance == FERIE_FORTE else c.couleur
+        possibles[f"c{c.pk}"] = replace(j, nom=c.nom, couleur=couleur, celebration=c, facultatives=[])
+    if j.preseance == FERIE and j.date.weekday() == 5 and j.couleur == Couleur.VERT:
+        possibles[MARIE] = variante(_("Mémoire de la Vierge Marie le samedi"), couleur=Couleur.BLANC)
+    if anticipable(j, demain):
+        possibles[ANTICIPEE] = replace(demain, nom=_("%s – anticipée la veille au soir") % demain.nom, facultatives=[])
+    return possibles

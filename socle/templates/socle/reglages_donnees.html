@@ -1,0 +1,32 @@
+{% extends "socle/reglages.html" %}{% load i18n %}
+{% block rubrique %}
+<section class="carte champs"><h2>{% translate "Durées de conservation" %}</h2>
+<p class="doux">{% translate "Au-delà, les données sont effacées chaque jour, une fois l'effacement activé. 0 : ne jamais effacer. Pensez aux anciens offices : allongez la durée si vous gardez l'historique des personnes affectées. Changer une durée demande d'activer de nouveau. La durée du journal se règle dans « Général »." %}</p>
+{% for champ in form %}{% if champ.name|slice:":6" == "duree_" %}<div>{{ champ.as_field_group }}</div>{% endif %}{% endfor %}
+</section>
+<section class="carte champs"><h2>{% translate "Information et accord" %}</h2>
+<p class="doux">{% translate "Pages publiques « Mentions légales », « Données personnelles » et « Cookies », liées dans le pied de page." %}</p>
+<div>{{ form.dpo_contact.as_field_group }}</div><div>{{ form.accord_public.as_field_group }}</div><div>{{ form.accord_comptes.as_field_group }}</div>
+<details><summary>{% translate "Aide-mémoire Markdown (mise en forme des trois textes ci-dessous)" %}</summary>
+<ul>
+<li><code>## {% translate "Titre" %}</code>, <code>### {% translate "Sous-titre" %}</code></li>
+<li><code>**{% translate "gras" %}**</code>, <code>*{% translate "italique" %}*</code></li>
+<li><code>- {% translate "élément de liste" %}</code>, <code>1. {% translate "liste numérotée" %}</code></li>
+<li><code>[{% translate "texte du lien" %}](https://exemple.org)</code></li>
+<li>{% translate "Une ligne vide sépare deux paragraphes. Le HTML et les images ne sont pas interprétés." %}</li>
+</ul></details>
+<div>{{ form.mentions_texte.as_field_group }}</div><div>{{ form.donnees_texte.as_field_group }}</div><div>{{ form.cookies_texte.as_field_group }}</div>
+</section>
+<section class="carte champs"><h2>{% translate "Alertes" %}</h2>
+<div>{{ form.alertes_donnees.as_field_group }}</div>
+</section>
+{% endblock %}
+{% block suite %}
+<section class="carte"><h2>{% translate "À effacer prochainement" %}</h2>
+{% if form.instance.apercu_valide_le %}<p>{% blocktranslate with le=form.instance.apercu_valide_le|date:"j F Y" %}Effacement automatique activé le {{ le }}.{% endblocktranslate %}</p>
+{% else %}<p class="message warning">{% translate "Effacement inactif : rien n'est effacé automatiquement. Vérifiez la liste, puis activez." %}</p>{% endif %}
+<ul>{% for libelle, n, liste, validee, jamais in apercu %}<li>{{ libelle }} : <strong>{{ n }}</strong> <em>{% if jamais %}{% translate "Inactive (0 : jamais effacé)" %}{% elif validee %}{% translate "Active" %}{% else %}{% translate "Inactive" %}{% endif %}</em>{% if liste %}<ul>{% for d in liste %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>
+{% if a_valider %}<p>{% translate "Activer : à partir de la prochaine passe quotidienne, les éléments arrivés au bout de leur durée sont effacés définitivement." %}</p>
+<form method="post" action="{% url 'donnees_valider' %}">{% csrf_token %}<button class="b plein">{% translate "Activer cet effacement" %}</button></form>{% endif %}
+</section>
+{% endblock %}

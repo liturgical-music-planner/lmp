@@ -1,0 +1,39 @@
+{% extends "socle/reglages.html" %}{% load i18n socle %}
+{% block rubrique %}
+<section class="carte"><p>{% translate "Ces e-mails sont envoyés aux demandeurs d'orgue. Une variable s'écrit entre accolades, par exemple {orgue}. Une ligne dont une variable est vide est retirée, et un paragraphe vidé disparaît. Un paragraphe dont toutes les lignes sont de la forme « Libellé : valeur » s'affiche dans un encadré. Un champ vidé rétablit le texte d'origine." %}</p>
+{% if not form.envoi %}<p class="message warning">{% translate "Cette instance n'envoie pas d'e-mails : les demandeurs ne reçoivent rien, ces modèles ne servent pas." %}</p>{% endif %}</section>
+<section class="carte champs"><h2>{% translate "Mise en page" %}</h2>
+<p class="doux">{% translate "Pour tous les e-mails, y compris ceux de compte (lien d'accès, mot de passe oublié, code de vérification, avertissement), dont le texte ne se modifie pas." %}</p>
+<div>{{ form.accent.as_field_group }}</div><div>{{ form.fond.as_field_group }}</div><div>{{ form.logo.as_field_group }}</div><div>{{ form.logo_taille.as_field_group }}</div>
+<div>{{ form.largeur.as_field_group }}</div><div>{{ form.bouton.as_field_group }}</div><div>{{ form.arrondi.as_field_group }}</div>
+<h3>{% translate "Couleur selon la demande" %}</h3><p class="doux">{% translate "Couleur du filet à côté du résumé de la demande. Le filet du haut garde la couleur d'accent. L'état reste toujours écrit en toutes lettres dans le texte." %}</p>
+{% for champ in form.etats %}<div>{{ champ.as_field_group }}</div>{% endfor %}
+<p class="actions"><button type="submit" class="b" formaction="{% url 'email_apercu' 'code' %}" formmethod="post" formtarget="apercu-code">{% translate "Aperçu d'un e-mail de compte" %}</button></p>
+<iframe class="apercu" name="apercu-code" title="{% translate 'Aperçu de l’e-mail de compte (code de vérification)' %}" sandbox hidden></iframe>
+<div><button type="submit" class="b" form="retablir">{% translate "Rétablir la mise en page d'origine" %}</button></div>
+</section>
+<section class="carte champs"><h2>{% translate "Pied de page" %}</h2>
+<p class="doux">{% translate "Vide au départ. Adresses en https://, http:// ou mailto: seulement. Une image vient de la médiathèque : elle sert, par exemple, de logo de réseau social." %} <a href="{% url 'mediatheque' %}">{% translate "Médiathèque d'images" %}</a></p>
+<div>{{ form.pied.as_field_group }}</div>
+{% for ligne in form.liens %}<details{% if ligne.0.value or ligne.0.errors or ligne.1.errors %} open{% endif %}><summary>{% blocktranslate with n=forloop.counter %}Lien {{ n }}{% endblocktranslate %}</summary><div class="champs">{% for champ in ligne %}<div>{{ champ.as_field_group }}</div>{% endfor %}</div></details>{% endfor %}
+</section>
+{% if form.html %}<section class="carte champs"><h2>{% translate "HTML libre" %}</h2>
+<p class="doux">{% translate "Réservé à qui a le droit « Écrire le HTML libre des e-mails ». Il remplace la mise en page et le pied de page ci-dessus pour tous les e-mails." %}</p>
+<div>{{ form.html.as_field_group }}</div></section>{% endif %}
+<section class="carte"><p class="doux">{% translate "Chaque e-mail envoyé par l'application se règle ici, par module : l'envoyer ou non, demander une confirmation avant l'envoi. Les e-mails de compte (lien d'accès, mot de passe oublié, codes de vérification, avertissements) partent toujours." %}</p></section>
+{% for module, blocs in form.groupes %}<details class="carte"><summary><h2 style="display:inline">{{ module }}</h2></summary>
+{% for b in blocs %}<details class="carte"{% if b.sujet.errors or b.texte.errors %} open{% endif %}><summary><h2 style="display:inline">{{ b.titre }}</h2></summary><div class="champs">
+<div>{{ b.envoi.as_field_group }}</div>{% if b.confirmation %}<div>{{ b.confirmation.as_field_group }}</div>{% endif %}
+<div>{{ b.sujet.as_field_group }}</div>
+<div>{{ b.texte.as_field_group }}</div>
+<p class="doux">{% translate "Variables utilisables :" %} {% for v in b.variables %}<code>{{ '{' }}{{ v }}{{ '}' }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+<p class="actions"><button type="submit" class="b" formaction="{% url 'email_apercu' b.cle %}" formmethod="post" formtarget="apercu-{{ b.cle }}">{% translate "Aperçu" %}</button>
+{% if form.envoi %}<button type="button" class="b" hx-post="{% url 'email_essai' b.cle %}" hx-target="#essai-{{ b.cle }}" hx-swap="innerHTML">{% translate "M'envoyer un essai" %}</button>{% endif %}</p>
+<p class="doux">{% translate "Montre la saisie en cours, sans l'enregistrer. L'essai part à l'adresse de votre compte, avec des données d'exemple." %}</p>
+<div id="essai-{{ b.cle }}" role="status"></div>
+<iframe class="apercu" name="apercu-{{ b.cle }}" title="{% blocktranslate with titre=b.titre %}Aperçu de l'e-mail « {{ titre }} »{% endblocktranslate %}" sandbox hidden></iframe>
+</div></details>
+{% endfor %}</details>
+{% endfor %}
+{% endblock %}
+{% block suite %}<form id="retablir" method="post" action="{% url 'email_retablir' %}" {% confirmer "retablir_mise_en_page" _("Rétablir la mise en page d'origine ? Les réglages visuels et le pied de page seront effacés ; les textes des e-mails ne changent pas.") %}>{% csrf_token %}</form>{% endblock %}

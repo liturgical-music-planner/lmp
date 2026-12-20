@@ -1,0 +1,12 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block h1 %}{{ titre }}{% endblock %}
+{% block contenu %}<h2>{{ orgue }}</h2>{% if merci %}
+<section class="carte"><p>{% translate "Merci : votre signalement a été transmis à la gestion de l'orgue." %}</p></section>
+{% else %}
+<form class="carte champs" method="post">{% csrf_token %}{% include "socle/_piege.html" %}{{ form.as_div }}
+{% include "orgues/_precisions.html" %}
+{% if connus %}<div class="message"><p><b>{% translate "C'est le même problème ?" %}</b></p><p>{% translate "Un problème semblable a déjà été signalé pour cet orgue :" %}</p>
+<ul>{% for s in connus %}<li>{{ s.get_genre_display }}{% for titre, texte in s.precisions %} · {{ titre }} : {{ texte }}{% endfor %}</li>{% endfor %}</ul></div>
+<div class="actions">{% for s in connus|slice:":1" %}<button class="b plein" name="meme" value="{{ s.pk }}">{% translate "Oui, c'est le même problème" %}</button>{% endfor %} <button class="b" name="meme" value="0">{% translate "Non, c'est un autre problème" %}</button></div>
+{% else %}<div class="actions"><button class="b plein">{% translate "Envoyer" %}</button></div>{% endif %}</form>
+{% endif %}{% endblock %}

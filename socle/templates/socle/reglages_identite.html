@@ -1,0 +1,23 @@
+{% extends "socle/reglages.html" %}{% load i18n socle %}
+{% block rubrique %}
+<section class="carte champs"><h2>{% translate "Nom et logo" %}</h2>
+<div>{{ form.service.as_field_group }}</div>
+<div>{{ form.nom.as_field_group }}</div>
+<div>{{ form.logo.as_field_group }}</div>
+{% if form.ancien_logo %}<div><span class="apercu"><img src="{% url 'logo' %}?{{ form.ancien_logo }}" alt="{% translate 'Logo actuel' %}"{% if instance.logo_fond %} class="fond"{% endif %}><button class="b al" form="retirer-logo">{% translate "Retirer le logo" %}</button></span></div>{% endif %}
+<div>{{ form.logo_fond.as_field_group }}</div>
+</section>
+<section class="carte champs"><h2>{% translate "Menu" %}</h2>
+<div>{{ form.entete.as_field_group }}</div>
+<div>{{ form.entete_centre.as_field_group }}</div>
+<div>{{ form.menu_colore.as_field_group }}</div>
+</section>
+<section class="carte champs"><h2>{% translate "Page de connexion" %}</h2>
+<div>{{ form.connexion_entete.as_field_group }}</div>
+<div>{{ form.connexion_centre.as_field_group }}</div>
+</section>
+<section class="carte champs"><h2>{% translate "Couleur" %}</h2>
+<div>{{ form.couleur.as_field_group }}</div>
+</section>
+{% endblock %}
+{% block suite %}<form id="retirer-logo" method="post" action="{% url 'logo_retirer' %}" {% confirmer "retirer_logo" _("Retirer le logo ?") %}>{% csrf_token %}</form>{% endblock %}

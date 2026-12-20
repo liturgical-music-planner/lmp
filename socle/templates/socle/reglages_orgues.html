@@ -1,0 +1,23 @@
+{% extends "socle/reglages.html" %}{% load i18n %}
+{% block rubrique %}
+<section class="carte champs"><h2>{% translate "Réservations" %}</h2>
+<div>{{ form.orgue_direct.as_field_group }}</div>
+<div>{{ form.orgue_direct_exterieurs.as_field_group }}</div>
+<div>{{ form.orgue_public.as_field_group }}</div>
+{% if form.instance.orgue_public %}<p class="lien-public"><a href="{% url 'demander_orgue' %}" target="_blank" rel="noopener noreferrer">{{ request.scheme }}://{{ request.get_host }}{% url 'demander_orgue' %}</a></p>{% endif %}
+<p><a class="b" href="{% url 'usages' %}">{% translate "Utilisations proposées dans le formulaire" %}</a></p>
+<div>{{ form.orgue_conflits.as_field_group }}</div>
+</section>
+<section class="carte champs"><h2>{% translate "Contact" %}</h2>
+<div>{{ form.orgue_contact.as_field_group }}</div>
+<div>{{ form.orgue_contact_public.as_field_group }}</div>
+<div>{{ form.orgue_contact_affiche.as_field_group }}</div>
+</section>
+<section class="carte champs"><h2>{% translate "Orgue occupé autour d'un office" %}</h2>
+<div>{{ form.orgue_avant.as_field_group }}</div>
+<div>{{ form.orgue_apres.as_field_group }}</div>
+</section>
+<section class="carte champs"><h2>{% translate "Entretien" %}</h2>
+<div>{{ form.delai_entretien.as_field_group }}</div>
+</section>
+{% endblock %}

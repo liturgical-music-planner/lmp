@@ -1,0 +1,9 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block actions %}{% periode "mois" jours.0 jours|last precedent suivant %}
+<a class="b plein" href="{% url 'absence_creer' %}">{% translate "Saisir une absence" %}</a>{% endblock %}
+{% block contenu %}
+{% if lignes %}<div class="defile large"><table class="abs"><thead><tr><th scope="col">{% translate "Personne" %}</th>{% for j in jours %}<th scope="col" class="{% if j.weekday >= 5 %}we{% endif %}{% if j == aujourdhui %} auj{% endif %}">{{ j|date:"D"|slice:":1"|upper }}<b>{{ j.day }}</b></th>{% endfor %}</tr></thead>
+<tbody>{% for p, cases in lignes %}<tr><th scope="row"><span class="p" style="{{ p.style }}">{{ p }}</span></th>{% for j, c in cases %}<td class="{% if j.weekday >= 5 %}we{% endif %}{% if j == aujourdhui %} auj{% endif %}">{% if c %}<span class="{{ c.absence.etat }}{% if c.partielle %} partielle{% endif %}" title="{{ p }}, {{ c.absence }} ({{ c.absence.get_etat_display }}){% if c.absence.motif and perms.planning.valider_absences %} : {{ c.absence.motif }}{% endif %}"><span class="cache">{{ c.absence.get_etat_display }}</span></span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+<ul class="legende abs"><li><span class="validee"></span> {% translate "absence validée" %}</li><li><span class="demandee"></span> {% translate "demandée, pas encore validée" %}</li><li><span class="validee partielle"></span> {% translate "une partie de la journée" %}</li></ul>
+{% else %}<p class="carte">{% translate "Aucune absence ce mois-ci." %}</p>{% endif %}
+{% endblock %}

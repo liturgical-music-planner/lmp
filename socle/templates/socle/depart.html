@@ -1,0 +1,10 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Anonymiser (départ définitif)" %}{% endblock %}
+{% block h1 %}{% blocktranslate %}Anonymiser {{ personne }}{% endblocktranslate %}{% endblock %}
+{% block contenu %}
+<p>{% translate "Seront effacés, définitivement : nom, prénom, e-mail, téléphones, motifs d'absence, liens d'accès, notifications, double authentification, sessions, coordonnées saisies dans ses demandes d'orgue. Le compte est désactivé." %}</p>
+<p>{% translate "L'historique (offices, affectations, programmes) reste, avec « Ancien membre » à la place du nom." %}</p>
+{% if erreur %}<p class="erreur">{% translate "Cochez la case pour confirmer." %}</p>{% endif %}
+<form method="post">{% csrf_token %}<p><label><input type="checkbox" name="confirme" value="1" required> {% translate "Je confirme : cette opération est irréversible." %}</label></p>
+<button class="b plein">{% translate "Effacer les données de cette personne" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></form>
+{% endblock %}

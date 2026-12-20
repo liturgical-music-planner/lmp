@@ -1,0 +1,9 @@
+{% load i18n %}{# Chant d'une ligne de sommaire : à chercher, choisi, ou à créer avec sa fiche. #}
+{% if choisi or fiche %}{% if choisi %}<input type="hidden" name="chant" value="{{ choisi.pk }}">
+<div><span class="etiquette">{% translate "Chant" %} :</span><div class="retenu" tabindex="-1" autofocus><b>{{ choisi }}</b> <span class="doux">{{ choisi.signature }}</span></div></div>
+{% else %}<input type="hidden" name="nouveau" value="1"><h3>{% translate "Nouveau chant" %}</h3>
+{% if doublons %}<div class="message warning"><p>{% translate "Ce titre ressemble à un chant déjà présent. Est-ce le même ?" %}</p><div class="choisir">{% for c in doublons %}<button type="button" hx-get="{% url 'chant_choisir' %}?song={{ c.pk }}" hx-target="#choix"><b>{{ c }}</b> <span>{{ c.signature }}{% if c.archive %} ({% translate "archivé" %}){% endif %}</span></button>{% endfor %}</div></div>{% endif %}
+{{ fiche.as_div }}{% endif %}
+<div class="actions"><button class="b plein">{% if fiche %}{% translate "Créer le chant et l'ajouter" %}{% else %}{% translate "Ajouter au sommaire" %}{% endif %}</button><button type="button" class="b" hx-get="{% url 'chant_choisir' %}" hx-target="#choix">{% translate "Choisir un autre chant" %}</button></div>
+{% else %}<div><label for="q">{% translate "Chant" %} :</label><input type="search" id="q" name="q" autocomplete="off" placeholder="{% translate 'Titre, auteur…' %}" hx-get="{% url 'chants_chercher' %}" hx-trigger="input changed delay:250ms" hx-target="#trouves" hx-sync="this:replace"></div>
+<div id="trouves" role="status"></div>{% endif %}

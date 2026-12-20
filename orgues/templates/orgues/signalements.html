@@ -1,0 +1,18 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Signalements" %}{% endblock %}
+{% block h1 %}{% translate "Orgues" %}{% endblock %}
+{% block actions %}<a class="b plein" href="{% url 'signalement_creer' %}">{% translate "Signaler" %}</a>{% endblock %}
+{% block contenu %}{% include "orgues/_onglets.html" with ici="signalements" %}
+<form class="ligne" hx-get="{% url 'signalements' %}" hx-trigger="input delay:300ms, submit" hx-target="#liste" hx-select="#liste" hx-swap="outerHTML" hx-replace-url="true" hx-sync="this:replace">
+{% include "orgues/_choix.html" %}
+<select name="kind" aria-label="{% translate 'Genre' %}"><option value="">{% translate "Tous les genres" %}</option>{% for cle, nom in genres %}<option value="{{ cle }}"{% if cle == genre %} selected{% endif %}>{{ nom }}</option>{% endfor %}</select>
+<select name="status" aria-label="{% translate 'État' %}"><option value="">{% translate "Tous les états" %}</option>{% for cle, nom in etats %}<option value="{{ cle }}"{% if cle == etat %} selected{% endif %}>{{ nom }}</option>{% endfor %}</select>
+<input type="search" name="number" value="{{ ident }}" placeholder="{% translate 'N°' %}" aria-label="{% translate 'Numéro du signalement' %}" inputmode="numeric" size="6">
+<label class="pilule"><input type="checkbox" name="archived" value="1"{% if archives %} checked{% endif %}>{% translate "Archivés" %}</label>
+<button class="b">{% translate "Filtrer" %}</button></form>
+<div id="liste">{% if etat != "regle" and not archives %}<h2>{% translate "À suivre" %}</h2>
+<ul class="fiches">{% for s in suivis %}{% include "orgues/_signalement.html" %}{% empty %}<li class="doux">{% translate "Aucun signalement en cours." %}</li>{% endfor %}</ul>{% elif not page.object_list %}<p class="doux">{% if archives %}{% translate "Aucun signalement archivé." %}{% else %}{% translate "Aucun signalement réglé." %}{% endif %}</p>{% endif %}
+{% if page.object_list %}<h2>{% translate "Réglés" %}</h2>
+<ul class="fiches">{% for s in page %}{% include "orgues/_signalement.html" %}{% endfor %}</ul>
+{% if page.paginator.num_pages > 1 %}<p class="actions">{% if page.has_previous %}<a class="b" href="?{{ filtres }}&amp;page={{ page.previous_page_number }}">{% translate "Plus récents" %}</a>{% endif %}{% if page.has_next %}<a class="b" href="?{{ filtres }}&amp;page={{ page.next_page_number }}">{% translate "Plus anciens" %}</a>{% endif %}</p>{% endif %}{% endif %}</div>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% load i18n %}{% autoescape off %}{% translate "Bonjour," %}
+
+{% translate "Choisissez un nouveau mot de passe avec ce lien, valable 3 jours :" %}
+{{ protocol }}://{{ domain }}{% url 'password_reset_confirm' uidb64=uid token=token %}
+
+{% translate "Si vous n'êtes pas à l'origine de cette demande, ne cliquez pas sur le lien : vérifiez la sécurité de votre compte, changez votre mot de passe et prévenez l'administrateur." %}{% endautoescape %}

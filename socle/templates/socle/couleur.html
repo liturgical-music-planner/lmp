@@ -1,0 +1,3 @@
+{% load i18n %}<div class="couleur" data-prise-texte="{% translate 'Déjà prise par' %}">{% include "django/forms/widgets/input.html" %}
+<div class="actions pastilles">{% for code, nom, prise in couleurs %}<button type="button" style="background:{{ code }}" value="{{ code }}" aria-label="{{ nom }}" title="{{ nom }}"{% if prise %} data-prise="{{ prise }}"{% endif %}></button>{% endfor %}</div>
+<p class="doux" role="status" hidden></p></div>

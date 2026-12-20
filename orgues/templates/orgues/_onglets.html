@@ -1,0 +1,6 @@
+{% load i18n %}<nav class="onglets" aria-label="{% translate 'Orgues' %}">
+{% if perms.orgues.voir_orgues %}<a href="{% url 'orgues' %}"{% if ici == "occupation" %} aria-current="page"{% endif %}>{% translate "Occupation" %}</a>{% endif %}
+{% if perms.orgues.gerer_orgues %}<a href="{% url 'orgues_demandes' %}"{% if ici == "demandes" %} aria-current="page"{% endif %}>{% translate "Demandes et conflits" %}</a>{% endif %}
+{% if perms.orgues.signaler or perms.orgues.gerer_orgues %}<a href="{% url 'signalements' %}"{% if ici == "signalements" %} aria-current="page"{% endif %}>{% translate "Signalements" %}</a>{% endif %}
+{% if perms.orgues.voir_orgues %}<a href="{% url 'orgues_fiches' %}"{% if ici == "fiches" %} aria-current="page"{% endif %}>{% translate "Fiches" %}</a>{% endif %}
+</nav>

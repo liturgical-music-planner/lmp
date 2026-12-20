@@ -1,0 +1,24 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Sauvegardes" %}{% endblock %}
+{% block h1 %}{% translate "Réglages" %}{% endblock %}
+{% block contenu %}
+<nav class="onglets" aria-label="{% translate 'Rubriques' %}">{% for nom, titre, ici in onglets %}<a href="{% url nom %}"{% if ici %} aria-current="page"{% endif %}>{{ titre }}</a>{% endfor %}</nav>
+<form class="carte champs" method="post">{% csrf_token %}
+<h2>{% if numero %}{% blocktranslate %}Étape {{ numero }} sur 3 :{% endblocktranslate %} {% endif %}{{ titre_etape }}</h2>
+{% if phrase %}
+{% if changement %}<p class="message warning" role="status">{% translate "Toutes les anciennes sauvegardes seront effacées et inutilisables, une fois la nouvelle réussie." %}</p>
+{% elif existantes %}<p class="message warning" role="status">{% blocktranslate %}La destination contient déjà des sauvegardes ({{ existantes }}) : elles seront effacées une fois la nouvelle réussie.{% endblocktranslate %}</p>{% endif %}
+<p><strong>{% translate "À lire avant de continuer." %}</strong></p>
+<ul>
+<li>{% translate "La phrase secrète n'est pas conservée. Perdue, les sauvegardes sont illisibles : personne ne peut les récupérer." %}</li>
+<li>{% translate "Notez-la hors du serveur (gestionnaire de mots de passe, papier en lieu sûr)." %}</li>
+<li>{% translate "Gardez aussi à part une copie du fichier .env du serveur." %}</li>
+<li>{% translate "La restauration se fait en ligne de commande : voir « Sauvegardes et restauration » dans la documentation." %}</li>
+</ul>
+{% if generee %}<input type="hidden" name="generee" value="1"><p class="doux">{% translate "Phrase générée, déjà saisie dans les deux champs : notez-la maintenant, elle ne sera plus affichée." %}</p>
+{% else %}<p><a href="?generate=1">{% translate "Générer une phrase" %}</a></p>{% endif %}
+{% endif %}
+{{ form.as_div }}
+<div class="actions"><button class="b plein">{{ bouton }}</button> <a class="b" href="{% url 'reglages_sauvegardes' %}">{% translate "Annuler" %}</a></div>
+</form>
+{% endblock %}

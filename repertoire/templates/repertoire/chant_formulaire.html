@@ -1,0 +1,8 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block contenu %}
+<form class="carte champs" method="post">{% csrf_token %}
+{% if doublons %}<div class="message warning" role="alert"><p>{% translate "Ce titre ressemble à un chant déjà présent. Est-ce le même ?" %}</p>
+<ul>{% for c in doublons %}<li><a href="{% url 'chant' c.pk %}"><b>{{ c }}</b></a> {{ c.signature }}{% if c.archive %} ({% translate "archivé" %}){% endif %}</li>{% endfor %}</ul></div>{% endif %}
+{{ form.as_div }}
+<div class="actions"><button class="b plein"{% if doublons %} name="malgre" value="1"{% endif %}>{% if doublons %}{% translate "Créer quand même" %}{% else %}{% translate "Enregistrer" %}{% endif %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{% translate "Réservation" %}{% endblock %}
+{% block h1 %}{{ r }}{% endblock %}
+{% block actions %}{% if modifiable %}<a class="b" href="{% url 'reservation_modifier' r.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% endif %}{% if notable %}<a class="b" href="{% url 'reservation_noter' r.pk %}">{% translate "Noter après coup" %}</a>{% endif %}{% if annulable %}{% url 'reservation_annuler' r.pk as adresse %}{% bouton_supprimer adresse texte=_("Annuler la réservation") icone="croix" %}{% endif %}{% endblock %}
+{% block contenu %}{% if genes %}<p class="message error">{% translate "L'orgue est pris aussi par :" %} {{ genes }}</p>{% endif %}
+<section class="carte"><dl class="infos"><dt>{% translate "Orgue" %}</dt><dd><a href="{% url 'orgue' r.orgue_id %}">{{ r.orgue }}</a></dd>
+<dt>{% translate "Réservé par" %}</dt><dd>{{ r.titulaire }}</dd>
+<dt>{% translate "Pour" %}</dt><dd>{{ r.usage }}</dd>
+<dt>{% translate "État" %}</dt><dd>{% if r.annulee %}<b class="e al">{% translate "N'a pas eu lieu" %}</b>{% elif r.acceptee %}<b class="e ok">{% translate "Acceptée" %}</b>{% else %}<b class="e at">{% translate "En attente de réponse" %}</b>{% endif %}</dd>
+{% if perms.orgues.gerer_orgues %}{% if r.email %}<dt>{% translate "E-mail" %}</dt><dd><a href="mailto:{{ r.email }}">{{ r.email }}</a></dd>{% endif %}{% if r.contact %}<dt>{% translate "Contact" %}</dt><dd>{{ r.contact }}</dd>{% endif %}{% endif %}
+{% if r.accord_le and perms.orgues.gerer_orgues %}<dt>{% translate "Accord sur les données" %}</dt><dd>{% translate "donné le" %} {{ r.accord_le|date:"j F Y, H:i" }}</dd>{% endif %}
+{% if r.note %}<dt>{% translate "Note" %}</dt><dd>{{ r.note }}</dd>{% endif %}{% if r.suivi %}<dt>{% translate "Note de la gestion" %}</dt><dd>{{ r.suivi }}</dd>{% endif %}</dl></section>
+{% if r.orgue.consignes %}<br><section class="carte"><h2>{% translate "Consignes" %}</h2>{{ r.orgue.consignes|linebreaks }}</section>{% endif %}
+{% endblock %}

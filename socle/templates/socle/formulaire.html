@@ -1,0 +1,5 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block contenu %}
+<form class="carte champs" method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %}>{% csrf_token %}{% if piege %}{% include "socle/_piege.html" %}{% endif %}{{ form.as_div }}
+<div class="actions"><button class="b plein">{% if bouton %}{{ bouton }}{% else %}{% translate "Enregistrer" %}{% endif %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

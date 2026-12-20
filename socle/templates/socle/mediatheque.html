@@ -1,0 +1,11 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{% translate "Médiathèque d'images" %}{% endblock %}
+{% block h1 %}{% translate "Médiathèque d'images" %}{% endblock %}
+{% block actions %}<a class="b" href="{% url 'reglages_emails' %}">{% translate "Retour aux e-mails" %}</a>{% endblock %}
+{% block contenu %}
+<form class="carte champs" method="post" enctype="multipart/form-data">{% csrf_token %}<h2>{% translate "Ajouter une image" %}</h2>{{ form.as_div }}
+<div class="actions"><button class="b plein">{% translate "Ajouter" %}</button></div></form>
+<ul class="fiches">{% for i in images %}<li><span class="apercu"><img src="{% url 'mediatheque_image' i.pk %}" alt="{{ i.alt }}" height="48"></span><div class="t"><strong>{{ i.nom }}</strong><span>{{ i.alt }}</span></div>
+<div class="actions">{% url 'mediatheque_supprimer' i.pk as adresse %}{% bouton_supprimer adresse %}</div></li>
+{% empty %}<li class="doux">{% translate "Aucune image pour le moment." %}</li>{% endfor %}</ul>
+{% endblock %}

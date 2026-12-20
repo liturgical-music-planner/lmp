@@ -1,0 +1,1150 @@
+import shutil
+import tempfile
+from datetime import date, timedelta
+from io import BytesIO
+from pathlib import Path
+
+from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.timezone import now
+from fpdf import FPDF
+from pypdf import PdfReader, PdfWriter, Transformation
+from pypdf.annotations import FreeText, Link
+from pypdf.generic import NameObject, RectangleObject, StreamObject, TextStringObject
+
+from planning.liturgie import saison
+from planning.acces import creer
+from planning.tests import contenu_complet
+from planning.models import Celebration, Exterieur, Fonction, Lien, Office, TypeOffice
+from socle.apps import MAITRE
+from socle.droits import droits
+from socle.models import Instance, Notification
+from socle.tests import Base
+
+from .devine import devinettes
+from planning.noms import simple
+
+from .langues import LANGUES, PAR_NOM
+from .models import Chant, Depot, Etiquette, Lectures, Ligne, Moment, Partition, Programme, ProgrammeType, Recueil, Reference, Temps
+from .paroles import nettoyer
+from .programme import jour_liturgique
+
+
+def pdf(nom="chant.pdf", pages=1, mdp=None, largeur=595):
+    """Un vrai PDF ; la largeur de ses pages permet de le reconnaître une fois assemblé."""
+    ecrit, contenu = PdfWriter(), BytesIO()
+    for _i in range(pages):
+        ecrit.add_blank_page(largeur, 842)
+    if mdp:
+        ecrit.encrypt(mdp, algorithm="RC4-128")
+    ecrit.write(contenu)
+    return SimpleUploadedFile(nom, contenu.getvalue(), "application/pdf")
+
+
+def abime():
+    """PDF de trois pages dont la deuxième seule ne peut pas se copier."""
+    ecrit, contenu = PdfWriter(), BytesIO()
+    for n in range(3):
+        flux = StreamObject()
+        flux.set_data(b"q Q %% page%d" % n)
+        ecrit.add_blank_page(300, 842)[NameObject("/Contents")] = ecrit._add_object(flux)
+    ecrit.write(contenu)
+    octets = contenu.getvalue()
+    i = octets.index(b"endstream", octets.index(b"page1"))
+    return octets[:i] + b"XXXXXXXXX" + octets[i + 9 :]
+
+
+class RepertoireBase(Base):
+    def setUp(self):
+        super().setUp()
+        dossier = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, dossier)
+        fichiers = override_settings(MEDIA_ROOT=dossier)
+        fichiers.enable()
+        self.addCleanup(fichiers.disable)
+        self.maitre = self.entrer(self.compte("maitre@exemple.org", modele=MAITRE))
+
+    def lire(self, nom, /, *args, **parametres):
+        return self.client.get(reverse(nom, args=args), parametres)
+
+    def envoyer(self, nom, /, *args, **donnees):
+        return self.client.post(reverse(nom, args=args), donnees)
+
+    def traiter(self, partition, **donnees):
+        return self.envoyer("partition_traiter", partition.pk, fichier=partition.fichier.name, **donnees)
+
+
+class ChantTests(RepertoireBase):
+    def setUp(self):
+        super().setUp()
+        self.entree, self.psaume = Moment.objects.get(nom="Entrée"), Moment.objects.get(nom="Psaume")
+        self.avent = Temps.objects.get(saison="avent")
+        self.chant = Chant.objects.create(titre="Préparez le chemin", auteur="Hélène Œuvrard", cote="E 13-95")
+        self.chant.moments.add(self.entree)
+        self.chant.temps.add(self.avent)
+
+    def trouves(self, **parametres):
+        return [c.titre for c in self.lire("chants", **parametres).context["page"]]
+
+    def test_droits_de_depart(self):
+        self.assertIn("repertoire.gerer_repertoire", droits(self.maitre))
+        organiste = self.entrer(self.compte("o@exemple.org", modele="Organiste"))
+        self.assertEqual({d for d in droits(organiste) if d.startswith("repertoire.")}, {"repertoire.voir_partitions"})
+        self.assertEqual(self.lire("chant", self.chant.pk).status_code, 200)
+        self.assertEqual(self.envoyer("chant_modifier", self.chant.pk, titre="Volé").status_code, 403)
+
+    def test_recherche_et_filtres(self):
+        Chant.objects.create(titre="Ancien", archive=True)
+        Chant.objects.create(titre="Alléluia")
+        for q in ("prepa", "CHEMIN helene", "oeuvrard", "13-95"):
+            with self.subTest(q):
+                self.assertEqual(self.trouves(q=q), ["Préparez le chemin"])
+        self.assertEqual(self.trouves(q="chemin alleluia"), [])
+        self.assertEqual(self.trouves(), ["Alléluia", "Préparez le chemin"])
+        self.assertEqual(self.trouves(moment=self.entree.pk, season=self.avent.pk), ["Préparez le chemin"])
+        self.assertEqual(self.trouves(moment=self.psaume.pk), [])
+        self.assertEqual(self.trouves(archived=1), ["Ancien"])
+        self.assertEqual(len(self.trouves(moment="x", season="9" * 30, page="z")), 2)
+
+    def test_signale_un_titre_ressemblant(self):
+        page = self.envoyer("chant_creer", titre="Preparez le chemin !")
+        self.assertEqual(page.context["doublons"], [self.chant])
+        self.assertEqual(Chant.objects.count(), 1)
+        self.envoyer("chant_creer", titre="Preparez le chemin !", malgre="1")
+        self.envoyer("chant_creer", titre="Magnificat", moments=[self.entree.pk])
+        self.assertEqual(Chant.objects.count(), 3)
+        self.assertEqual(Chant.objects.get(titre="Magnificat").moments.get(), self.entree)
+
+    def test_refrain_et_couplets(self):
+        donnees = {"titre": "Magnificat", "auteur": "Luc", "compositeur": "Bach", "auteur_couplets": "Ana", "compositeur_couplets": "Bob"}
+        self.envoyer("chant_creer", **donnees, harmonisateur="Zoé", arrangeur="Max", arrangeur_couplets="Léa", couplets=["auteur", "arrangeur"])
+        chant = Chant.objects.get(titre="Magnificat")
+        noms = [("Texte du refrain", "Luc"), ("Texte des couplets", "Ana"), ("Compositeur", "Bach")]
+        noms += [("Arrangeur du refrain", "Max"), ("Arrangeur des couplets", "Léa"), ("Harmonisation", "Zoé")]
+        self.assertEqual([(str(r), n) for r, n in chant.credits], noms)
+        self.assertEqual(chant.signature, "Luc / Ana / Bach / Max / Léa / Zoé")
+        self.assertEqual(self.trouves(q="zoe"), ["Magnificat"])
+        self.assertEqual(self.lire("chant_modifier", chant.pk).context["form"]["couplets"].value(), ["auteur", "arrangeur"])
+        page = self.lire("chant", chant.pk)
+        for vide in ("<dt>Harmonisation du", "<dt>Moments", "<dt>Temps", "<dt>Cote"):
+            self.assertNotContains(page, vide)
+
+    def test_structure_des_offices(self):
+        for droits_donnes, entree, onglets in (
+            (["gerer_repertoire"], "classement", False),
+            (["gerer_repertoire", "gerer_types"], "types", True),
+        ):
+            self.entrer(self.compte(f"{entree}@exemple.org", *droits_donnes))
+            page = self.client.get(reverse("classement"))
+            noms = [e["nom"] for _titre, groupe in page.context["menu"] for e in groupe]
+            self.assertEqual([n for n in noms if n in ("types", "classement")], [entree])
+            self.assertEqual([e["nom"] for _titre, groupe in page.context["menu"] for e in groupe if e["ici"]], [entree])
+            (self.assertContains if onglets else self.assertNotContains)(page, 'aria-label="Structure des offices"')
+
+    def test_ranger_les_moments(self):
+        a, b, c = (Moment.objects.create(nom=n) for n in "abc")  # à la fin, dans l'ordre de création
+        self.assertEqual([m.nom for m in Moment.objects.all()][-3:], ["a", "b", "c"])
+        avant = [m.pk for m in Moment.objects.all()]
+        self.envoyer("moments_ranger", ordre=[c.pk, a.pk, "x", "999999"])
+        self.assertEqual([m.pk for m in Moment.objects.all()], [c.pk, a.pk, *(pk for pk in avant if pk not in (a.pk, c.pk))])
+        self.entrer(self.compte("v@exemple.org", "voir_partitions"))
+        self.assertEqual(self.envoyer("moments_ranger", ordre=[b.pk]).status_code, 403)
+
+    def test_etiquettes_des_moments(self):
+        self.envoyer("moment_creer", nom="Cortège", etiquettes=[], nouvelles="messe, Procession, messe ")
+        m = Moment.objects.get(nom="Cortège")
+        self.assertEqual({e.nom for e in m.etiquettes.all()}, {"messe", "Procession"})
+        self.envoyer("moment_modifier", m.pk, nom="Cortège", etiquettes=[m.etiquettes.get(nom="messe").pk], nouvelles="MESSE")
+        self.assertEqual([e.nom for e in m.etiquettes.all()], ["messe"])  # réutilisée sans doublon, « Procession » sans moment disparaît
+        self.assertEqual(Etiquette.objects.count(), 1)
+
+    def test_programme_type_ordonne_et_copie(self):
+        messe = TypeOffice.objects.get(nom="Messe")
+        vepres = TypeOffice.objects.create(nom="Vêpres de test", duree=30)
+        ProgrammeType.objects.create(type=vepres).remplacer(Moment.objects.filter(nom__in=["Hymne", "Psaume"]))
+        avant = list(messe.programmetype.moments)
+        self.assertEqual(avant[0].nom, "Entrée")
+        ligne = messe.programmetype.lignetype_set.last()
+        self.envoyer("type_programme_ranger", messe.pk, ordre=[ligne.pk])
+        self.assertEqual(messe.programmetype.moments[0], ligne.moment)  # l'ordre du programme type n'est pas celui des moments
+        self.assertEqual(Moment.objects.first().nom, "Entrée")
+        self.envoyer("type_programme", messe.pk, action="retirer", ligne=ligne.pk)
+        self.envoyer("type_programme", messe.pk, action="ajouter", moment=ligne.moment.pk)
+        self.assertEqual(messe.programmetype.moments.last(), ligne.moment)
+        self.envoyer("type_programme", messe.pk, action="copier", source=vepres.programmetype.pk)
+        self.assertEqual(list(messe.programmetype.moments), list(vepres.programmetype.moments))
+        self.assertEqual(self.lire("type_programme", messe.pk).status_code, 200)
+
+    def test_archiver(self):
+        for valeur, attendu in (("1", True), ("0", False)):
+            self.envoyer("chant_archiver", self.chant.pk, archive=valeur)
+            self.chant.refresh_from_db()
+            self.assertEqual(self.chant.archive, attendu)
+
+    def test_fusionner(self):
+        double = Chant.objects.create(titre="Préparez", auteur="Autre", compositeur="Gouzes")
+        double.moments.add(self.psaume)
+        self.envoyer("chant_fusionner", double.pk, vers=self.chant.pk)
+        self.assertEqual(Chant.objects.count(), 2)  # sans confirmation, rien
+        self.envoyer("chant_fusionner", double.pk, vers=self.chant.pk, confirmer="on")
+        garde = Chant.objects.get()
+        self.assertEqual((garde.pk, garde.auteur, garde.compositeur), (self.chant.pk, "Hélène Œuvrard", "Gouzes"))
+        self.assertEqual(set(garde.moments.all()), {self.entree, self.psaume})
+
+    def test_fusion_garde_toute_l_annee(self):
+        libre = Chant.objects.create(titre="Toute l'année")
+        self.envoyer("chant_fusionner", self.chant.pk, vers=libre.pk, confirmer="on")
+        self.assertEqual(Chant.objects.get().temps.count(), 0)
+
+    def test_supprimer_epargne_les_partitions_des_autres(self):
+        autre = self.compte("b@exemple.org")
+        Partition.objects.create(chant=self.chant, pages=1, fichier="x.pdf", proprietaire=autre, etat="personnelle")
+        self.assertRedirects(self.envoyer("chant_supprimer", self.chant.pk), reverse("chant", args=[self.chant.pk]))
+        Partition.objects.update(proprietaire=self.maitre)
+        self.envoyer("chant_supprimer", self.chant.pk)
+        self.assertFalse(Chant.objects.exists())
+
+
+class FicheTests(RepertoireBase):
+    def test_personnes_connues_et_langue(self):
+        Chant.objects.create(titre="A", auteur="Zoé <b>", compositeur="Élie", arrangeur="Bach", langue="Vieux patois")
+        page = self.lire("chant_creer")
+        self.assertContains(page, '<datalist id="personnes"><option value="Bach"></option><option value="Élie"></option><option value="Zoé &lt;b&gt;">')
+        self.assertContains(page, 'list="personnes"', 8)
+        self.assertContains(self.envoyer("chant_creer", titre="Nouveau", langue=["Klingon"]), "Sélectionnez un choix valide")
+        self.envoyer("chant_creer", titre="Nouveau", langue=["Latin", "Français"], arrangeur="Bach")
+        nouveau = Chant.objects.get(titre="Nouveau")
+        self.assertEqual((nouveau.langue, nouveau.arrangeur), ("Français, Latin", "Bach"))  # dans l'ordre de la liste
+        self.assertEqual([c.titre for c in Chant.objects.chercher("bach").order_by("titre")], ["A", "Nouveau"])
+        ancien = Chant.objects.get(titre="A")
+        self.assertContains(self.lire("chant_modifier", ancien.pk), 'value="Vieux patois"')
+        self.envoyer("chant_modifier", ancien.pk, titre="B", langue=["Vieux patois"])
+        ancien.refresh_from_db()
+        self.assertEqual((ancien.titre, ancien.langue), ("B", "Vieux patois"))
+
+    def test_langues(self):
+        self.assertEqual(len(PAR_NOM), len(LANGUES))
+        self.assertLessEqual({"Latin", "Français", "Grec ancien", "Alsacien"}, set(LANGUES))
+        self.assertNotIn("Plusieurs langues", LANGUES)
+        self.assertEqual(LANGUES[:6], ["Français", "Italien", "Espagnol", "Anglais", "Allemand", "Néerlandais"])
+        autres = LANGUES[9:]
+        self.assertEqual(autres, sorted(autres, key=simple))
+
+    def test_programme_type_a_le_bouton_retour(self):
+        reponse = self.lire("type_programme", TypeOffice.objects.get(nom="Messe").pk)
+        self.assertContains(reponse, "rond-retour")
+
+    def test_devinettes_de_moment(self):
+        trouve = devinettes([Moment(pk=1, nom="Kyrie"), Moment(pk=2, nom="Agneau de Dieu"), Moment(pk=3, nom="Alléluia")])
+        self.assertEqual((trouve["kyrie"], trouve["agnus"], trouve["alleluia"]), (1, 2, 3))
+        self.assertNotIn("gloria", trouve)  # pas de moment Gloria : rien à proposer
+        self.assertContains(self.lire("chant_creer"), "data-devine=")
+        self.assertNotContains(self.lire("chant_modifier", Chant.objects.create(titre="X").pk), "data-devine=")
+
+    def test_moments_groupes_par_etiquette(self):
+        a, b, c = (Moment.objects.create(nom=n) for n in ("Aaa", "Bbb", "Ccc"))
+        messe = Etiquette.objects.create(nom="Messe")
+        a.etiquettes.add(messe)
+        c.etiquettes.add(messe)
+        groupes = {str(e): [m.nom for m in ms] for e, ms in Moment.par_etiquette()}
+        self.assertEqual(groupes["Messe"], ["Aaa", "Ccc"])
+        self.assertIn("Bbb", groupes["None"])
+        self.assertContains(self.lire("chants"), '<optgroup label="Messe">')
+
+    def test_reference_devant_le_titre(self):
+        recueil = Recueil.objects.create(nom="Grand recueil", sigle="GR")
+        chant = Chant.objects.create(titre="Préparez le chemin")
+        Reference.objects.create(recueil=recueil, numero="12", chant=chant)
+        self.assertContains(self.lire("chants"), '<small class="doux ref">GR 12</small> · Préparez le chemin')
+
+    def test_sans_partition(self):
+        avec, sans, proposee = (Chant.objects.create(titre=t) for t in ("Avec", "Sans", "Proposée"))
+        Partition.objects.create(chant=avec, pages=1, fichier="a.pdf")
+        Partition.objects.create(chant=proposee, pages=1, fichier="b.pdf", proprietaire=self.maitre, etat="demandee")
+        self.assertContains(self.lire("chants"), "Pas de partition disponible", 2)
+        self.assertEqual([c.titre for c in self.lire("chants", missing="1").context["page"]], ["Proposée", "Sans"])
+
+
+class ParolesTests(RepertoireBase):
+    CHANTEES = "Te ro -ga-mus, au -di nos, Je te sa - lue, com - blée de grâce"
+    PROSE = "Hâte-toi, ô Marie, car le monde attend ta réponse dans la joie et dans la paix du Seigneur notre Dieu vivant"
+
+    def grave(self, *lignes):
+        feuille = FPDF()
+        feuille.add_page()
+        feuille.set_font("Helvetica", size=10)
+        for ligne in lignes:
+            feuille.cell(0, 6, ligne, new_x="LMARGIN", new_y="NEXT")
+        return SimpleUploadedFile("g.pdf", bytes(feuille.output()), "application/pdf")
+
+    def paroles(self, chant):
+        chant.refresh_from_db()
+        return chant.paroles
+
+    def test_nettoyage(self):
+        texte = nettoyer(f"&\n?\n###\nbbbb\n44\nëœ œ ëœ ìœ œ\n{self.CHANTEES}\nU\na ----\nmen!\n{self.PROSE}\nle cœur\nwww.exemple.org")
+        self.assertEqual(texte, f"Te rogamus, audi nos, Je te salue, comblée de grâce\namen!\n{self.PROSE}\nle cœur")
+
+    def test_releve_au_depot_et_jamais_ecrase(self):
+        chant = Chant.objects.create(titre="Te rogamus")
+        self.envoyer("chant_partition", chant.pk, fichier=pdf())  # sans texte, comme un PDF scanné
+        self.assertEqual(self.paroles(chant), "")
+        gravee = self.grave(self.PROSE, self.PROSE)
+        self.envoyer("chant_partition", chant.pk, fichier=gravee)
+        self.assertIn("Hâte-toi, ô Marie", self.paroles(chant))
+        self.assertTrue(chant.paroles_relevees)
+        self.assertContains(self.lire("chant", chant.pk), "à vérifier")
+        self.envoyer("chant_modifier", chant.pk, titre="Te rogamus", paroles="Corrigées")
+        self.envoyer("chant_partition", chant.pk, fichier=self.grave(self.PROSE, self.PROSE))
+        self.assertEqual((self.paroles(chant), chant.paroles_relevees), ("Corrigées", False))
+
+    def test_partition_personnelle(self):
+        """La fiche est commune : rien n'y entre d'une partition privée, avant sa publication."""
+        chant = Chant.objects.create(titre="Te rogamus")
+        p = Partition.objects.create(chant=chant, pages=1, fichier=self.grave(self.PROSE, self.PROSE), proprietaire=self.maitre, etat="demandee")
+        self.assertEqual(self.paroles(chant), "")
+        self.traiter(p, accepte="1")
+        self.assertIn("Hâte-toi", self.paroles(chant))
+
+
+class PartitionTests(RepertoireBase):
+    def setUp(self):
+        super().setUp()
+        self.chant = Chant.objects.create(titre="Magnificat")
+        self.ana = self.compte("ana@exemple.org", modele="Chantre")
+
+    def fichiers(self):
+        return list(Path(settings.MEDIA_ROOT).rglob("*.pdf"))
+
+    def deposer(self, compte, fichier=None, **donnees):
+        self.entrer(compte)
+        donnees["fichier"] = fichier or pdf()
+        self.reponse = self.envoyer("chant_partition", self.chant.pk, **donnees)
+        return Partition.objects.order_by("pk").last()
+
+    def test_deposer_lire_remplacer_supprimer(self):
+        organiste = Fonction.objects.get(nom="Organiste")
+        p = self.deposer(self.maitre, pdf(pages=3), libelle="Orgue", fonctions=[organiste.pk])
+        self.assertEqual((p.etat, p.proprietaire, p.pages, list(p.fonctions.all())), ("publiee", None, 3, [organiste]))
+        self.assertNotIn("chant", p.fichier.name)
+        page = self.lire("partition", p.pk)
+        self.assertEqual((page.status_code, page["Content-Type"]), (200, "application/pdf"))
+        self.assertIn("private", page["Cache-Control"])
+        self.assertIn("inline", page["Content-Disposition"])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.envoyer("partition_modifier", p.pk, libelle="Grand orgue", fichier=pdf(pages=2))
+        p.refresh_from_db()
+        self.assertEqual((p.libelle, p.pages, len(self.fichiers())), ("Grand orgue", 2, 1))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.envoyer("chant_supprimer", self.chant.pk)
+        self.assertEqual(self.fichiers(), [])
+
+    def test_fonction_supprimee_ou_transferee(self):
+        harpe, orgue = Fonction.objects.create(nom="Harpiste"), Fonction.objects.get(nom="Organiste")
+        p = self.deposer(self.maitre, fonctions=[harpe.pk])
+        self.envoyer("fonction_supprimer", harpe.pk)
+        self.assertEqual(list(p.fonctions.all()), [harpe])
+        self.envoyer("fonction_transferer", harpe.pk, vers=orgue.pk, supprimer="on", confirmer="on")
+        self.assertEqual(list(p.fonctions.all()), [orgue])
+        self.assertFalse(Fonction.objects.filter(nom="Harpiste").exists())
+
+    def test_refus(self):
+        Instance.objects.update(taille_pdf=1)
+        faux = SimpleUploadedFile("chant.pdf", b"<html>", "application/pdf")
+        abime = SimpleUploadedFile("chant.pdf", b"%PDF-1.7 rien", "application/pdf")
+        gros = SimpleUploadedFile("gros.pdf", pdf().read() + b" " * 1024 * 1024, "application/pdf")
+        for fichier, texte in ((faux, "lisible"), (abime, "lisible"), (pdf(mdp="x"), "protégé"), (gros, "1 Mo")):
+            with self.subTest(texte):
+                self.assertIsNone(self.deposer(self.maitre, fichier))
+                self.assertContains(self.reponse, texte)
+        self.assertEqual(self.fichiers(), [])
+
+    def test_personnelle_invisible_des_autres(self):
+        p = self.deposer(self.ana)
+        self.assertEqual((p.etat, p.proprietaire), ("personnelle", self.ana))
+        self.assertEqual(self.lire("chant", self.chant.pk).context["miennes"], [p])
+        self.entrer(self.maitre)  # même avec tous les droits du répertoire
+        page = self.lire("chant", self.chant.pk)
+        self.assertEqual(page.context["partitions"] + page.context["miennes"], [])
+        for nom in ("partition", "partition_modifier", "partition_supprimer"):
+            self.assertEqual(self.lire(nom, p.pk).status_code, 404)
+        self.assertEqual(self.envoyer("partition_proposer", p.pk, propose="1").status_code, 404)
+        self.traiter(p, accepte="1")  # rien n'a été demandé
+        p.refresh_from_db()
+        self.assertEqual(p.etat, "personnelle")
+
+    def test_sans_droit_de_voir(self):
+        p = self.deposer(self.maitre)
+        self.entrer(self.compte("x@exemple.org"))
+        self.assertEqual(self.lire("partition", p.pk).status_code, 404)
+        self.assertEqual(self.envoyer("chant_partition", self.chant.pk, fichier=pdf()).status_code, 404)
+
+    def test_proposer_puis_publier(self):
+        p = self.deposer(self.ana)
+        self.envoyer("partition_proposer", p.pk, propose="1")
+        self.assertEqual(Notification.objects.get().destinataire, self.maitre)
+        self.entrer(self.maitre)
+        self.assertEqual(list(self.lire("demandes").context["demandes"]), [p])
+        self.assertEqual(self.lire("partition", p.pk).status_code, 200)
+        self.traiter(p, accepte="0", motif="Illisible")
+        p.refresh_from_db()
+        self.assertEqual(p.etat, "personnelle")
+        self.assertIn("Illisible", Notification.objects.get(destinataire=self.ana).texte)
+        self.entrer(self.ana)
+        self.envoyer("partition_proposer", p.pk, propose="1")
+        self.entrer(self.maitre)
+        self.traiter(p, accepte="1")
+        self.entrer(self.compte("bob@exemple.org", modele="Chantre"))
+        self.assertEqual(self.lire("partition", p.pk).status_code, 200)
+        self.entrer(self.ana)  # publiée, elle n'est plus à elle de la changer
+        self.assertEqual(self.lire("partition_modifier", p.pk).status_code, 404)
+
+    def test_changer_le_pdf_annule_la_demande(self):
+        """Sinon, un fichier que personne n'a vu serait publié."""
+        p = self.deposer(self.ana)
+        self.envoyer("partition_proposer", p.pk, propose="1")
+        self.envoyer("partition_modifier", p.pk, libelle="SATB")
+        p.refresh_from_db()
+        self.assertEqual(p.etat, "demandee")  # le PDF n'a pas changé
+        self.envoyer("partition_modifier", p.pk, libelle="SATB", fichier=pdf(pages=2))
+        ancien = p.fichier.name
+        p.refresh_from_db()
+        self.assertEqual(p.etat, "personnelle")
+        self.envoyer("partition_proposer", p.pk, propose="1")
+        self.entrer(self.maitre)
+        reponse = self.envoyer("partition_traiter", p.pk, accepte="1", fichier=ancien)  # page ouverte avant le changement
+        self.assertRedirects(reponse, reverse("demandes"))
+        p.refresh_from_db()
+        self.assertEqual(p.etat, "demandee")
+        self.traiter(p, accepte="1")
+        p.refresh_from_db()
+        self.assertEqual(p.etat, "publiee")
+
+    def test_envoi_suivi(self):
+        """Avec la barre de progression, la page suivante est indiquée, pas suivie : les messages restent à afficher."""
+        adresse = reverse("chant_partition", args=[self.chant.pk])
+        reponse = self.client.post(adresse, {"fichier": pdf()}, headers={"X-Envoi": "1"})
+        self.assertEqual((reponse.status_code, reponse["X-Suite"]), (200, reverse("chant", args=[self.chant.pk])))
+        self.assertContains(self.client.get(reponse["X-Suite"]), "Partition enregistrée.")
+        reponse = self.client.post(adresse, {"fichier": SimpleUploadedFile("a.pdf", b"non")}, headers={"X-Envoi": "1"})
+        self.assertContains(reponse, "pas un PDF lisible")
+        self.assertNotIn("X-Suite", reponse)
+
+
+class RecueilTests(RepertoireBase):
+    def setUp(self):
+        super().setUp()
+        self.envoyer("recueil_creer", nom="Chants notés", sigle="CN", fichier=pdf(pages=10))
+        self.recueil = Recueil.objects.get()
+        self.ave = Chant.objects.create(titre="Ave Maria")
+
+    def ajouter(self, numero, nouveau="", **donnees):
+        if nouveau:
+            donnees |= {"nouveau": "1", "fiche-titre": nouveau}
+        self.reponse = self.envoyer("recueil", self.recueil.pk, **{"nature": "numero", "numero": numero} | donnees)
+
+    def test_sommaire(self):
+        self.ajouter("10", chant=self.ave.pk, premiere=4, derniere=6)
+        self.ajouter("3", nouveau="Salve Regina", premiere=1)
+        self.ajouter("2", nouveau="Regina cæli")
+        self.assertEqual([r.numero for r in self.recueil.sommaire()], ["2", "3", "10"])
+        self.assertEqual([c.titre for c in self.lire("chants", q="cn  10").context["page"]], ["Ave Maria"])
+        self.assertContains(self.lire("chants_chercher", q="salve"), "Salve Regina")
+        p = self.ave.partition_set.get()
+        self.assertEqual((p.nom, p.pages, p.etat), ("CN 10", 3, "publiee"))
+        contenu = b"".join(self.lire("partition", p.pk).streaming_content)
+        self.assertEqual(len(PdfReader(BytesIO(contenu)).pages), 3)
+        self.assertEqual(Chant.objects.get(titre="Regina cæli").partition_set.count(), 0)
+
+    def test_creer_un_chant_avec_sa_fiche(self):
+        page = self.lire("chant_choisir", new="Ave Marie")
+        self.assertContains(page, 'name="fiche-titre" value="Ave Marie"')
+        self.assertContains(page, "ressemble à un chant déjà présent")
+        self.ajouter("4", nouveau="Salve Regina", **{"fiche-auteur": "Hermann", "fiche-langue": ["Klingon"]})
+        self.assertContains(self.reponse, "Sélectionnez un choix valide")
+        self.assertContains(self.reponse, 'value="Hermann"')  # la saisie reste
+        self.assertFalse(Reference.objects.exists())
+        self.ajouter("4", nouveau="Salve Regina", **{"fiche-auteur": "Hermann"})
+        self.assertEqual(Reference.objects.get().chant.auteur, "Hermann")
+
+    def test_choisir_un_chant_n_envoie_rien(self):
+        self.assertContains(self.lire("chants_chercher", q="ave"), reverse("chant_choisir") + f"?song={self.ave.pk}")
+        self.assertContains(self.lire("chant_choisir", song=self.ave.pk), f'name="chant" value="{self.ave.pk}"')
+        self.assertContains(self.lire("chant_choisir"), 'type="search"')
+        self.assertFalse(Reference.objects.exists())
+
+    def test_celebrations(self):
+        """Écrites librement, reconnues dans le calendrier, rangées selon l'année liturgique."""
+        saisies = {
+            "Fête de l'immaculée conception": "Immaculée Conception de la Vierge Marie",
+            "3e dimanche du temps ordinaire, annee b": "3e dimanche du temps ordinaire, année B",
+            "10e dimanche du temps ordinaire": "10e dimanche du temps ordinaire",
+            "2e lundi de l'avent": "Lundi de la 2e semaine de l'Avent",
+            "1er dimanche de carême": "1er dimanche de Carême",
+            "Pentecôte": "Dimanche de la Pentecôte",
+            "Noël": "Nativité du Seigneur",
+            "Saint patron d'ici": "Saint patron d'ici",  # inconnue : gardée telle quelle
+        }
+        Celebration.objects.get_or_create(nom="Immaculée Conception de la Vierge Marie", defaults={"jour": 8, "mois": 12})
+        for n, saisie in enumerate(saisies):
+            self.ajouter("", nature="celebration", celebration=saisie, nouveau=f"Psaume {n}")
+            self.assertEqual(self.reponse.status_code, 302, saisie)
+        self.ajouter("5", nouveau="Numéroté")
+        self.assertEqual(set(Reference.objects.filter(nature="celebration").values_list("numero", flat=True)), set(saisies.values()))
+        self.assertEqual(
+            [r.numero for r in self.recueil.sommaire()],
+            [
+                "5",
+                "Lundi de la 2e semaine de l'Avent",
+                "Nativité du Seigneur",
+                "1er dimanche de Carême",
+                "Dimanche de la Pentecôte",
+                "3e dimanche du temps ordinaire, année B",
+                "10e dimanche du temps ordinaire",
+                "Immaculée Conception de la Vierge Marie",
+                "Saint patron d'ici",
+            ],
+        )
+        self.assertEqual(str(Reference.objects.get(numero__startswith="3e")), "CN, 3e dimanche du temps ordinaire, année B")
+        for faux in ("Fête", "12 bis", "0", "1.5", ""):
+            self.ajouter(faux, nouveau="X")
+            self.assertEqual(list(self.reponse.context["form"].errors), ["numero"], faux)
+        self.ajouter("12", nature="celebration", nouveau="X")
+        self.assertContains(self.reponse, "Ce champ est obligatoire")
+        self.assertFalse(Chant.objects.filter(titre="X").exists())
+
+    def test_refus(self):
+        self.ajouter("1", chant=self.ave.pk, premiere=9, derniere=11)
+        self.assertContains(self.reponse, "en compte 10")
+        self.ajouter("1", nouveau="Jamais créé", premiere=5, derniere=4)
+        self.ajouter("1")
+        self.assertContains(self.reponse, "Cherchez le chant")
+        self.assertEqual((Reference.objects.count(), Chant.objects.count()), (0, 1))
+        self.ajouter("1", chant=self.ave.pk)
+        self.ajouter("1", chant=self.ave.pk)
+        self.assertContains(self.reponse, "déjà ce numéro")
+        self.entrer(self.compte("o@exemple.org", modele="Organiste"))
+        self.ajouter("3", chant=self.ave.pk)
+        self.assertEqual((self.reponse.status_code, Reference.objects.count()), (403, 1))
+        self.assertEqual(self.lire("recueil", self.recueil.pk).status_code, 200)
+
+    def test_changer_les_pages_et_le_pdf(self):
+        self.ajouter("1", chant=self.ave.pk, premiere=8)
+        reference = Reference.objects.get()
+        court = self.envoyer("recueil_modifier", self.recueil.pk, nom="CN", sigle="CN", fichier=pdf(pages=5))
+        self.assertContains(court, "jusqu&#x27;à la page 8")
+        p = Partition.objects.get()
+        self.envoyer("partition_modifier", p.pk, libelle="Voix")
+        self.assertEqual(self.lire("partition_supprimer", p.pk).status_code, 404)  # par le sommaire seulement
+        self.envoyer("reference_modifier", reference.pk, nature="numero", numero="1", premiere=2, derniere=3)
+        p.refresh_from_db()
+        self.assertEqual((p.pages, p.nom), (2, "Voix"))
+        self.envoyer("reference_modifier", reference.pk, nature="numero", numero="1")
+        self.assertFalse(Partition.objects.exists())
+
+    def test_numero_deja_pris(self):
+        self.ajouter("12", chant=self.ave.pk)
+        self.ajouter("13", chant=self.ave.pk)
+        autre = Reference.objects.get(numero="13")
+        self.assertContains(self.envoyer("reference_modifier", autre.pk, nature="numero", numero="12"), "déjà ce numéro")
+        self.assertEqual(self.envoyer("reference_modifier", autre.pk, nature="numero", numero="13").status_code, 302)
+
+    def test_reference_libre(self):
+        for texte in ("10 bis", "A 12", "Annexe"):
+            self.ajouter("", nature="reference", reference=texte, chant=self.ave.pk)
+            self.assertEqual(self.reponse.status_code, 302, texte)
+        self.ajouter("10", chant=self.ave.pk)
+        self.ajouter("11", chant=self.ave.pk)
+        self.assertEqual([r.numero for r in self.recueil.sommaire()], ["10", "10 bis", "11", "A 12", "Annexe"])
+        self.ajouter("", nature="reference", reference="10  bis", chant=self.ave.pk)
+        self.assertContains(self.reponse, "déjà cette référence")
+        self.ajouter("5", nature="reference", chant=self.ave.pk)
+        self.assertEqual(list(self.reponse.context["form"].errors), ["reference"])
+        bis = Reference.objects.get(numero="10 bis")
+        self.assertContains(self.lire("reference_modifier", bis.pk), 'value="10 bis"', count=1)
+
+    def test_fusionner_deux_fiches_de_meme_numero(self):
+        """(pages de la fiche gardée, pages du double, première page attendue)"""
+        for garde, double, attendue in ((None, 4, 4), (3, 4, 3), (3, None, 3), (None, None, None)):
+            with self.subTest(garde=garde, double=double):
+                a, b = (Chant.objects.create(titre=t) for t in "ab")
+                for chant, page in ((a, garde), (b, double)):
+                    Reference.objects.create(recueil=self.recueil, chant=chant, numero="7", premiere=page, derniere=page)
+                programme = Programme.objects.create(office=self.office())
+                ligne = Ligne.objects.create(programme=programme, ordre=0, chant=b, partition=b.partition_set.first())
+                a.absorber(b)
+                ligne.refresh_from_db()
+                programme.refresh_from_db()
+                self.assertEqual(a.reference_set.get().premiere, attendue)
+                self.assertEqual((ligne.chant, programme.version), (a, 1))
+                self.assertEqual(ligne.partition, a.partition_set.first() if double else None)
+
+    def office(self):
+        return Office.objects.create(type=TypeOffice.objects.get(nom="Messe"), debut=now(), fin=now() + timedelta(hours=1))
+
+    def test_avertit_avant_de_retirer(self):
+        self.ajouter("1", chant=self.ave.pk, premiere=2)
+        reference = Reference.objects.get()
+        self.assertNotContains(self.lire("reference_supprimer", reference.pk), "à venir")
+        programme = Programme.objects.create(office=self.office())
+        Ligne.objects.create(programme=programme, ordre=0, chant=self.ave, partition=reference.partition)
+        self.assertContains(self.lire("reference_supprimer", reference.pk), "1 programme à venir")
+        self.assertContains(self.lire("recueil_supprimer", self.recueil.pk), "1 programme à venir")
+
+    def test_garde_la_derniere_partition_d_un_chant_deja_chante(self):
+        self.ajouter("1", chant=self.ave.pk, premiere=2)
+        reference, extrait = Reference.objects.get(), Partition.objects.get()
+        office = self.office()
+        Office.objects.filter(pk=office.pk).update(publie=True, debut=now() - timedelta(hours=3), fin=now() - timedelta(hours=2))
+        programme = Programme.objects.create(office=office, publie=True)
+        ligne = Ligne.objects.create(programme=programme, ordre=0, chant=self.ave, partition=extrait)
+        suppressions = (("reference_supprimer", reference.pk), ("recueil_supprimer", self.recueil.pk))
+        for nom, pk in suppressions:
+            page = self.client.post(reverse(nom, args=[pk]), follow=True)
+            self.assertContains(page, "Déjà utilisée pour un office passé")
+        vider = {"nature": "numero", "numero": 1, "premiere": "", "derniere": ""}
+        self.assertContains(self.envoyer("reference_modifier", reference.pk, **vider), "gardez-en")
+        autre = Partition.objects.create(chant=self.ave, pages=1, fichier="x.pdf")
+        self.lire("reference_supprimer", reference.pk)  # afficher la demande ne change rien
+        ligne.refresh_from_db()
+        self.assertEqual(ligne.partition, extrait)
+        self.envoyer("reference_supprimer", reference.pk)
+        ligne.refresh_from_db()
+        self.assertEqual((ligne.partition, Reference.objects.count()), (autre, 0))
+        self.assertContains(self.client.post(reverse("partition_supprimer", args=[autre.pk]), follow=True), "Déjà utilisée")
+        Instance.objects.update(partitions_protegees=False)
+        self.envoyer("partition_supprimer", autre.pk)
+        self.assertFalse(Partition.objects.exists())
+
+    def test_un_extrait_n_emporte_pas_les_pages_liees(self):
+        ecrit, contenu = PdfWriter(), BytesIO()
+        for n in range(6):
+            page = ecrit.add_blank_page(300 + n, 842)
+            page[NameObject("/Marque")] = TextStringObject(f"page{n}")
+        for n in range(6):
+            ecrit.add_annotation(n, Link(rect=(0, 0, 9, 9), target_page_index=(n + 1) % 6))
+            ecrit.add_annotation(n, FreeText(text=f"note{n}", rect=(0, 0, 9, 9)))
+        ecrit.write(contenu)
+        self.recueil.fichier.save("x", contenu)
+        self.ajouter("1", chant=self.ave.pk, premiere=2)
+        extrait = b"".join(self.lire("partition", Partition.objects.get().pk).streaming_content)
+        self.assertIn(b"note1", extrait)  # une annotation manuscrite reste
+        self.assertIn(b"page1", extrait)
+        self.assertNotIn(b"page2", extrait)
+
+
+class LecteurTests(RepertoireBase):
+    def test_par_morceaux(self):
+        recueil = Recueil.objects.create(nom="Chants notés", sigle="CN", pages=3, fichier=pdf(pages=3))
+        with recueil.fichier.open() as f:
+            tout = f.read()
+        adresse = reverse("recueil_fichier", args=[recueil.pk])
+        entier = self.client.get(adresse)
+        self.assertEqual((entier.status_code, entier["Accept-Ranges"], entier["Content-Length"]), (200, "bytes", str(len(tout))))
+        fin = len(tout) - 1
+        for demande, debut, dernier in (("0-9", 0, 9), ("5-", 5, fin), (f"{fin}-{fin + 500}", fin, fin)):
+            with self.subTest(demande):
+                r = self.client.get(adresse, headers={"range": f"bytes={demande}"})
+                self.assertEqual((r.status_code, r["Content-Range"]), (206, f"bytes {debut}-{dernier}/{len(tout)}"))
+                self.assertEqual(b"".join(r.streaming_content), tout[debut : dernier + 1])
+                self.assertEqual(int(r["Content-Length"]), dernier + 1 - debut)
+        self.assertEqual(self.client.get(adresse, headers={"range": f"bytes={len(tout)}-"}).status_code, 416)
+        for demande in ("bytes=9-5", "bytes=-5", "bytes=0-1,4-5", "lignes=1-2"):
+            self.assertIn(self.client.get(adresse, headers={"range": demande}).status_code, (200, 416))
+        self.client.logout()
+        self.assertEqual(self.client.get(adresse, headers={"range": "bytes=0-9"}).status_code, 302)
+
+    def test_page_par_page(self):
+        fichier = PdfWriter()
+        for n in range(4):
+            fichier.add_blank_page(300 + n, 842)
+        contenu = BytesIO()
+        fichier.write(contenu)
+        recueil = Recueil.objects.create(nom="Chants notés", sigle="CN", pages=4, fichier=SimpleUploadedFile("r.pdf", contenu.getvalue()))
+        extrait = Reference.objects.create(recueil=recueil, chant=Chant.objects.create(titre="Ave"), numero="1", premiere=2, derniere=3).partition
+        for nom, pk, page, largeur in (("recueil_fichier", recueil.pk, 4, 303), ("partition", extrait.pk, 2, 302)):
+            with self.subTest(nom):
+                r = self.lire(nom, pk, page=page)
+                lu = PdfReader(BytesIO(b"".join(r.streaming_content)))
+                self.assertEqual([p.mediabox.width for p in lu.pages], [largeur])
+                adresse = f"{reverse(nom, args=[pk])}?page={page}"
+                self.assertEqual(self.client.get(adresse, headers={"if-none-match": r["ETag"]}).status_code, 304)
+        for page in ("0", "3", "x", ""):  # hors de l'extrait, même si le recueil a cette page
+            self.assertEqual(self.lire("partition", extrait.pk, page=page).status_code, 404)
+
+    def test_present_pendant_la_saisie(self):
+        recueil = Recueil.objects.create(nom="Chants notés", sigle="CN", pages=3, fichier=pdf(pages=3))
+        self.assertContains(self.lire("recueil", recueil.pk), 'data-remplir="id_premiere"')
+        self.entrer(self.compte("v@exemple.org", "voir_partitions"))
+        page = self.lire("recueil", recueil.pk)
+        self.assertNotContains(page, "data-pdf")
+        self.assertContains(page, 'data-lecteur="Chants notés"')
+
+
+class DepotTests(RepertoireBase):
+    def test_lot(self):
+        ave = Chant.objects.create(titre="Ave Maria")
+        noms = ["012_Ave  Maria.pdf", "Salve.pdf", "Salve (orgue).pdf", "inutile.pdf"]
+        faux = SimpleUploadedFile("faux.pdf", b"rien", "application/pdf")
+        page = self.client.post(reverse("depots"), {"fichiers": [*(pdf(n) for n in noms), faux]}, follow=True)
+        self.assertContains(page, "faux.pdf")
+        a, s, o, i = lignes = page.context["lignes"]
+        self.assertEqual([d.titre for d in lignes], ["Ave Maria", "Salve", "Salve (orgue)", "inutile"])
+        self.assertEqual(a.proches, [ave])
+        self.entrer(autre := self.compte("b@exemple.org", "gerer_repertoire", "voir_partitions"))
+        self.assertEqual(self.lire("depots").context["lignes"], [])
+        self.envoyer("depots_ranger", **{f"titre_{a.pk}": "Volé"})
+        self.assertFalse(Partition.objects.exists())
+        self.assertFalse(Depot.objects.filter(auteur=autre).exists())
+        self.entrer(self.maitre)
+        donnees = {f"titre_{d.pk}": d.titre for d in lignes}
+        donnees |= {f"titre_{o.pk}": "salve", f"libelle_{o.pk}": "Orgue", f"chant_{a.pk}": ave.pk, f"chant_{i.pk}": "ignorer"}
+        with self.captureOnCommitCallbacks(execute=True):
+            self.envoyer("depots_ranger", **donnees)
+        self.assertEqual({c.titre: c.partition_set.count() for c in Chant.objects.all()}, {"Ave Maria": 1, "Salve": 2})
+        self.assertFalse(Depot.objects.exists())
+        self.assertEqual(len(list(Path(settings.MEDIA_ROOT).rglob("*.pdf"))), 3)
+        self.assertEqual(self.lire("partition", Partition.objects.get(libelle="Orgue").pk).status_code, 200)
+
+
+class ProgrammeBase(RepertoireBase):
+    def setUp(self):
+        super().setUp()
+        contenu_complet()
+        self.messe = TypeOffice.objects.get(nom="Messe")
+        self.chef, self.orgue = Fonction.objects.get(compose=True), Fonction.objects.get(nom="Organiste")
+        self.office = self.creer_office(2)
+        self.ana, self.bob = self.compte("ana@exemple.org"), self.compte("bob@exemple.org")  # sans aucun droit
+        self.office.poste_set.create(fonction=self.chef, personne=self.ana)
+        self.office.poste_set.create(fonction=self.orgue, personne=self.bob)
+        self.entree, self.envoi = Moment.objects.get(nom="Entrée"), Moment.objects.get(nom="Envoi")
+        self.ave, self.salve = (Chant.objects.create(titre=t) for t in ("Ave Maria", "Salve Regina"))
+
+    def creer_office(self, jours, **champs):
+        debut = now() + timedelta(days=jours)
+        champs = {"type": self.messe, "publie": True} | champs
+        return Office.objects.create(debut=debut, fin=debut + timedelta(hours=1), **champs)
+
+    def composer(self, *lignes, version=0, office=None, jeton="", **plus):
+        """Lignes (moment, chant, partition, texte)."""
+        pk = lambda v: getattr(v, "pk", v) or ""  # noqa: E731
+        colonnes = zip(*lignes) if lignes else [[]] * 4
+        donnees = dict(zip(("moment", "song", "score", "text"), ([pk(v) for v in c] for c in colonnes)))
+        donnees["custom"] = [""] * len(lignes)
+        args = [jeton] * bool(jeton) + [(office or self.office).pk]
+        self.reponse = self.envoyer("programme_composer" + "_lien" * bool(jeton), *args, version=version, **donnees | plus)
+        return Programme.objects.filter(office=office or self.office).first()
+
+
+class ProgrammeTests(ProgrammeBase):
+    def test_programme_type_puis_composition(self):
+        page = self.lire("programme_composer", self.office.pk)
+        self.assertEqual(page.context["lignes"][0].moment, self.entree)
+        self.assertEqual(len(page.context["lignes"]), 13)
+        p = self.composer((self.envoi, self.salve, "", "couplet 1"), ("", "", "", " Silence "), ("", "", "", ""), (self.entree, self.ave, "", ""))
+        self.assertEqual([(x.chant, x.texte) for x in p.ligne_set.all()], [(self.salve, "couplet 1"), (None, "Silence"), (self.ave, "")])
+        self.assertFalse(p.publie)
+        self.assertContains(self.lire("office", self.office.pk), "Salve Regina")
+        self.assertEqual(self.composer(version=1).ligne_set.count(), 0)
+
+    def test_deux_personnes_en_meme_temps(self):
+        self.composer((self.entree, self.ave, "", ""))
+        self.composer((self.entree, self.salve, "", ""))
+        self.assertContains(self.reponse, "entre-temps")
+        self.assertContains(self.reponse, "Salve Regina")  # la saisie n'est pas perdue
+        self.assertEqual(Ligne.objects.get().chant, self.ave)
+
+    def test_donnees_fausses(self):
+        autre = Partition.objects.create(chant=self.salve, pages=1, fichier="x.pdf")
+        personnelle = Partition.objects.create(chant=self.ave, pages=1, fichier="x.pdf", proprietaire=self.ana, etat="personnelle")
+        self.composer((self.entree, self.ave, autre, ""), ("99999999999999", "x", "-1", "texte"), (self.entree, self.ave, personnelle, ""))
+        self.assertEqual([x.partition for x in Ligne.objects.all()], [None, None, None])
+        self.envoyer("programme_composer", self.office.pk, version=1, moment=["1", "2"], song=["1"])
+        self.assertEqual(Ligne.objects.count(), 3)
+
+    def test_qui_compose(self):
+        """Le chef affecté, sans aucun droit ; jamais l'organiste, ni le chef d'un autre office."""
+        self.entrer(self.ana)
+        self.assertContains(self.lire("office", self.office.pk), "Composer")
+        self.assertIsNotNone(self.composer((self.entree, self.ave, "", "")))
+        autre = self.creer_office(3)
+        autre.poste_set.create(fonction=self.orgue, personne=self.ana)
+        self.composer((self.entree, self.ave, "", ""), office=autre)
+        self.assertEqual(self.reponse.status_code, 403)
+        self.assertEqual(self.lire("programme_chercher", autre.pk).status_code, 403)
+        self.entrer(self.bob)
+        self.assertNotContains(self.lire("office", self.office.pk), "Programme des chants")  # encore un brouillon
+        self.composer((self.entree, self.salve, "", ""), version=1)
+        self.assertEqual(self.reponse.status_code, 403)
+        self.entrer(self.compte("x@exemple.org"))
+        self.assertEqual(self.lire("programme_composer", self.office.pk).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.lire("programme_composer", self.office.pk).status_code, 302)
+
+    def test_notifications(self):
+        def recues(compte):
+            return [n.texte.split(" : ")[0] for n in Notification.objects.filter(destinataire=compte, texte__startswith="Programme").order_by("pk")]
+
+        self.entrer(self.ana)
+        self.composer((self.entree, self.ave, "", ""))
+        self.assertEqual(recues(self.bob), [])
+        self.envoyer("programme_publier", self.office.pk)
+        self.envoyer("programme_publier", self.office.pk)
+        self.composer((self.entree, self.ave, "", ""), version=1)  # rien de changé
+        self.composer((self.entree, self.salve, "", ""), (self.envoi, self.ave, "", ""), version=2)
+        self.assertEqual(recues(self.bob), ["Programme des chants publié", "Programme des chants modifié"])
+        self.assertEqual(recues(self.ana), [])
+
+    def test_repasser_en_brouillon(self):
+        def recues():
+            return Notification.objects.filter(destinataire=self.bob, texte__startswith="Programme des chants retiré").count()
+
+        self.composer((self.entree, self.ave, "", ""), publier="1")
+        self.entrer(self.bob)
+        self.assertNotContains(self.lire("office", self.office.pk), "Repasser en brouillon")
+        self.assertEqual(self.envoyer("programme_depublier", self.office.pk).status_code, 403)
+        self.entrer(self.ana)
+        self.assertContains(self.lire("office", self.office.pk), "Repasser en brouillon")
+        self.envoyer("programme_depublier", self.office.pk)
+        self.envoyer("programme_depublier", self.office.pk)  # double clic : une seule notification
+        self.assertEqual(recues(), 1)
+        p = self.composer((self.entree, self.salve, "", ""), version=1)  # saisie ouverte avant
+        self.assertContains(self.reponse, "entre-temps")
+        self.assertEqual((p.publie, p.ligne_set.get().chant), (False, self.ave))
+        self.entrer(self.bob)
+        self.assertNotContains(self.lire("office", self.office.pk), "Ave Maria")
+        Instance.objects.update(prevenir_brouillon=False)
+        self.entrer(self.ana)
+        self.envoyer("programme_publier", self.office.pk)
+        self.envoyer("programme_depublier", self.office.pk)
+        self.assertEqual(recues(), 1)
+
+    def test_acces_aux_partitions_du_programme(self):
+        """Sans droit sur le répertoire : ce qui sert à ses offices publiés, rien d'autre."""
+        commune, autre = (Partition.objects.create(chant=self.ave, pages=1, fichier=f"{n}.pdf") for n in "ab")
+        pour_orgue = Partition.objects.create(chant=self.ave, pages=1, fichier="o.pdf")
+        pour_orgue.fonctions.add(self.orgue)
+        self.composer((self.entree, self.ave, commune, ""))
+        visibles = lambda qui: set(Partition.objects.visibles(qui))  # noqa: E731
+        self.assertEqual(visibles(self.bob), set())
+        self.envoyer("programme_publier", self.office.pk)
+        self.assertEqual(visibles(self.bob), {commune, pour_orgue})
+        self.assertEqual(visibles(self.ana), {commune})
+        self.entrer(self.bob)
+        self.assertEqual(self.lire("chant", self.ave.pk).status_code, 200)
+        self.assertEqual(self.lire("chant", self.salve.pk).status_code, 404)
+        Office.objects.update(publie=False)
+        self.assertEqual(visibles(self.bob), set())
+
+    def test_exterieur(self):
+        passage = Exterieur.objects.create(nom="De passage")
+        jeton = creer(Lien.Nature.EXTERIEUR, exterieur=passage)
+        self.client.logout()
+        self.composer((self.entree, self.ave, "", ""), jeton=jeton)
+        self.assertEqual(self.reponse.status_code, 404)  # pas affecté
+        poste = self.office.poste_set.create(fonction=self.orgue, exterieur=passage, confirme=True)
+        self.composer((self.entree, self.ave, "", ""), jeton=jeton)
+        self.assertEqual(self.reponse.status_code, 403)  # affecté, mais pas chef
+        poste.fonction = self.chef
+        poste.save()
+        self.assertContains(self.lire("acces", jeton), "Composer")
+        self.assertIsNotNone(self.composer((self.entree, self.ave, "", ""), jeton=jeton, publier="1"))
+        self.assertEqual(self.lire("programme_chercher_lien", jeton, self.office.pk, q="ave").status_code, 200)
+        self.assertContains(self.lire("acces", jeton), "Ave Maria")
+        self.assertEqual(self.lire("programme_chercher_lien", "faux", self.office.pk).status_code, 404)
+        self.assertEqual(self.lire("chants").status_code, 302)
+        Office.objects.update(debut=now() - timedelta(days=2), fin=now() - timedelta(days=1))
+        self.composer((self.entree, self.salve, "", ""), version=1, jeton=jeton)
+        self.assertEqual(self.reponse.status_code, 404)  # office passé
+
+    def test_propositions_et_usage(self):
+        avent = Temps.objects.get(saison="avent")
+        Temps.objects.update(saison="")
+        Temps.objects.filter(pk=avent.pk).update(saison=saison(self.office.debut.date()))
+        du_temps = Chant.objects.create(titre="Viens")
+        du_temps.moments.add(self.entree)
+        du_temps.temps.add(avent)
+        self.ave.moments.add(self.entree)
+        passe = self.creer_office(-3)
+        self.composer((self.entree, self.ave, "", ""), (self.envoi, self.ave, "", ""), office=passe, publier="1")
+        self.composer((self.entree, self.ave, "", ""), office=self.creer_office(-9, annule=True), publier="1")
+        self.composer((self.entree, self.ave, "", ""), office=self.creer_office(-9))  # brouillon
+        page = self.lire("programme_chercher", self.office.pk, moment=self.entree.pk)
+        self.assertEqual([c.titre for c in page.context["chants"]], ["Viens", "Ave Maria"])
+        self.assertContains(page, "Chanté 1 fois, le")
+        self.assertEqual([c.titre for c in self.lire("chants", sort="usage").context["page"]][-1], "Ave Maria")
+
+    def test_tris_reference_et_cote(self):
+        recueil = Recueil.objects.create(nom="Ordre", sigle="AAA")
+        b, a, sans = (Chant.objects.create(titre=t, cote=c) for t, c in (("Bb", "Z1"), ("Aa", "B2"), ("Cc", "")))
+        Reference.objects.create(recueil=recueil, chant=b, numero="10")
+        Reference.objects.create(recueil=recueil, chant=a, numero="9")
+        multi = Chant.objects.create(titre="Dd")
+        Reference.objects.create(recueil=recueil, chant=multi, numero="20")
+        Reference.objects.create(recueil=recueil, chant=multi, numero="2")  # la plus petite, saisie en second
+        titres = lambda tri: [c.titre for c in self.lire("chants", sort=tri).context["page"]]
+        self.assertEqual(titres("reference")[:3], ["Dd", "Aa", "Bb"])  # 2, 9, 10
+        self.assertContains(self.lire("chants", sort="reference"), "AAA 20")
+        self.assertNotIn(titres("reference").index("Cc"), (0, 1))
+        self.assertEqual(titres("shelfmark")[:2], ["Aa", "Bb"])
+        self.assertNotIn(titres("shelfmark").index("Cc"), (0, 1))
+
+    def test_propositions_limitees_au_moment(self):
+        self.ave.moments.add(self.entree)
+        proposes = lambda **p: {c.titre for c in self.lire("programme_chercher", self.office.pk, **p).context["chants"]}  # noqa: E731
+        self.assertEqual(proposes(moment=self.entree.pk), {"Ave Maria"})
+        self.assertEqual(proposes(moment=self.envoi.pk), set())  # même un chant sans aucun moment
+        self.assertEqual(proposes(moment=self.envoi.pk, all="1"), {"Ave Maria", "Salve Regina"})
+        self.assertEqual(proposes(moment=self.envoi.pk, q="ave"), set())
+        for tout in ("custom", ""):
+            self.assertEqual(proposes(moment=tout), {"Ave Maria", "Salve Regina"})
+
+    def test_prevu_pour_ce_jour(self):
+        psautier = Recueil.objects.create(nom="Psautier", sigle="PS")
+        jour = jour_liturgique(self.office)
+        Reference.objects.create(recueil=psautier, chant=self.salve, nature="celebration", numero=f"{jour.nom}, {jour.annee}")
+        Reference.objects.create(recueil=psautier, chant=self.ave, nature="celebration", numero=f"{jour.nom}, année Z")
+        page = self.lire("programme_chercher", self.office.pk)
+        self.assertEqual([c.titre for c in page.context["chants"]], ["Salve Regina", "Ave Maria"])
+        self.assertContains(page, "Prévu pour ce jour", 1)
+
+    def test_moment_personnalise(self):
+        p = self.composer(
+            ("custom", self.ave, "", ""), (self.envoi, self.salve, "", ""), ("custom", "", "", ""), custom=[" Bénédiction ", "ignoré", ""]
+        )
+        self.assertEqual([(x.moment, x.libre) for x in p.ligne_set.all()], [(None, "Bénédiction"), (self.envoi, "")])
+        self.assertContains(self.lire("office", self.office.pk), "Bénédiction")
+        self.assertContains(self.lire("programme_composer", self.office.pk), 'value="custom" selected', 1)
+        page = self.lire("programme_ligne", self.office.pk, moment="custom", custom="Bénédiction", select=self.ave.pk)
+        self.assertContains(page, 'value="Bénédiction"')
+        self.assertContains(self.lire("programme_ligne", self.office.pk, moment="custom", clear=""), 'value="custom" selected')
+        p = self.composer(("custom", self.ave, "", ""), version=1, custom=["Dédicace"], publier="1")
+        self.assertEqual(p.ligne_set.get().libre, "Dédicace")  # le nom seul a changé
+        garde = PdfReader(BytesIO(b"".join(self.lire("programme_pdf", self.office.pk).streaming_content))).pages[0]
+        self.assertIn("Dédicace", garde.extract_text())
+
+    def test_choisir_et_copier(self):
+        reservee = Partition.objects.create(chant=self.ave, pages=1, fichier="o.pdf", libelle="A")
+        reservee.fonctions.add(self.orgue)
+        commune = Partition.objects.create(chant=self.ave, pages=1, fichier="x.pdf", libelle="B")
+        page = self.lire("programme_ligne", self.office.pk, moment=self.entree.pk, select=self.ave.pk, text="c. 1")
+        ligne = page.context["ligne"]
+        self.assertEqual((ligne.moment, ligne.chant, ligne.partition, ligne.texte), (self.entree, self.ave, commune, "c. 1"))
+        autre = self.creer_office(5)
+        source = self.composer((self.envoi, self.ave, commune, "fin"), office=autre)
+        page = self.lire("programme_composer", self.office.pk, copy=source.pk)
+        self.assertEqual([(x.moment, x.chant, x.texte) for x in page.context["lignes"]], [(self.envoi, self.ave, "fin")])
+        self.assertFalse(Programme.objects.filter(office=self.office).exists())
+
+    def test_chant_utilise(self):
+        self.composer((self.entree, self.ave, "", ""))
+        self.envoyer("chant_supprimer", self.ave.pk)
+        self.envoyer("chant_fusionner", self.ave.pk, vers=self.salve.pk, confirmer="on")
+        self.assertEqual(Ligne.objects.get().chant, self.salve)
+        self.assertFalse(Chant.objects.filter(pk=self.ave.pk).exists())
+
+    def test_publier_perime_les_saisies_ouvertes(self):
+        self.entrer(self.ana)
+        self.composer((self.entree, self.ave, "", ""))
+        self.envoyer("programme_publier", self.office.pk)
+        p = self.composer((self.entree, self.salve, "", ""), version=1)
+        self.assertContains(self.reponse, "entre-temps")
+        self.assertEqual((p.publie, p.ligne_set.get().chant), (True, self.ave))
+
+    def test_pas_de_lien_vers_une_fiche_fermee(self):
+        self.composer((self.entree, self.ave, "", ""), publier="1")
+        adresse = reverse("chant", args=[self.ave.pk])
+        self.assertContains(self.lire("office", self.office.pk), adresse)
+        self.entrer(self.compte("c@exemple.org", "voir_planning"))
+        page = self.lire("office", self.office.pk)
+        self.assertContains(page, "Ave Maria")
+        self.assertNotContains(page, adresse)
+
+
+class LivretTests(ProgrammeBase):
+    """Chaque partition a sa largeur de page, qui la trahit dans le PDF assemblé."""
+
+    def partition(self, chant, largeur, pages=1, **champs):
+        fonctions = champs.pop("fonctions", [])
+        p = Partition.objects.create(chant=chant, pages=pages, fichier=pdf(pages=pages, largeur=largeur), **champs)
+        p.fonctions.set(fonctions)
+        return p
+
+    def recu(self, qui, office=None, **GET):
+        self.entrer(qui)
+        reponse = self.lire("programme_pdf", (office or self.office).pk, **GET) if GET else self.lire("programme_pdf", (office or self.office).pk)
+        self.assertEqual(reponse.status_code, 200)
+        return PdfReader(BytesIO(b"".join(reponse.streaming_content)))
+
+    def largeurs(self, lu):
+        return [round(p.mediabox.width) for p in lu.pages]
+
+    def test_priorites(self):
+        commune = self.partition(self.ave, 301, pages=2)
+        self.partition(self.ave, 302, fonctions=[self.orgue])
+        autre = self.partition(self.salve, 303)
+        self.partition(self.salve, 304, proprietaire=self.ana, etat="personnelle")
+        self.composer((self.entree, self.ave, commune, "cœur – c. 1"), (self.envoi, self.salve, autre, ""), publier="1")
+        self.assertEqual(self.largeurs(self.recu(self.maitre)), [595, 301, 301, 303])
+        self.assertEqual(self.largeurs(self.recu(self.ana)), [595, 301, 301, 304])  # chef : la sienne
+        bob = self.recu(self.bob)
+        self.assertEqual(self.largeurs(bob), [595, 302, 303])  # organiste : celle de sa fonction
+        garde = bob.pages[0].extract_text()
+        for texte in ("Ave Maria", "cœur – c. 1", "Messe", "bob Test, Organiste", "Entrée"):
+            self.assertIn(texte, garde)
+        self.assertEqual([o.title for o in bob.outline], ["Entrée – Ave Maria", "Envoi – Salve Regina"])
+
+    def test_modes_du_pdf(self):
+        seule, double = self.partition(self.ave, 301), self.partition(self.salve, 303, pages=2)
+        recueil = Recueil.objects.create(nom="Chants notés", sigle="CN", pages=5, fichier=pdf(pages=5, largeur=305))
+        Reference.objects.create(recueil=recueil, chant=self.ave, numero="12", premiere=2, derniere=2)
+        self.composer((self.entree, self.ave, seule, ""), (self.envoi, self.salve, double, ""), publier="1")
+        self.assertEqual(self.largeurs(self.recu(self.maitre)), [595, 301, 303, 303])  # simple : aucune page blanche
+        livret = self.recu(self.maitre, mode="booklet")
+        self.assertEqual(self.largeurs(livret), [595, 301, 303, 303, 303])  # une blanche : la double commence à gauche
+        self.assertIn("CN 12", livret.pages[0].extract_text())
+        self.assertEqual(len(self.recu(self.maitre, mode="cover").pages), 1)
+
+    def test_numeros_de_page(self):
+        """Toujours en haut à droite de ce qu'on voit, même sur une page tournée ou recadrée."""
+        ecrit, contenu = PdfWriter(), BytesIO()
+        for tour in (0, 90, 180, 270):
+            page = ecrit.add_blank_page(500, 800)
+            page.cropbox = RectangleObject((50, 100, 450, 700))
+            page.rotate(tour)
+        ecrit.write(contenu)
+        fichier = SimpleUploadedFile("t.pdf", contenu.getvalue())
+        p = Partition.objects.create(chant=self.ave, pages=4, fichier=fichier)
+        self.composer((self.entree, self.ave, p, ""), publier="1")
+        pages = self.recu(self.bob).pages
+        coins = [(450, 700), (50, 700), (50, 100), (450, 100)]
+        for n, (page, (x, y)) in enumerate(zip(pages[1:], coins, strict=True), 2):
+            trouves = []
+            page.extract_text(visitor_text=lambda t, cm, tm, *_: t.strip() and trouves.append((t.strip(), Transformation(tm).transform(Transformation(cm)).ctm[4:])))
+            with self.subTest(n):
+                ((texte, (tx, ty)),) = trouves
+                self.assertEqual(texte, str(n))
+                self.assertLess(max(abs(tx - x), abs(ty - y)), 45)
+
+    def test_manquantes_et_recueil(self):
+        recueil = Recueil.objects.create(nom="Chants notés", sigle="CN", pages=5, fichier=pdf(pages=5, largeur=305))
+        Reference.objects.create(recueil=recueil, chant=self.ave, numero="1", premiere=2, derniere=3)
+        perdue = Partition.objects.create(chant=self.salve, pages=1, fichier="perdu.pdf")
+        sans = Chant.objects.create(titre="Sans rien")
+        self.composer(("", sans, "", ""), ("", self.salve, perdue, ""), ("", self.ave, self.ave.partition_set.get(), ""), publier="1")
+        with self.assertLogs("repertoire.livret", "ERROR"):
+            lu = self.recu(self.bob)
+        self.assertEqual(self.largeurs(lu), [595, 305, 305])
+        self.assertEqual(lu.pages[0].extract_text().count("Pas de partition"), 2)
+
+    def test_fichier_abime_au_milieu(self):
+        contenu = abime()
+        refus = self.envoyer("chant_partition", self.ave.pk, fichier=SimpleUploadedFile("a.pdf", contenu))
+        self.assertContains(refus, "pas un PDF lisible")
+        p = self.partition(self.ave, 301)
+        p.fichier.save("x", BytesIO(contenu))
+        self.composer((self.entree, self.ave, p, ""), (self.envoi, self.salve, self.partition(self.salve, 303), ""), publier="1")
+        with self.assertLogs("repertoire.livret", "ERROR"):
+            self.assertEqual(self.largeurs(self.recu(self.bob)), [595, 303])
+
+    def test_long_sommaire(self):
+        p = self.partition(self.ave, 301)
+        self.composer(*[(self.entree, self.ave, p, "x" * 200)] * 30, publier="1")
+        lu = self.recu(self.bob)
+        n = len(lu.pages) - 30
+        self.assertGreater(n, 1)
+        self.assertEqual(lu.get_destination_page_number(lu.outline[0]), n)
+        self.assertIn(str(n + 1), lu.pages[0].extract_text())
+
+    def test_qui_le_recoit(self):
+        self.composer((self.entree, self.ave, self.partition(self.ave, 301), ""))
+        self.entrer(self.bob)
+        self.assertEqual(self.lire("programme_pdf", self.office.pk).status_code, 404)  # brouillon
+        self.entrer(self.maitre)
+        self.envoyer("programme_publier", self.office.pk)
+        curieux = self.entrer(self.compte("x@exemple.org", "voir_planning"))
+        self.assertContains(self.lire("office", self.office.pk), "Ave Maria")
+        self.assertNotContains(self.lire("office", self.office.pk), "(PDF)")
+        self.assertEqual(self.lire("programme_pdf", self.office.pk).status_code, 404)
+        self.office.poste_set.create(fonction=self.orgue, personne=curieux)
+        self.assertEqual(len(self.recu(curieux).pages), 2)
+
+    def test_exterieur(self):
+        passage = Exterieur.objects.create(nom="De passage")
+        jeton = creer(Lien.Nature.EXTERIEUR, exterieur=passage)
+        self.office.poste_set.create(fonction=self.orgue, exterieur=passage, confirme=True)
+        self.partition(self.ave, 302, fonctions=[self.orgue])
+        self.composer((self.entree, self.ave, self.partition(self.ave, 301), ""), publier="1")
+        Lectures.objects.create(office=self.office, texte="Psaume 22")
+        self.client.logout()
+        self.assertContains(self.lire("acces", jeton), "Mes partitions (PDF)")
+        Programme.objects.update(publie=False)
+        page = self.lire("acces", jeton)
+        self.assertContains(page, "Non publié")
+        for secret in ("Ave Maria", "Psaume 22", "(PDF)"):
+            self.assertNotContains(page, secret)
+        self.assertEqual(self.lire("programme_pdf_lien", jeton, self.office.pk).status_code, 404)
+        Programme.objects.update(publie=True)
+        lu = PdfReader(BytesIO(b"".join(self.lire("programme_pdf_lien", jeton, self.office.pk).streaming_content)))
+        self.assertEqual(self.largeurs(lu), [595, 302])
+
+    def test_reglages_de_la_garde(self):
+        self.composer((self.entree, self.ave, "", ""), publier="1")
+        self.entrer(self.compte("t@exemple.org", "regler_repertoire"))
+        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", garde=["lieu"])
+        instance = Instance.objects.get()
+        self.assertEqual((instance.taille_pdf, "lieu" in instance.garde_sans, "personne" in instance.garde_sans), (50, False, True))
+        self.assertEqual(instance.feuille_chants, "a4")
+        self.assertNotIn("bob Test", self.recu(self.bob).pages[0].extract_text())
+
+
+class FeuilleChantsTests(ProgrammeBase):
+    def test_formats_de_la_feuille(self):
+        self.composer((self.entree, self.ave, "", "intro"), publier="1")
+        self.entrer(self.maitre)
+        for reglage, attendu in (("livret", [(842, 595)] * 2), ("a4", [(595, 842)]), ("a5", [(420, 595)])):
+            Instance.objects.update(feuille_chants=reglage)
+            reponse = self.lire("programme_pdf", self.office.pk, mode="sheet")
+            lu = PdfReader(BytesIO(b"".join(reponse.streaming_content)))
+            self.assertEqual([(round(p.mediabox.width), round(p.mediabox.height)) for p in lu.pages], attendu, reglage)
+            self.assertIn("Ave Maria", "".join(p.extract_text() for p in lu.pages))
+
+
+class LecturesTests(ProgrammeBase):
+    def test_saisir_et_corriger(self):
+        for texte in ("<b>Jn 15", "Psaume 22"):
+            self.envoyer("programme_lectures", self.office.pk, texte=texte)
+        self.assertEqual(Lectures.objects.get(office=self.office).texte, "Psaume 22")
+        self.assertContains(self.lire("office", self.office.pk), "Psaume 22")
+
+    def test_qui_les_voit(self):
+        Lectures.objects.create(office=self.office, texte="Psaume 22")
+        self.entrer(self.bob)
+        self.assertNotContains(self.lire("office", self.office.pk), "Psaume 22")  # programme encore en brouillon
+        self.assertEqual(self.envoyer("programme_lectures", self.office.pk, texte="x").status_code, 403)
+        Programme.objects.create(office=self.office, publie=True)
+        page = self.lire("office", self.office.pk)
+        self.assertContains(page, "Psaume 22")
+        self.assertNotContains(page, "Corriger")
+
+
+class SaisonTests(Base):
+    def test_saisons(self):
+        attendus = {
+            "2026-11-28": "ordinaire",
+            "2026-11-29": "avent",
+            "2026-12-25": "noel",
+            "2027-01-10": "noel",  # Baptême du Seigneur
+            "2027-01-11": "ordinaire",
+            "2027-02-09": "ordinaire",
+            "2027-02-10": "careme",  # Cendres
+            "2027-03-21": "sainte",  # Rameaux
+            "2027-03-28": "paques",
+            "2027-05-16": "paques",  # Pentecôte
+            "2027-05-17": "ordinaire",
+        }
+        self.assertEqual({j: saison(date.fromisoformat(j)) for j in attendus}, attendus)
+        self.assertEqual(set(attendus.values()), set(Temps.Saison.values))

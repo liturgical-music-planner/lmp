@@ -1,0 +1,17 @@
+{% load i18n static %}<!doctype html>
+{# Sans contexte ni base de données : ces pages doivent s'afficher même quand tout le reste est en panne. #}
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titre %}{% translate "Erreur" %}{% endblock %}</title>
+{% include "socle/_tete.html" %}<link rel="stylesheet" href="{% static 'socle/style.css' %}">
+</head>
+<body class="visiteur">
+<main id="content">
+<h1>{% block h1 %}{% translate "Action impossible" %}{% endblock %}</h1>
+<p>{% block message %}{% translate "Cette action n'est pas possible depuis cette adresse." %}{% endblock %}</p>
+<p><a class="b" href="/">{% translate "Retour à l'accueil" %}</a></p>
+</main>
+</body>
+</html>

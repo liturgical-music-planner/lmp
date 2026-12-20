@@ -1,0 +1,16 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{{ recueil }}{% endblock %}
+{% block h1 %}{{ recueil }} ({{ recueil.sigle }}){% endblock %}
+{% block actions %}{% if recueil.fichier %}<a class="b" href="{% url 'recueil_fichier' recueil.pk %}" target="_blank" rel="noopener" data-lecteur="{{ recueil }}" data-pages="{{ recueil.pages }}">{% translate "Ouvrir le PDF" %}</a>{% endif %}{% if perms.repertoire.gerer_repertoire %}<a class="b oui" href="{% url 'recueil_modifier' recueil.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'recueil_supprimer' recueil.pk as adresse %}{% bouton_supprimer adresse demander=True %}{% endif %}{% endblock %}
+{% block contenu %}
+{% if form %}<div{% if recueil.fichier %} class="atelier"{% endif %}><form class="carte champs" method="post" id="ajout" data-choix hx-post="{{ request.path }}" hx-target="#ajout" hx-select="#ajout" hx-select-oob="#sommaire,#messages" hx-swap="outerHTML show:none" hx-disinherit="*">{% csrf_token %}<h2>{% translate "Ajouter un chant au sommaire" %}</h2>{{ form.as_div }}
+<div id="choix" class="champs">{% include "repertoire/_choix.html" %}</div></form>
+{% if recueil.fichier %}<section class="lecteur carte" aria-label="{% translate 'PDF du recueil' %}" data-pdf="{% url 'recueil_fichier' recueil.pk %}" data-pages="{{ recueil.pages }}" {% include "repertoire/_lecteur_textes.html" %}>
+<div class="actions">{% include "repertoire/_lecteur_barre.html" %}<button type="button" class="b oui" data-remplir="id_premiere">{% translate "Première page" %}</button><button type="button" class="b oui" data-remplir="id_derniere">{% translate "Dernière page" %}</button></div>
+<p data-etat role="status"></p><div class="feuilles" tabindex="0" role="region" aria-label="{% translate 'Pages du PDF' %}"></div></section>{% endif %}</div>{% endif %}
+<section id="sommaire"><h2>{% translate "Sommaire" %}</h2>
+<ul class="fiches">{% for r in lignes %}<li>{% if r.nature == "numero" %}<b class="e">{{ r.numero }}</b>{% endif %}<div class="t"><strong>{% if r.nature != "numero" %}{{ r.numero }} : {% endif %}<a href="{% url 'chant' r.chant_id %}">{{ r.chant }}</a></strong><span>{{ r.chant.signature }}{% if r.premiere %}{% if r.chant.signature %} · {% endif %}{% if r.premiere == r.derniere %}{% blocktranslate with p=r.premiere %}page {{ p }}{% endblocktranslate %}{% else %}{% blocktranslate with p=r.premiere d=r.derniere %}pages {{ p }} à {{ d }}{% endblocktranslate %}{% endif %}{% endif %}</span></div>
+{% if perms.repertoire.gerer_repertoire %}<div class="actions"><a class="b" href="{% url 'reference_modifier' r.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'reference_supprimer' r.pk as adresse %}{% bouton_supprimer adresse texte=_("Retirer") icone="croix" demander=True cible="#sommaire" %}</div>{% endif %}</li>
+{% empty %}<li class="doux">{% translate "Sommaire vide pour le moment." %}</li>{% endfor %}</ul></section>
+{% if recueil.fichier %}{% include "repertoire/_lecteur.html" %}{% endif %}
+{% endblock %}

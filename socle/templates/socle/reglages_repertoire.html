@@ -1,0 +1,15 @@
+{% extends "socle/reglages.html" %}{% load i18n %}
+{% block rubrique %}
+<section class="carte champs"><h2>{% translate "Fichiers" %}</h2>
+<div>{{ form.partitions_protegees.as_field_group }}</div>
+<div>{{ form.taille_pdf.as_field_group }}</div>
+<div>{{ form.feuille_chants.as_field_group }}</div>
+</section>
+<section class="carte champs"><h2>{% translate "Programmes" %}</h2>
+<div>{{ form.prevenir_brouillon.as_field_group }}</div>
+</section>
+<section class="carte champs" data-lot><h2>{% translate "Page de garde des programmes" %}</h2>
+<div>{{ form.garde.as_field_group }}</div>
+{% include "socle/_tout.html" %}
+</section>
+{% endblock %}

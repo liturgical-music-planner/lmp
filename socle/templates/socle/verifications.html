@@ -1,0 +1,20 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Vue d'ensemble" %}{% endblock %}
+{% block h1 %}{% translate "Réglages" %}{% endblock %}
+{% block contenu %}
+<nav class="onglets" aria-label="{% translate 'Rubriques' %}">{% for nom, titre, ici in onglets %}<a href="{% url nom %}"{% if ici %} aria-current="page"{% endif %}>{{ titre }}</a>{% endfor %}</nav>
+<div class="blocs">
+<section class="carte champs"><h2>{% translate "Avertissements de sécurité et de configuration" %}</h2>
+{% for r in resultats %}<div class="message{% if r.gravite == 'erreur' %} error{% elif r.gravite == 'avertissement' %} warning{% endif %}">
+<p><strong>{% if r.gravite == "erreur" %}{% translate "Erreur" %}{% elif r.gravite == "avertissement" %}{% translate "Avertissement" %}{% else %}{% translate "Information" %}{% endif %} : {{ r.titre }}</strong></p>
+<p>{{ r.explication }}</p>
+{% if r.lien or r.documentation %}<p>{% if r.lien %}<a href="{{ r.lien }}">{% translate "Corriger" %}</a>{% endif %}{% if r.lien and r.documentation %} · {% endif %}{% if r.documentation %}<a href="{{ r.documentation }}" target="_blank" rel="noopener noreferrer">{% translate "Documentation" %}</a>{% endif %}</p>{% endif %}
+</div>
+{% empty %}<p class="message success">{% translate "Toutes les vérifications sont passées" %}</p>{% endfor %}
+</section>
+<section class="carte champs"><h2>{% translate "Essai des envois" %}</h2>
+<p>{% translate "Envoie un e-mail d'essai à votre adresse et écrit un petit fichier, aussitôt effacé, à la destination des sauvegardes." %}</p>
+<form method="post" action="{% url 'reglages_verifications_tester' %}">{% csrf_token %}<div class="actions"><button class="b plein">{% translate "Tester les envois" %}</button></div></form>
+</section>
+</div>
+{% endblock %}

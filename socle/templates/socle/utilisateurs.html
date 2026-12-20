@@ -1,0 +1,22 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{% translate "Utilisateurs" %}{% endblock %}
+{% block h1 %}{% translate "Utilisateurs" %}{% endblock %}
+{% block actions %}<a class="b" href="{% url 'ecrire' %}">{% translate "Écrire à…" %}</a>{% if perms.socle.creer_utilisateur %}<a class="b plein" href="{% url 'utilisateur_creer' %}">{% translate "Nouvel utilisateur" %}</a>{% endif %}{% endblock %}
+{% block contenu %}{% include "socle/_onglets_personnes.html" with ici="utilisateurs" %}
+<form class="ligne"><input type="search" name="q" value="{{ q }}" placeholder="{% translate 'Nom, email…' %}" aria-label="{% translate 'Rechercher' %}"><button class="b">{% translate "Rechercher" %}</button></form>
+<ul class="fiches">
+{% for u in utilisateurs %}
+<li{% if not u.is_active %} class="inactif"{% endif %}><div class="t">
+<strong><a class="p" style="{{ u.style }}" href="{% url 'utilisateur_voir' u.pk %}" title="{% translate 'Voir' %}">{{ u }}</a></strong>{% if u.is_superuser %} <b class="e oui">{% translate "Administrateur" %}</b>{% endif %}{% if not u.is_active %} <b class="e">{% translate "désactivé" %}</b>{% endif %}
+<span><a href="mailto:{{ u.email }}">{{ u.email }}</a>{% if u.telephone %} · {{ u.telephone }}{% endif %}{% if u.telephone_pro %} · {{ u.telephone_pro }}{% endif %}</span>
+<span>{% for g in u.groups.all %}{{ g.name }}{% if not forloop.last %}, {% endif %}{% empty %}{% translate "Aucun modèle de droits" %}{% endfor %}</span>
+{% if u.competences.all %}<span>{% translate "Fonctions :" %} {{ u.competences.all|join:", " }}</span>{% endif %}
+</div><div class="actions">
+<a class="b" href="{% url 'utilisateur_voir' u.pk %}">{% avec_icone "oeil" _("Voir") %}</a>
+{% if perms.socle.modifier_utilisateur %}<a class="b oui" href="{% url 'utilisateur_modifier' u.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% endif %}
+{% if perms.socle.desactiver_utilisateur and u != user %}{% include "socle/_activer.html" %}{% endif %}
+</div></li>
+{% empty %}<li class="doux">{% translate "Aucun résultat." %}</li>
+{% endfor %}
+</ul>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{{ chant }}{% endblock %}
+{% block h1 %}{{ chant }}{% endblock %}
+{% block actions %}{% if perms.repertoire.gerer_repertoire %}<a class="b oui" href="{% url 'chant_modifier' chant.pk %}">{% avec_icone "crayon" _("Modifier") %}</a><a class="b" href="{% url 'chant_fusionner' chant.pk %}">{% translate "Fusionner" %}</a>
+<form method="post" action="{% url 'chant_archiver' chant.pk %}">{% csrf_token %}<button class="b" name="archive" value="{{ chant.archive|yesno:'0,1' }}">{% if chant.archive %}{% translate "Désarchiver" %}{% else %}{% translate "Archiver" %}{% endif %}</button></form>
+{% url 'chant_supprimer' chant.pk as adresse %}{% bouton_supprimer adresse %}{% endif %}{% endblock %}
+{% block contenu %}
+{% if chant.archive %}<p class="message">{% translate "Chant archivé : il n'est plus proposé pour les nouveaux programmes." %}</p>{% endif %}
+<div class="tableau"><div class="col">
+<section class="carte"><div class="outil"><h2>{% translate "Partitions" %}</h2>{% if perms.repertoire.gerer_repertoire %}<a class="b oui" href="{% url 'chant_partition' chant.pk %}">{% translate "Ajouter une partition" %}</a>{% endif %}</div>
+<ul class="fiches nues">{% for p in partitions %}{% include "repertoire/_partition.html" %}{% empty %}<li class="doux">{% translate "Aucune partition pour le moment." %}</li>{% endfor %}</ul></section>
+<section class="carte"><div class="outil"><h2>{% translate "Ma partition" %}</h2><a class="b" href="{% url 'chant_partition' chant.pk %}?personal">{% translate "Ajouter la mienne" %}</a></div>
+<p class="doux">{% translate "Visible de vous seul, et placée en priorité dans vos programmes." %}</p>
+{% if miennes %}<ul class="fiches nues">{% for p in miennes %}{% include "repertoire/_partition.html" %}{% endfor %}</ul>{% endif %}</section>
+</div><div class="col">
+<section class="carte"><h2>{% translate "Fiche" %}</h2><dl class="infos">
+{% for role, nom in chant.credits %}<dt>{{ role }}</dt><dd>{{ nom }}</dd>
+{% endfor %}{% if chant.cote %}<dt>{% translate "Cote" %}</dt><dd>{{ chant.cote }}</dd>{% endif %}
+{% if chant.langue %}<dt>{% translate "Langue" %}</dt><dd>{{ chant.langue }}</dd>{% endif %}
+{% if references %}<dt>{% translate "Recueils" %}</dt><dd>{% for r in references %}<a href="{% url 'recueil' r.recueil_id %}" title="{{ r.recueil }}">{{ r }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+{% if chant.moments.all %}<dt>{% translate "Moments" %}</dt><dd>{{ chant.moments.all|join:", " }}</dd>{% endif %}
+{% if chant.temps.all %}<dt>{% translate "Temps" %}</dt><dd>{{ chant.temps.all|join:", " }}</dd>{% endif %}
+<dt>{% translate "Utilisation" %}</dt><dd>{{ chant.usage }}</dd></dl></section>
+{% if chant.paroles %}<section class="carte"><h2>{% translate "Paroles" %}</h2>{% if chant.paroles_relevees %}<p class="doux">{% translate "Relevées automatiquement dans le PDF : à vérifier." %}</p>{% endif %}<details><summary>{% translate "Afficher" %}</summary>{{ chant.paroles|linebreaks }}</details></section>{% endif %}
+{% if chant.note %}<section class="carte"><h2>{% translate "Note" %}</h2>{{ chant.note|linebreaks }}</section>{% endif %}
+</div></div>
+{% include "repertoire/_lecteur.html" %}
+{% endblock %}

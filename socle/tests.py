@@ -1,0 +1,3279 @@
+import base64
+import os
+from io import BytesIO
+import re
+import runpy
+import socket
+import ssl
+import urllib.error
+import tempfile
+import time
+from io import StringIO
+from pathlib import Path
+from datetime import datetime, timedelta
+from unittest import mock
+from unittest.mock import patch
+
+from django.conf import settings
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import Group, Permission
+from django.contrib.sessions.models import Session
+from django.apps import apps
+from django.contrib.auth.tokens import default_token_generator
+from django.core import mail
+from django.core.exceptions import ValidationError
+from django.contrib.auth.forms import SetPasswordForm
+from django.test import RequestFactory, SimpleTestCase
+from django.core.cache import cache
+from django.core.management import call_command
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import HttpResponse
+from django.template.loader import get_template
+from django.utils.functional import SimpleLazyObject
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.urls import get_resolver, reverse
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+from django.utils import timezone
+from PIL import Image as Pil
+
+from socle import debit, donnees, sauvegarde, verifications
+from config.urls import urlpatterns as modules
+from orgues.models import Entretien, Facteur, Orgue, Reservation, Signalement, Usage
+from planning.acces import creer
+from planning.models import Autorisation, Lien, Absence, Celebration, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
+from repertoire.models import Chant, Moment, Partition, Programme, Recueil, Reference, Temps
+
+from .apps import MAITRE, NOUVEAUX, TECHNIQUE, separer_reglages
+from .emails import ETATS, MODELES, apercu, composer, envoyer, envoyer_compte, lien_valide, reglages, rendre, verifier_html
+from .forms import RUBRIQUES, ProfilForm, UtilisateurForm
+from . import double_auth as da
+from .double_auth import ChoixForm
+from .droits import catalogue, dernier_administrateur, droits, peut_gerer, titulaires
+from .entetes import politique_de_contenu
+from .liens import chemin_acces, generateur
+from .journal import demandeur, purger
+from .recapitulatif import MAX_LIGNES, envoyer as recapituler
+from .chiffrement import chiffrer, dechiffrer
+from .models import PALETTE, ImageMediatheque, Instance, Journal, Lieu, Notification, ReglageSauvegarde, SecondFacteur, Utilisateur, trier
+
+urlpatterns = [route for module in modules for route in module.url_patterns]
+MDP = "un-mot-de-passe-long"
+
+
+def permission(nom):
+    return Permission.objects.get(codename=nom)
+
+
+class Base(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def compte(self, email, *noms, modele=None):
+        compte = Utilisateur(email=email, prenom=email.split("@")[0], nom="Test")
+        compte.set_password(MDP)
+        compte.save()
+        compte.user_permissions.set([permission(n) for n in noms])
+        if modele:
+            compte.groups.add(Group.objects.get(name=modele))
+        return compte
+
+    def entrer(self, compte):
+        self.client.force_login(compte)
+        return compte
+
+
+class ConnexionTests(Base):
+    def connecter(self, email, mdp=MDP):
+        return self.client.post(reverse("connexion"), {"username": email, "password": mdp})
+
+    def test_email_sans_tenir_compte_de_la_casse(self):
+        self.compte("ana@exemple.org")
+        self.assertRedirects(self.connecter("Ana@Exemple.org"), reverse("accueil"))
+
+    def test_email_unique_sans_tenir_compte_de_la_casse(self):
+        self.entrer(self.compte("ana@exemple.org", "creer_utilisateur"))
+        reponse = self.client.post(reverse("utilisateur_creer"), {"prenom": "A", "nom": "B", "email": "ANA@exemple.org"})
+        self.assertContains(reponse, "Un compte existe déjà")
+
+    def test_compte_desactive(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        Utilisateur.objects.update(is_active=False)
+        self.assertEqual(self.client.get(reverse("accueil")).status_code, 302)
+        self.assertEqual(self.connecter(compte.email).status_code, 200)
+
+    def test_blocage_apres_trop_d_echecs(self):
+        self.compte("ana@exemple.org")
+        for _ in range(10):
+            self.connecter("ana@exemple.org", "faux")
+        self.assertContains(self.connecter("ana@exemple.org"), "Trop d&#x27;essais")
+
+
+class LienTests(Base):
+    def choisir(self, chemin, mdp="nouveau-mot-de-passe-1"):
+        reponse = self.client.get(chemin, follow=True)
+        if not reponse.context["validlink"]:
+            return False
+        self.client.post(reponse.request["PATH_INFO"], {"new_password1": mdp, "new_password2": mdp})
+        return True
+
+    def test_usage_unique(self):
+        compte = self.compte("ana@exemple.org")
+        chemin = chemin_acces(compte)
+        self.assertTrue(self.choisir(chemin))
+        compte.refresh_from_db()
+        self.assertTrue(compte.check_password("nouveau-mot-de-passe-1"))
+        self.client.logout()
+        self.assertFalse(self.choisir(chemin))
+
+    def test_expiration(self):
+        chemin = chemin_acces(self.compte("ana@exemple.org"))
+        futur = datetime.now() + timedelta(days=3, minutes=1)
+        with mock.patch.object(generateur, "_now", return_value=futur):
+            self.assertFalse(self.choisir(chemin))
+
+    def test_premier_responsable(self):
+        sortie = mock.Mock()
+        call_command("creer_responsable", "chef@exemple.org", "--prenom=Chef", "--nom=Test", stdout=sortie)
+        texte = "".join(a.args[0] for a in sortie.write.call_args_list)
+        self.assertTrue(self.choisir(re.search(r"http://[^/]+(\S+)", texte)[1]))
+        compte = Utilisateur.objects.get()
+        self.assertEqual(len(droits(compte)), catalogue().count())
+
+    def test_responsable_devient_administrateur(self):
+        compte = self.compte("chef@exemple.org")
+        call_command("creer_responsable", "CHEF@exemple.org", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        compte = Utilisateur.objects.get()
+        self.assertTrue(compte.is_superuser)
+        self.assertEqual(len(droits(compte)), catalogue().count())
+        self.assertTrue(compte.has_perm("socle.attribuer_droits"))
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_envoi_par_email(self):
+        cible = self.compte("ana@exemple.org")
+        self.entrer(self.compte("chef@exemple.org", "generer_lien"))
+        self.client.post(reverse("utilisateur_lien", args=[cible.pk]), {"envoyer": "1"})
+        self.client.logout()
+        self.client.post(reverse("password_reset"), {"email": cible.email})
+        self.assertEqual([m.to for m in mail.outbox], [[cible.email]] * 2)
+        self.assertIn("http://testserver/password/set/", mail.outbox[1].body)
+
+
+class CalculTests(Base):
+    def test_rien_par_defaut(self):
+        self.assertEqual(droits(self.compte("ana@exemple.org")), set())
+
+    def test_modeles_copies_puis_independants(self):
+        compte = self.compte("ana@exemple.org", "modifier_instance", modele=MAITRE)
+        compte.groups.add(Group.objects.get(name=TECHNIQUE))
+        self.assertEqual(len(droits(compte)), catalogue().count())
+        compte.user_permissions.remove(permission("modifier_instance"))
+        self.assertFalse(Utilisateur.objects.get().has_perm("socle.modifier_instance"))
+        self.assertTrue(Utilisateur.objects.get().has_perm("socle.voir_journal"))
+        # Le gabarit n'agit plus sur le compte, ni pour donner ni pour retirer.
+        Group.objects.get(name=MAITRE).permissions.add(permission("modifier_instance"))
+        Group.objects.get(name=TECHNIQUE).permissions.remove(permission("voir_journal"))
+        compte = Utilisateur.objects.get()
+        self.assertFalse(compte.has_perm("socle.modifier_instance"))
+        self.assertTrue(compte.has_perm("socle.voir_journal"))
+
+    def test_modeles_de_depart(self):
+        self.assertEqual(Group.objects.count(), 5)
+        maitre = droits(self.compte("m@exemple.org", modele=MAITRE))
+        self.assertNotIn("socle.modifier_instance", maitre)
+        self.assertNotIn("socle.attribuer_droits", droits(self.compte("t@exemple.org", modele=TECHNIQUE)))
+
+
+class AttributionTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.cible = self.compte("cible@exemple.org")
+        self.maitre = self.entrer(self.compte("maitre@exemple.org", modele=MAITRE))
+        self.url = reverse("utilisateur_droits", args=[self.cible.pk])
+
+    def test_attribuer(self):
+        groupe = Group.objects.get(name=MAITRE)
+        p = permission("gerer_lieux")
+        self.client.post(self.url, {f"modele_{groupe.pk}": "on"} | {f"droit_{q.pk}": "on" for q in groupe.permissions.all() if q != p})
+        self.assertEqual(droits(self.cible), droits(self.maitre) - {"socle.gerer_lieux"})
+        self.assertIn("Maître de chapelle : oui", Journal.objects.get().detail)
+
+    def test_donner_un_droit_qu_on_n_a_pas(self):
+        p, groupe = permission("modifier_instance"), Group.objects.get(name=TECHNIQUE)
+        self.client.post(self.url, {f"droit_{p.pk}": "on", f"modele_{groupe.pk}": "on"})
+        self.assertEqual(droits(self.cible), set())
+
+    def test_enregistrer_ne_retire_pas_un_droit_qu_on_n_a_pas(self):
+        self.cible.user_permissions.add(permission("modifier_instance"))
+        self.cible.groups.add(Group.objects.get(name=TECHNIQUE))
+        self.client.post(self.url, {})
+        self.assertIn("socle.modifier_instance", droits(self.cible))
+
+    def test_modele_ne_recoit_pas_un_droit_qu_on_n_a_pas(self):
+        interdit, permis = permission("modifier_instance"), permission("gerer_lieux")
+        self.client.post(reverse("modele_creer"), {"name": "X", f"droit_{interdit.pk}": "on", f"droit_{permis.pk}": "on"})
+        self.assertEqual(list(Group.objects.get(name="X").permissions.all()), [permis])
+
+    def test_supprimer_un_modele_plus_puissant(self):
+        groupe = Group.objects.get(name=TECHNIQUE)
+        self.assertEqual(self.client.post(reverse("modele_supprimer", args=[groupe.pk])).status_code, 403)
+        self.assertTrue(Group.objects.filter(pk=groupe.pk).exists())
+
+    def test_compte_plus_puissant_intouchable(self):
+        self.cible.user_permissions.add(permission("modifier_instance"))
+        for actif in (True, False):
+            Utilisateur.objects.filter(pk=self.cible.pk).update(is_active=actif)
+            for nom in ("utilisateur_modifier", "utilisateur_lien", "utilisateur_activer"):
+                with self.subTest(nom=nom, actif=actif):
+                    self.assertEqual(self.client.post(reverse(nom, args=[self.cible.pk])).status_code, 403)
+
+    def test_desactiver(self):
+        self.client.post(reverse("utilisateur_activer", args=[self.cible.pk]), {"actif": "0"})
+        self.cible.refresh_from_db()
+        self.assertFalse(self.cible.is_active)
+        reponse = self.client.post(reverse("utilisateur_activer", args=[self.maitre.pk]), {"actif": "0"})
+        self.assertEqual(reponse.status_code, 403)
+
+
+class ModelesTests(Base):
+    """Un modèle n'est qu'un gabarit : le modifier ne change les comptes qui l'ont que si l'on y consent."""
+
+    def setUp(self):
+        super().setUp()
+        self.entrer(self.compte("maitre@exemple.org", modele=MAITRE))
+        self.modele = Group.objects.create(name="Test")
+        self.modele.permissions.add(permission("gerer_lieux"))
+        self.ana, self.bob = self.compte("ana@exemple.org", modele="Test"), self.compte("bob@exemple.org", modele="Test")
+        self.url = reverse("modele_modifier", args=[self.modele.pk])
+
+    def poster(self, *noms, **plus):
+        return self.client.post(self.url, {"name": "Test"} | {f"droit_{permission(n).pk}": "on" for n in noms} | plus)
+
+    def test_attribuer_copie_les_droits(self):
+        self.assertEqual(droits(self.ana), {"socle.gerer_lieux"})
+        self.modele.permissions.add(permission("voir_journal"))  # ne bouge pas, sans accord
+        self.assertEqual(droits(self.ana), {"socle.gerer_lieux"})
+
+    def test_modifier_demande_avant_d_appliquer(self):
+        self.bob.user_permissions.add(permission("voir_utilisateurs"))  # personnalisé à la main
+        reponse = self.poster("gerer_lieux", "voir_journal")
+        self.assertTemplateUsed(reponse, "socle/modele_appliquer.html")
+        self.assertEqual({c.pk: e for c, e, g in reponse.context["lignes"]}, {self.ana.pk: False, self.bob.pk: True})
+        self.assertEqual(reponse.context["n"], 1)
+        self.assertEqual(list(self.modele.permissions.values_list("codename", flat=True)), ["gerer_lieux"])  # rien d'enregistré encore
+
+    def test_refuser_n_y_touche_pas(self):
+        self.poster("gerer_lieux", "voir_journal", appliquer="0")
+        self.assertEqual({p.codename for p in self.modele.permissions.all()}, {"gerer_lieux", "voir_journal"})
+        self.assertEqual(droits(self.ana), {"socle.gerer_lieux"})
+        nouveau = self.compte("cy@exemple.org")
+        nouveau.groups.add(self.modele)  # les futures attributions, elles, suivent
+        self.assertEqual(droits(nouveau), {"socle.gerer_lieux", "socle.voir_journal"})
+
+    def test_appliquer_aux_cases_cochees(self):
+        self.poster("gerer_lieux", "voir_journal", appliquer="1", comptes=[self.ana.pk])
+        self.assertEqual(droits(self.ana), {"socle.gerer_lieux", "socle.voir_journal"})
+        self.assertEqual(droits(self.bob), {"socle.gerer_lieux"})
+        self.assertIn("ana Test", Journal.objects.get(action="Modèle de droits enregistré").detail)
+
+    def test_appliquer_un_retrait_garde_ce_qu_un_autre_modele_donne(self):
+        autre = Group.objects.create(name="Autre")
+        autre.permissions.add(permission("gerer_lieux"))
+        self.ana.groups.add(autre)
+        self.bob.user_permissions.add(permission("voir_journal"))  # droit propre, sans modèle
+        self.poster(appliquer="1", comptes=[self.ana.pk, self.bob.pk])
+        self.assertEqual(droits(self.ana), {"socle.gerer_lieux"})
+        self.assertEqual(droits(self.bob), {"socle.voir_journal"})
+
+    def test_appliquer_ignore_les_comptes_plus_puissants(self):
+        Utilisateur.objects.filter(pk=self.bob.pk).update(is_superuser=True)  # le maître ne peut pas gérer un administrateur
+        reponse = self.poster("gerer_lieux", "voir_journal")
+        self.assertEqual({c.pk: g for c, e, g in reponse.context["lignes"]}, {self.ana.pk: True, self.bob.pk: False})
+        self.assertEqual(reponse.context["n"], 1)
+        self.poster("gerer_lieux", "voir_journal", appliquer="1", comptes=[self.ana.pk, self.bob.pk])  # POST forgé
+        self.assertEqual(droits(self.ana), {"socle.gerer_lieux", "socle.voir_journal"})
+        self.assertEqual(set(self.bob.user_permissions.values_list("codename", flat=True)), {"gerer_lieux"})
+
+    def test_droits_d_un_compte_plus_puissant_refuses(self):
+        fort = self.compte("fort@exemple.org", "modifier_instance")  # le maître n'a pas ce droit
+        self.entrer(self.compte("gere@exemple.org", "attribuer_droits"))
+        self.assertEqual(self.client.get(reverse("utilisateur_droits", args=[fort.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse("utilisateur_droits", args=[fort.pk]), {}).status_code, 403)
+
+    def test_renommer_sans_demander(self):
+        self.assertRedirects(self.poster("gerer_lieux", name="Autre nom"), reverse("modeles"))
+
+
+class DroitsPropresMigrationTests(TransactionTestCase):
+    """La copie des droits des modèles dans les droits propres ne change ce que personne peut faire."""
+
+    def test_personne_ne_gagne_ni_ne_perd(self):
+        executeur = MigrationExecutor(connection)
+        executeur.migrate([("socle", "0029_dates_et_nom_double_auth")])
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes()))
+        etat = executeur.loader.project_state([("socle", "0029_dates_et_nom_double_auth")]).apps
+        Compte, Droit, Modele = etat.get_model("socle", "Utilisateur"), etat.get_model("auth", "Permission"), etat.get_model("auth", "Group")
+        a, b, c = (Droit.objects.get(codename=n) for n in ("gerer_lieux", "voir_journal", "voir_utilisateurs"))
+        un, deux = Modele.objects.create(name="Un"), Modele.objects.create(name="Deux")
+        un.permissions.set([a, b])
+        deux.permissions.set([b, c])
+        attendu = {}
+        for nom, modeles, propres, retires, attendus in [
+            ("zero", [], [], [], set()),
+            ("zero_propre", [], [a], [], {a}),
+            ("un", [un], [], [], {a, b}),
+            ("deux", [un, deux], [], [], {a, b, c}),
+            ("retire", [un], [c], [b], {a, c}),
+            ("retire_propre", [], [a], [a], set()),
+            ("retire_deux_groupes", [un, deux], [], [b], {a, c}),  # b est dans les deux modèles : retiré des deux
+        ]:
+            compte = Compte.objects.create(email=f"{nom}@exemple.org", prenom=nom, nom=nom, debut_semaine=0)
+            compte.groups.set(modeles)
+            compte.user_permissions.set(propres)
+            compte.droits_retires.set(retires)
+            attendu[compte.pk] = attendus
+        executeur = MigrationExecutor(connection)
+        executeur.migrate([("socle", "0030_droits_propres")])
+        etat = executeur.loader.project_state([("socle", "0030_droits_propres")]).apps
+        for compte in etat.get_model("socle", "Utilisateur").objects.filter(pk__in=attendu):
+            with self.subTest(compte.prenom):
+                self.assertEqual({p.pk for p in compte.user_permissions.all()}, {p.pk for p in attendu[compte.pk]})
+
+
+class AnnuaireModelesMigrationTests(TransactionTestCase):
+    """Le droit « voir l'annuaire » va aux deux modèles de départ et à leurs comptes, à personne d'autre."""
+
+    def test_donne_aux_modeles_et_a_leurs_comptes(self):
+        cible = [("socle", "0034_annuaire")]
+        executeur = MigrationExecutor(connection)
+        executeur.migrate(cible)
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes()))
+        etat = executeur.loader.project_state(cible).apps
+        Compte, Droit, Modele = etat.get_model("socle", "Utilisateur"), etat.get_model("auth", "Permission"), etat.get_model("auth", "Group")
+        annuaire, autre = Droit.objects.get(codename="voir_annuaire"), Droit.objects.get(codename="voir_journal")
+        technique, maitre, autre_modele = (Modele.objects.get_or_create(name=n)[0] for n in (TECHNIQUE, MAITRE, "Chantre"))
+        for m in (technique, maitre, autre_modele):
+            m.permissions.remove(annuaire)
+        comptes = {}
+        for nom, modele in [("tech", technique), ("maitre", maitre), ("chantre", autre_modele)]:
+            comptes[nom] = Compte.objects.create(email=f"{nom}@exemple.org", prenom=nom, nom=nom, debut_semaine=0)
+            comptes[nom].groups.set([modele])
+            comptes[nom].user_permissions.set([autre])
+        MigrationExecutor(connection).migrate([("socle", "0035_annuaire_modeles_de_depart")])
+        self.assertEqual(set(Modele.objects.filter(permissions=annuaire).values_list("name", flat=True)), {TECHNIQUE, MAITRE})
+        for nom, attendu in {"tech": True, "maitre": True, "chantre": False}.items():
+            propres = set(Compte.objects.get(pk=comptes[nom].pk).user_permissions.all())
+            self.assertEqual(annuaire in propres, attendu, nom)
+            self.assertIn(autre, propres)  # rien retiré
+
+
+class AnnuaireInstallationTests(TestCase):
+    def test_modeles_de_depart(self):
+        for nom in (TECHNIQUE, MAITRE):
+            self.assertTrue(Group.objects.get(name=nom).permissions.filter(codename="voir_annuaire").exists())
+
+
+class PagesTests(Base):
+    """Toute nouvelle page doit être ajoutée à PUBLIQUES ou PERSONNELLES, ou exiger un droit."""
+
+    PUBLIQUES = {"connexion", "password_reset", "password_reset_confirm", "acces", "acces_proposer", "agenda", "logo", "demander_orgue", "verification", "page_mentions", "page_donnees", "page_cookies"}
+    PUBLIQUES |= {route.name for route in urlpatterns if route.name.endswith("_lien") and "jeton" in str(route.pattern)}
+    PERSONNELLES = {"accueil", "deconnexion", "profil", "identite", "accord", "accord_retirer", "export_profil", "password_change", "notifications", "notifications_nouvelles", "notifications_tout", "notification_ouvrir", "notification_agir"}
+    PERSONNELLES |= {n for n in ("double_auth", "double_auth_activer", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom")}
+    PERSONNELLES |= {"office", "poste_repondre", "absences", "absence_creer", "absence_supprimer", "abonnement"}
+    # Réponse 404 sans droit : elles ne disent pas si la partition existe.
+    PERSONNELLES |= {"partition", "partition_modifier", "partition_supprimer", "partition_proposer"}
+    PERSONNELLES |= {"chant", "chant_partition"} | {f"programme_{n}" for n in ("composer", "ligne", "chercher", "publier", "depublier", "pdf", "lectures")}
+
+    def adresses(self, pk):
+        for route in urlpatterns:
+            if route.name not in self.PUBLIQUES:
+                yield route.name, reverse(route.name, args=[pk] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else [])
+
+    def test_anonyme(self):
+        for nom, url in self.adresses(1):
+            with self.subTest(nom):
+                # La déconnexion d'un anonyme le renvoie simplement à la connexion.
+                self.assertIn(reverse("connexion"), self.client.post(url).headers.get("Location", ""))
+
+    def test_sans_droit(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        for nom, url in self.adresses(compte.pk):
+            if nom not in self.PERSONNELLES:
+                with self.subTest(nom):
+                    self.assertEqual(self.client.post(url).status_code, 403)
+
+    def test_avec_tous_les_droits(self):
+        call_command("creer_responsable", "chef@exemple.org", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        compte = self.entrer(Utilisateur.objects.get())
+        pks = {"lieu": Lieu.objects.create(nom="Chapelle").pk, "modele": Group.objects.first().pk}
+        pks |= {"type": TypeOffice.objects.first().pk, "fonction": Fonction.objects.first().pk}
+        pks["celebration"] = Celebration.objects.create(nom="Patron", jour=1, mois=3).pk
+        pks["groupe"] = GroupeOffice.objects.create(nom="Processions").pk
+        pks["mediatheque"] = ImageMediatheque.objects.create(nom="Logo", fichier="absent.png", alt="Logo").pk
+        pks["exterieur"] = Exterieur.objects.create(nom="Passage").pk
+        pks["absence"] = Absence.objects.create(personne=compte, debut=timezone.now(), fin=timezone.now() + timedelta(hours=1)).pk
+        pks["chant"] = Chant.objects.create(titre="Ave Maria").pk
+        pks |= {"moment": Moment.objects.first().pk, "temps": Temps.objects.first().pk}
+        pks["partition"] = Partition.objects.create(chant_id=pks["chant"], pages=1, fichier="absent.pdf").pk
+        pks["recueil"] = Recueil.objects.create(nom="Chants notés", sigle="CN").pk
+        pks["reference"] = Reference.objects.create(recueil_id=pks["recueil"], chant_id=pks["chant"], numero="1").pk
+        pks["office"] = Office.objects.create(type_id=pks["type"], debut=timezone.now(), fin=timezone.now() + timedelta(hours=1)).pk
+        orgue = pks["orgue"] = Orgue.objects.create(nom="Grand orgue", lieu_id=pks["lieu"]).pk
+        demain = timezone.now() + timedelta(days=1)
+        pks["reservation"] = Reservation.objects.create(orgue_id=orgue, debut=demain, fin=demain + timedelta(hours=1)).pk
+        pks["entretien"] = Entretien.objects.create(orgue_id=orgue, date=timezone.localdate(), objet="Accord").pk
+        pks["usage"] = Usage.objects.create(nom="Concert").pk
+        pks["facteur"] = Facteur.objects.create(nom="Maison Exemple").pk
+        pks["signalement"] = Signalement.objects.create(orgue_id=orgue, auteur=compte, texte="Cornement").pk
+        for route in urlpatterns:
+            ignorees = {"deconnexion", "utilisateur_activer", "utilisateur_lien", "password_reset_confirm", "connexion", "signaler_lien", "signalement_supprimer", "verification", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom", "double_auth_retirer", "reserver_orgue_lien", "annuler_orgue_lien", "demander_orgue"}
+            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "calendrier_importer", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester"} or route.name.startswith(("poste_", "programme_")):
+                continue
+            args = [pks.get(route.name.split("_")[0], compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else []
+            with self.subTest(route.name):
+                # « Réglages » renvoie un administrateur sur son premier onglet.
+                self.assertEqual(self.client.get(reverse(route.name, args=args), follow=route.name == "reglages").status_code, 200)
+        self.assertContains(self.client.post(reverse("utilisateur_lien", args=[compte.pk])), "/password/set/")
+
+    def test_lieux_et_reglages(self):
+        self.entrer(self.compte("ana@exemple.org", "gerer_lieux", "regler_identite"))
+        self.client.post(reverse("lieu_creer"), {"nom": "Chapelle"})
+        self.client.post(reverse("lieu_supprimer", args=[Lieu.objects.get().pk]))
+        self.assertFalse(Lieu.objects.exists())
+        self.client.post(reverse("reglages_identite"), {"nom": "Ma paroisse", "couleur": "#0f4c5c", "entete": "logo"})
+        self.assertEqual(Instance.objects.get().nom, "Ma paroisse")
+
+    def test_couleurs(self):
+        comptes = [self.compte(f"c{n}@exemple.org") for n in range(len(PALETTE) + 1)]
+        self.assertEqual([c.couleur for c in comptes], [*PALETTE, PALETTE[0]])  # la palette recommence
+        self.assertEqual(comptes[0].style, "--p:#98cceb;--t:#15201f")
+        self.assertEqual(Exterieur.objects.create(nom="Passage").style, "--p:#e0f0f9;--t:#15201f")
+        self.entrer(self.compte("chef@exemple.org", "creer_utilisateur", "modifier_utilisateur"))
+        donnees = {"prenom": "Ana", "nom": "B", "email": "ana@exemple.org", "couleur": "#123456"}
+        self.client.post(reverse("utilisateur_creer"), donnees)
+        ana = Utilisateur.objects.get(email="ana@exemple.org")
+        self.assertEqual(ana.couleur, "#123456")
+        self.client.post(reverse("utilisateur_modifier", args=[ana.pk]), donnees | {"couleur": "red"})
+        ana.refresh_from_db()
+        self.assertEqual(ana.couleur, "#123456")
+
+    def test_couleur_deja_prise_signalee_sans_bloquer(self):
+        ana = self.compte("ana@exemple.org")
+        self.entrer(self.compte("chef@exemple.org", "creer_utilisateur", "modifier_utilisateur"))
+        widget = self.client.get(reverse("utilisateur_creer")).context["form"].fields["couleur"].widget
+        self.assertEqual(widget.prises[ana.couleur], str(ana))
+        self.assertContains(self.client.get(reverse("utilisateur_creer")), f'data-prise="{ana}"')
+        donnees = {"prenom": "Bob", "nom": "B", "email": "bob@exemple.org", "couleur": ana.couleur}
+        self.client.post(reverse("utilisateur_creer"), donnees)
+        self.assertEqual(Utilisateur.objects.get(email="bob@exemple.org").couleur, ana.couleur)
+
+    def test_ordre_des_personnes_avec_exemple(self):
+        call_command("creer_responsable", "chef@exemple.org", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        self.entrer(Utilisateur.objects.get(email="chef@exemple.org"))
+        self.assertContains(self.client.get(reverse("reglages_general")), "Par prénom (Anne Petit")
+
+    def test_pages_d_erreur_dans_la_mise_en_page(self):
+        self.entrer(self.compte("ana@exemple.org"))
+        self.assertContains(self.client.get("/introuvable-du-tout/"), "Retour à l'accueil", status_code=404)
+        from django.template.loader import render_to_string
+
+        page = render_to_string("500.html")  # sans requête ni base, comme Django le fait
+        self.assertIn("Une erreur est survenue", page)
+
+    def test_apparence(self):
+        self.entrer(self.compte("ana@exemple.org", "regler_identite"))
+        dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier.cleanup)
+
+        def envoyer(contenu=None, **champs):
+            champs = {"nom": "X", "couleur": "#e3b23c", "entete": "deux"} | champs
+            if contenu:
+                champs["logo"] = SimpleUploadedFile("x.png", contenu, "image/png")
+            with self.captureOnCommitCallbacks(execute=True):
+                return self.client.post(reverse("reglages_identite"), champs)
+
+        png, webp = b"\x89PNG\r\n\x1a\n....", b"RIFF....WEBP...."
+        with override_settings(MEDIA_ROOT=dossier.name):
+            for refuse in (b"<svg onload='alert(1)'/>", png + bytes(1024 * 1024)):
+                self.assertTrue(envoyer(refuse).context["form"].errors["logo"])
+            self.assertTrue(envoyer(entete="").context["form"].errors["entete"])  # ni logo ni nom : impossible
+            self.assertTrue(envoyer(couleur="red;x:y").context["form"].errors["couleur"])
+            self.assertEqual(self.client.get(reverse("logo")).status_code, 404)
+            envoyer(png)
+            envoyer(webp)
+            self.assertEqual(len(os.listdir(dossier.name)), 1)  # l'ancien logo est supprimé
+            envoyer()  # sans nouveau fichier, le logo reste
+            self.client.logout()
+            reponse = self.client.get(reverse("logo"))
+            self.assertEqual((reponse["Content-Type"], reponse.getvalue()), ("image/webp", webp))
+            self.assertContains(self.client.get(reverse("connexion")), "--marque:#e3b23c;--sur-marque:#15201f")
+            self.entrer(Utilisateur.objects.get())
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(reverse("logo_retirer"))
+            self.assertEqual((os.listdir(dossier.name), Instance.objects.get().logo.name), ([], ""))
+
+
+class ReglagesTests(Base):
+    def test_adresses_des_rubriques_en_anglais(self):
+        chemins = [reverse(f"reglages_{cle}") for cle in ("identite", "repertoire", "orgues", "donnees")]
+        self.assertEqual(chemins, [f"/settings/{mot}/" for mot in ("branding", "songs", "organs", "data")])
+
+    def test_tous_les_champs_sont_affiches(self):
+        """Ces pages placent leurs champs un par un : un réglage oublié ne se verrait nulle part."""
+        call_command("creer_responsable", "chef@exemple.org", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        self.entrer(Utilisateur.objects.get(email="chef@exemple.org"))
+        for cle in RUBRIQUES:
+            page = self.client.get(reverse(f"reglages_{cle}"))
+            for nom in page.context["form"].fields:
+                with self.subTest(f"{cle}.{nom}"):
+                    self.assertContains(page, f'name="{nom}"')
+
+    def test_un_droit_par_rubrique(self):
+        self.entrer(self.compte("ana@exemple.org", "regler_identite"))
+        page = self.client.get(reverse("accueil"))
+        self.assertContains(page, reverse("reglages"))
+        self.assertEqual(self.client.get(reverse("reglages")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("reglages_general")).status_code, 403)
+        self.entrer(self.compte("bob@exemple.org"))
+        self.assertEqual(self.client.get(reverse("reglages")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("logo_retirer")).status_code, 403)
+
+    def test_l_ancien_droit_donne_chaque_rubrique(self):
+        nouveaux = [permission("regler_identite"), permission("regler_planning")]
+        groupe = Group.objects.create(name="Ancien")
+        groupe.permissions.add(permission("modifier_instance"))
+        compte, sans, membre = self.compte("ana@exemple.org", "modifier_instance"), self.compte("bob@exemple.org"), self.compte("cy@exemple.org", modele="Ancien")
+        separer_reglages("default", NOUVEAUX["0007_reglages"])
+        self.assertLessEqual(set(nouveaux), set(groupe.permissions.all()))
+        self.assertLessEqual(set(nouveaux), set(compte.user_permissions.all()))
+        self.assertLessEqual(set(nouveaux), set(membre.user_permissions.all()))
+        self.assertFalse(sans.user_permissions.exists())
+        separer_reglages("default", NOUVEAUX["0010_repertoire"])
+        self.assertIn(permission("regler_repertoire"), groupe.permissions.all())
+
+    def test_confirmations(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance", "gerer_lieux"))
+        lieu = Lieu.objects.create(nom="Chapelle")
+        self.assertContains(self.client.get(reverse("lieux")), "data-fenetre")
+        self.client.post(reverse("reglages_general"), {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": ["retirer_logo"]})
+        self.assertNotIn("retirer_logo", Instance.objects.get().sans_confirmation)
+        page = self.client.get(reverse("lieux"))
+        self.assertNotContains(page, "data-fenetre")
+        self.assertContains(page, f'<form method="post" action="{reverse("lieu_supprimer", args=[lieu.pk])}">')
+
+    def test_semaine_des_nouveaux_comptes(self):
+        ana = self.compte("ana@exemple.org")
+        Instance.objects.update(debut_semaine=6)
+        self.assertEqual((ana.debut_semaine, self.compte("bob@exemple.org").debut_semaine), (0, 6))
+
+    def test_ordre_alphabetique(self):
+        for prenom, nom in (("Zoé", "Abel"), ("Élise", "Zola"), ("Bob", "Écart")):
+            Utilisateur.objects.create(email=f"{nom}@exemple.org", prenom=prenom, nom=nom)
+        self.assertEqual([u.nom for u in trier(Utilisateur.objects.all())], ["Abel", "Écart", "Zola"])
+        Instance.objects.update(tri_personnes="prenom")
+        self.assertEqual([u.nom for u in trier(Utilisateur.objects.all())], ["Écart", "Zola", "Abel"])
+
+    def test_en_tete_de_connexion(self):
+        Instance.objects.update(entete="logo", entete_centre=True)
+        self.assertContains(self.client.get(reverse("connexion")), 'class="maison entete-logo centre"')
+        Instance.objects.update(connexion_entete="nom")
+        self.assertContains(self.client.get(reverse("connexion")), 'class="maison entete-nom"')
+
+
+class JournalTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.chef = self.entrer(self.compte("chef@exemple.org", "gerer_lieux", "voir_journal", "modifier_instance"))
+
+    def regler(self, niveau):
+        Instance.objects.update(journal_niveau=niveau)
+
+    def lignes(self):
+        return [(e.niveau, e.action, e.cible, e.detail) for e in Journal.objects.order_by("pk")]
+
+    def test_detail_seulement_en_debug(self):
+        self.client.post(reverse("lieu_creer"), {"nom": "Chapelle"})
+        self.assertEqual(self.lignes(), [])
+        self.regler(Journal.Niveau.DEBUG)
+        lieu = Lieu.objects.get(nom="Chapelle")
+        self.client.post(reverse("lieu_modifier", args=[lieu.pk]), {"nom": "Crypte"})
+        self.assertEqual(self.lignes(), [(10, "Modification : lieu", "Crypte", "nom : Chapelle → Crypte")])
+        self.assertEqual(Journal.objects.get().acteur, str(self.chef))
+
+    def test_formulaire_et_tri_envoient_les_noms_lus_par_la_vue(self):
+        page = self.client.get(reverse("journal"))
+        self.assertContains(page, '<select name="level"')
+        self.assertContains(page, "&amp;sort=user")
+
+    def test_suppression_toujours_inscrite(self):
+        self.regler(Journal.Niveau.WARNING)
+        lieu = Lieu.objects.create(nom="Chapelle")
+        self.client.post(reverse("lieu_supprimer", args=[lieu.pk]))
+        self.assertEqual(self.lignes(), [(30, "Suppression : lieu", "Chapelle", "")])
+
+    def test_reglages_en_info_et_valeurs_secretes(self):
+        jeton = demandeur.set(self.chef)
+        self.addCleanup(demandeur.reset, jeton)
+        instance = Instance.objects.get()
+        instance.nom = "Autre"
+        instance.save()
+        self.assertEqual(self.lignes(), [(20, "Modification : réglages", "Autre", "nom de l'organisation : LMP → Autre")])
+        self.regler(Journal.Niveau.DEBUG)
+        self.chef.telephone = "0600000000"
+        self.chef.set_password("un-nouveau-mot-de-passe")
+        self.chef.save()
+        detail = self.lignes()[-1][3]
+        self.assertIn("téléphone", detail)
+        self.assertIn("mot de passe", detail)
+        self.assertNotIn("0600000000", detail)
+        self.assertNotIn("pbkdf2", detail)
+
+    def test_filtres_et_tri(self):
+        for niveau, action in ((10, "Petit"), (30, "Grave"), (20, "Moyen")):
+            Journal.objects.create(niveau=niveau, action=action, acteur="Ana", cible="x")
+
+        def actions(**parametres):
+            return [e.action for e in self.client.get(reverse("journal"), parametres).context["page"]]
+
+        self.assertEqual(actions(), ["Moyen", "Grave"])  # rien sous le niveau enregistré, même demandé
+        self.assertEqual(actions(level=10), ["Moyen", "Grave"])
+        self.assertNotContains(self.client.get(reverse("journal")), ">Debug</option>")
+        self.assertEqual(actions(level=30), ["Grave"])
+        self.regler(Journal.Niveau.DEBUG)
+        self.assertEqual(actions(), ["Moyen", "Grave", "Petit"])
+        self.assertEqual(actions(level=20), ["Moyen", "Grave"])
+        self.assertEqual(actions(sort="-level"), ["Grave", "Moyen", "Petit"])
+        self.assertEqual(actions(q="petit"), ["Petit"])
+        self.assertEqual(actions(module="organs"), [])
+        self.assertEqual(actions(sort="user__password"), ["Moyen", "Grave", "Petit"])
+
+
+    def test_conservation_par_niveau(self):
+        Instance.objects.update(journal_info=30, journal_critical=0)
+        for niveau, age in ((10, 14), (10, 16), (20, 29), (20, 31), (30, 89), (30, 91), (40, 5000)):
+            ligne = Journal.objects.create(niveau=niveau, action=f"{niveau}-{age}", acteur="Ana", cible="x")
+            Journal.objects.filter(pk=ligne.pk).update(date=timezone.now() - timedelta(days=age))
+        purger(Instance.objects.get())
+        self.assertEqual(set(Journal.objects.values_list("action", flat=True)), {"10-14", "20-29", "30-89", "40-5000"})
+
+    def test_erreur_et_connexion_bloquee(self):
+        self.client.raise_request_exception = False
+        with mock.patch("socle.views.Lieu.objects.all", side_effect=ValueError("secret")), self.assertLogs("django.request"):
+            self.assertEqual(self.client.get(reverse("lieux")).status_code, 500)
+        self.assertEqual(self.lignes(), [(40, "Erreur de l'application", reverse("lieux"), "ValueError")])
+        self.client.logout()
+        for _essai in range(12):
+            self.client.post(reverse("connexion"), {"username": "pirate@exemple.org", "password": "x"})
+        self.assertEqual([(n, c) for n, _a, c, _d in self.lignes()[1:]], [(40, "pirate@exemple.org")])
+
+
+class NotificationTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.ana, self.bob = self.compte("ana@exemple.org"), self.compte("bob@exemple.org")
+        self.entrer(self.ana)
+
+    def avis(self, qui=None, **champs):
+        Notification.objects.envoyer([Notification(destinataire=qui or self.ana, texte="Essai", **champs)])
+        return Notification.objects.order_by("pk").last()
+
+    def agir(self, avis, geste):
+        self.client.post(reverse("notification_agir", args=[avis.pk]), {"geste": geste})
+        return Notification.objects.filter(pk=avis.pk).first()
+
+    def test_lue_non_lue_supprimer(self):
+        avis = self.avis()
+        self.assertTrue(self.agir(avis, "lue").lue)
+        self.assertFalse(self.agir(avis, "non_lue").lue)
+        self.assertIsNone(self.agir(avis, "supprimer"))
+
+    def test_celles_des_autres_sont_hors_de_portee(self):
+        avis = self.avis(self.bob)
+        self.assertFalse(self.agir(avis, "lue").lue)
+        self.assertTrue(self.agir(avis, "supprimer"))
+        self.assertEqual(self.client.get(reverse("notification_ouvrir", args=[avis.pk])).status_code, 404)
+        self.client.post(reverse("notifications_tout"), {"geste": "supprimer", "jusqua": avis.pk})
+        self.assertTrue(Notification.objects.filter(pk=avis.pk).exists())
+
+    def test_tout_s_arrete_a_la_derniere_affichee(self):
+        vue, arrivee = self.avis(), self.avis()
+        self.client.post(reverse("notifications_tout"), {"geste": "lue", "jusqua": vue.pk})
+        self.assertEqual(list(Notification.objects.filter(lue=True)), [vue])
+        self.client.post(reverse("notifications_tout"), {"geste": "supprimer", "jusqua": vue.pk})
+        self.assertEqual(list(Notification.objects.all()), [arrivee])
+        self.client.post(reverse("notifications_tout"), {"geste": "supprimer", "jusqua": "x"})
+        self.assertEqual(list(Notification.objects.all()), [arrivee])
+
+    def test_etiquettes(self):
+        def etat(**champs):
+            etat = self.avis(**champs).etat
+            return etat and str(etat[1])
+
+        bientot, loin, hier = (timezone.now() + timedelta(days=n) for n in (1, 30, -1))
+        self.assertIsNone(etat())
+        self.assertIsNone(etat(echeance=bientot))
+        self.assertEqual(etat(importante=True), "Important")
+        self.assertEqual(etat(importante=True, echeance=loin), "Important")
+        self.assertEqual(etat(importante=True, echeance=bientot), "Urgent")
+        self.assertEqual(etat(importante=True, echeance=hier), "Passé")
+
+    def test_genres_choisis_dans_le_profil(self):
+        donnees = {"prenom": "Ana", "nom": "Test", "debut_semaine": 0, "notifications": ["presence", "absences"], "urgentes": "on"}
+        self.client.post(reverse("profil"), donnees)
+        self.ana.refresh_from_db()
+        self.assertEqual(self.ana.sans_notifications, ["equipe", "repertoire", "orgues", "recap"])
+        self.avis(genre="orgues")
+        self.avis(genre="absences")
+        self.assertEqual([n.genre for n in Notification.objects.all()], ["absences"])
+        demain = timezone.now() + timedelta(days=1)
+        self.avis(genre="orgues", importante=True, echeance=demain)  # décoché, mais urgent
+        self.avis(genre="orgues", echeance=demain)
+        self.assertEqual(Notification.objects.filter(genre="orgues").count(), 1)
+        self.client.post(reverse("profil"), donnees | {"urgentes": ""})
+        self.ana.refresh_from_db()
+        self.avis(genre="orgues", importante=True, echeance=demain)
+        self.assertEqual(Notification.objects.filter(genre="orgues").count(), 1)
+        self.assertContains(self.client.get(reverse("profil")), "Compte créé le")
+
+
+class EmailsTests(Base):
+    VAL = {"orgue": "Grand orgue", "creneau": "samedi", "usage": "Mariage"}
+
+    def composer(self, cle="orgue_acceptee", **valeurs):
+        instance = Instance.objects.get()
+        sujet, texte, blocs = composer(cle, instance, self.VAL | valeurs)
+        return sujet, texte, rendre(instance, blocs, {})
+
+    def test_lignes_vides_retirees(self):
+        _s, texte, _h = self.composer(consignes="")
+        self.assertIn("Orgue : Grand orgue", texte)
+        self.assertNotIn("Consignes", texte)
+        self.assertNotIn("\n\n\n", texte)
+        self.assertNotIn("{", texte)  # contact vide : la ligne et son paragraphe disparaissent
+
+    def test_echappement_et_encadre(self):
+        _s, _t, html = self.composer(usage="<b>x</b>", consignes="a\n\nb")
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", html)
+        self.assertNotIn("<b>x</b>", html)
+        self.assertIn("white-space:pre-line", html)
+
+    def test_modele_modifie_puis_vide(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        url = reverse("reglages_emails")
+        champs = self.reglages_post()
+        self.client.post(url, champs | {"sujet_orgue_recue": "Reçu {orgue}", "texte_orgue_recue": "Bonjour {orgue}"})
+        self.assertEqual(Instance.objects.get().emails, {"orgue_recue": {"sujet": "Reçu {orgue}", "texte": "Bonjour {orgue}"}})
+        self.assertEqual(self.composer("orgue_recue")[:2], ("Reçu Grand orgue", "Bonjour Grand orgue"))
+        self.client.post(url, champs)
+        self.assertEqual(Instance.objects.get().emails, {})
+        reponse = self.client.post(url, champs | {"texte_orgue_recue": "Bonjour {inconnue} {consignes}"})
+        self.assertIn("inconnue", str(reponse.context["form"].errors["texte_orgue_recue"]))
+        self.assertEqual(Instance.objects.get().emails, {})
+
+    @override_settings(EMAIL_HOST="x")
+    def test_envoi(self):
+        instance = Instance.objects.get()
+        instance.orgue_contact = "orgues@exemple.org"
+        instance.save()
+        self.assertTrue(envoyer("orgue_recue", "a@exemple.org", self.VAL))
+        message = mail.outbox[0]
+        self.assertEqual((message.to, message.reply_to), (["a@exemple.org"], ["orgues@exemple.org"]))
+        self.assertIn("text/html", message.alternatives[0][1])
+        self.assertFalse(envoyer("orgue_recue", "", self.VAL))
+        with mock.patch("django.core.mail.EmailMultiAlternatives.send", side_effect=OSError("a@exemple.org")):
+            self.assertFalse(envoyer("orgue_recue", "a@exemple.org", self.VAL))
+        with override_settings(EMAIL_HOST=""):
+            self.assertFalse(envoyer("orgue_recue", "a@exemple.org", self.VAL))
+
+    def test_rendu_d_origine_inchange(self):
+        """Avec les réglages d'origine, le HTML est celui d'avant la mise en page commune (fichiers produits par l'ancien code)."""
+        instance = Instance(nom="Paroisse d'essai", couleur="#0f4c5c", orgue_contact="orgue@exemple.org")
+        valeurs = {"orgue": "Grand orgue", "creneau": "samedi 12 h", "usage": "Mariage <b>", "consignes": "Clé à l'accueil.\nMerci."}
+        _s, _t, blocs = composer("orgue_acceptee", instance, valeurs)
+        for nom, sources in (("sans_logo", {}), ("avec_logo", {"logo": "cid:logo"})):
+            with open(os.path.join(os.path.dirname(__file__), "tests_donnees", f"orgue_acceptee_{nom}.html"), encoding="utf-8") as f:
+                self.assertEqual(rendre(instance, blocs, sources), f.read())
+
+    def image(self, genre="PNG", taille=(40, 30)):
+        sortie = BytesIO()
+        Pil.new("RGB", taille, "red").save(sortie, genre)
+        return SimpleUploadedFile("x.png", sortie.getvalue())
+
+    def reglages_post(self, **champs):
+        base = {"fond": "#f3f5f5", "logo": "gauche", "logo_taille": "48", "largeur": "600", "bouton": "plein", "arrondi": "on", "accent": ""} | {f"etat_{c}": v for c, v in ETATS.items()} | {f"envoi_{c}": "on" for c in MODELES}
+        return base | {f"{c}_{cle}": "" for cle in MODELES for c in ("sujet", "texte")} | champs
+
+    @override_settings(EMAIL_HOST="x")
+    def test_reglages_visuels_et_pied(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        image = ImageMediatheque.objects.create(nom="Logo", fichier="mediatheque/a.png", alt="Un réseau")
+        champs = self.reglages_post(
+            accent="#7a1f35", bouton="contour", largeur="480", logo="sans", pied="Merci <b>de votre confiance</b>",
+            lien_0_libelle="Notre page", lien_0_url="https://exemple.org/?a=1&b=2", lien_0_image=image.pk,
+        )
+        self.assertEqual(self.client.post(reverse("reglages_emails"), champs).status_code, 302)
+        r = reglages(Instance.objects.get())
+        self.assertEqual((r["accent"], r["bouton"], r["largeur"], r["logo"]), ("#7a1f35", "contour", 480, "sans"))
+        self.assertEqual(r["liens"], [{"libelle": "Notre page", "url": "https://exemple.org/?a=1&b=2", "image": image.pk}])
+        html = apercu("orgue_recue", Instance.objects.get())
+        self.assertIn("&lt;b&gt;de votre confiance&lt;/b&gt;", html)  # échappé : aucun HTML saisi n'est repris
+        self.assertIn("https://exemple.org/?a=1&amp;b=2", html)
+        self.assertIn("max-width:480px", html)
+        self.assertNotIn("<img class=\"logo\"", html)
+        # Texte : le pied y figure aussi, et les messageries reçoivent les images par `cid:`.
+        instance = Instance.objects.get()
+        self.assertTrue(envoyer("orgue_recue", "a@exemple.org", self.VAL))
+        self.assertIn("Merci <b>de votre confiance</b>\nNotre page : https://exemple.org/?a=1&b=2", mail.outbox[0].body)
+        # Retour à l'origine, avec confirmation demandée.
+        self.assertContains(self.client.get(reverse("reglages_emails")), 'data-confirmer="Rétablir')
+        self.client.post(reverse("email_retablir"))
+        self.assertEqual(Instance.objects.get().mise_en_page, {})
+        self.assertEqual(Instance.objects.get().emails, {})
+
+    def test_couleur_par_etat(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        self.client.post(reverse("reglages_emails"), self.reglages_post(etat_orgue_acceptee="#2c5a3a", etat_orgue_refusee="#7a1f35"))
+        instance = Instance.objects.get()
+        self.assertEqual(instance.mise_en_page, {"etats": {"orgue_acceptee": "#2c5a3a", "orgue_refusee": "#7a1f35"}})
+        self.assertIn("border-left:3px solid #2c5a3a", apercu("orgue_acceptee", instance))
+        self.assertIn("border-left:3px solid #7a1f35", apercu("orgue_refusee", instance))
+        self.assertIn(f"border-top:4px solid {instance.couleur}", apercu("orgue_refusee", instance))  # le haut garde la couleur de l'instance
+        self.assertIn(f"border-left:3px solid {instance.couleur}", apercu("orgue_recue", instance))
+        self.client.post(reverse("reglages_emails"), self.reglages_post(etat_orgue_refusee=""))  # la couleur d'accent, choisie exprès
+        self.assertIn(f"border-left:3px solid {instance.couleur}", apercu("orgue_refusee", Instance.objects.get()))
+        self.client.post(reverse("reglages_emails"), self.reglages_post())
+        instance.refresh_from_db()
+        self.assertEqual(instance.mise_en_page, {})
+        self.assertIn(f"border-left:3px solid {ETATS['orgue_refusee']}", apercu("orgue_refusee", instance))
+        reponse = self.client.post(reverse("reglages_emails"), self.reglages_post(etat_orgue_acceptee="red"))
+        self.assertIn("etat_orgue_acceptee", reponse.context["form"].errors)
+        instance.mise_en_page = {"etats": {"orgue_acceptee": "red;x", "inconnu": "#000000"}}
+        self.assertEqual(reglages(instance)["etats"], ETATS)
+
+    def test_valeurs_hors_choix_ramenees_a_l_origine(self):
+        instance = Instance(mise_en_page={"largeur": 9999, "accent": "red;x", "fond": "url(x)", "liens": [{"libelle": "x", "url": "javascript:alert(1)"}], "pied": "a" * 999})
+        r = reglages(instance)
+        self.assertEqual((r["largeur"], r["accent"], r["fond"], r["liens"], len(r["pied"])), (600, "", "#f3f5f5", [], 300))
+
+    def test_adresses_du_pied_de_page(self):
+        for bonne in ("https://exemple.org", "http://exemple.org/a?b=1", "mailto:a@exemple.org"):
+            self.assertTrue(lien_valide(bonne), bonne)
+        for mauvaise in ("javascript:alert(1)", "data:text/html,x", "JAVASCRIPT:x", "ftp://exemple.org", "https://", "https://a b", 'https://a"onclick="x', "mailto:", "//exemple.org", ""):
+            self.assertFalse(lien_valide(mauvaise), mauvaise)
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        for url in ("javascript:alert(1)", "data:text/html,x"):
+            reponse = self.client.post(reverse("reglages_emails"), self.reglages_post(lien_0_libelle="Piège", lien_0_url=url))
+            self.assertIn("Adresse attendue", str(reponse.context["form"].errors["lien_0_url"]))
+        reponse = self.client.post(reverse("reglages_emails"), self.reglages_post(lien_1_url="https://exemple.org"))
+        self.assertIn("libellé", str(reponse.context["form"].errors["lien_1_libelle"]))
+        self.assertEqual(Instance.objects.get().mise_en_page, {})
+
+    def test_mediatheque(self):
+        self.entrer(self.compte("bob@exemple.org"))
+        self.assertEqual(self.client.get(reverse("mediatheque")).status_code, 403)
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        with override_settings(MEDIA_ROOT=tempfile.mkdtemp()):
+            donnees = {"nom": "Facebook", "alt": "Facebook"}
+            for faux in (
+                SimpleUploadedFile("a.png", b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"),
+                SimpleUploadedFile("a.png", b"\x89PNG\r\n\x1a\nfaux"),
+                SimpleUploadedFile("a.svg", b"<svg/>", content_type="image/png"),
+                self.image("BMP"),
+                self.image(taille=(4001, 10)),
+            ):
+                reponse = self.client.post(reverse("mediatheque"), donnees | {"fichier": faux})
+                self.assertEqual(reponse.status_code, 200)
+                self.assertIn("fichier", reponse.context["form"].errors)
+            self.assertFalse(ImageMediatheque.objects.exists())
+            self.client.post(reverse("mediatheque"), donnees | {"fichier": self.image("JPEG", (1200, 800))})
+            image = ImageMediatheque.objects.get()
+            contenu = b"".join(self.client.get(reverse("mediatheque_image", args=[image.pk])).streaming_content)
+            self.assertEqual(Pil.open(BytesIO(contenu)).format, "PNG")  # réécrit, quel que soit l'original
+            self.assertEqual(Pil.open(BytesIO(contenu)).size, (600, 400))
+            # Utilisée par le pied de page : suppression refusée, fichier gardé.
+            Instance.objects.update(mise_en_page={"liens": [{"libelle": "x", "url": "https://exemple.org", "image": image.pk}]})
+            self.client.post(reverse("mediatheque_supprimer", args=[image.pk]))
+            self.assertTrue(ImageMediatheque.objects.exists())
+            self.assertTrue(image.fichier.storage.exists(image.fichier.name))
+            Instance.objects.update(mise_en_page={})
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(reverse("mediatheque_supprimer", args=[image.pk]))
+            self.assertFalse(ImageMediatheque.objects.exists())
+            self.assertFalse(image.fichier.storage.exists(image.fichier.name))
+
+    @override_settings(EMAIL_HOST="x")
+    def test_images_jointes_en_ligne(self):
+        with override_settings(MEDIA_ROOT=tempfile.mkdtemp()):
+            self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+            self.client.post(reverse("mediatheque"), {"nom": "R", "alt": "R", "fichier": self.image()})
+            image = ImageMediatheque.objects.get()
+            Instance.objects.update(mise_en_page={"liens": [{"libelle": "R", "url": "https://exemple.org", "image": image.pk}]})
+            envoyer("orgue_recue", "a@exemple.org", self.VAL)
+            html = mail.outbox[0].alternatives[0][0]
+            self.assertIn(f'src="cid:m{image.pk}"', html)
+            self.assertEqual(len(mail.outbox[0].attachments), 1)
+            self.assertNotIn("http://testserver", html)
+
+    @override_settings(EMAIL_HOST="x")
+    def test_email_de_compte_bouton_adresse_et_texte(self):
+        lien = "https://exemple.org/access/abc-123/"
+        corps = f"Bonjour,\n\nChoisissez votre mot de passe avec ce lien :\n{lien}"
+        envoyer_compte("acces", "a@exemple.org", "Votre accès", corps, lien, "Choisir mon mot de passe")
+        message = mail.outbox[0]
+        html = message.alternatives[0][0]
+        self.assertIn(lien, message.body)
+        self.assertIn(f'<a href="{lien}"', html)
+        self.assertIn(f"<br>{lien}</p>", html)  # l'adresse reste écrite dessous
+        self.assertEqual(html.count(lien), 2)  # le bouton et l'adresse : pas de troisième copie dans le texte
+
+    @override_settings(EMAIL_HOST="x")
+    def test_mise_en_page_en_echec_texte_seul_sans_fuite(self):
+        lien = "https://exemple.org/access/jeton-secret/"
+        with mock.patch("socle.emails.rendre", side_effect=ValueError(lien)), self.assertLogs("socle.emails", "ERROR") as logs:
+            envoyer_compte("code", "ana@exemple.org", "Code", f"Votre code : 123456\n{lien}", lien, "Ouvrir")
+        message = mail.outbox[0]
+        self.assertEqual(message.alternatives, [])
+        self.assertIn(lien, message.body)
+        self.assertIn("123456", message.body)
+        sortie = "\n".join(logs.output)
+        for secret in (lien, "jeton-secret", "123456", "ana@exemple.org"):
+            self.assertNotIn(secret, sortie)
+        with mock.patch("socle.emails.rendre", side_effect=ValueError), self.assertLogs("socle.emails", "ERROR"):
+            self.assertTrue(envoyer("orgue_recue", "a@exemple.org", self.VAL))
+        self.assertEqual(mail.outbox[1].alternatives, [])
+
+    LIBRE = '<table width="100%"><tr><td style="padding:8px;color:#222"><p>Entête</p>{contenu}</td></tr></table>'
+
+    def test_html_libre_refus(self):
+        self.assertEqual(verifier_html(self.LIBRE), [])
+        refuses = {
+            "script": "<script>x()</script>{contenu}", "iframe": "<iframe src='https://x.org'></iframe>{contenu}",
+            "object": "<object></object>{contenu}", "embed": "<embed>{contenu}", "form": "<form action='/x'>{contenu}</form>",
+            "style": "<style>p{}</style>{contenu}", "link": "<link rel=stylesheet href=https://x.org>{contenu}", "meta": "<meta http-equiv=refresh>{contenu}",
+            "base": "<base href=https://x.org>{contenu}", "img": "<img src='https://x.org/a.png'>{contenu}",
+            "gestionnaire": "<p onclick='x()'>{contenu}</p>", "gestionnaire majuscules": "<p ONMOUSEOVER=x>{contenu}</p>",
+            "javascript": "<a href='javascript:x()'>{contenu}</a>", "javascript codé": "<a href='jav&#x61;script:x()'>{contenu}</a>",
+            "data": "<a href='data:text/html,x'>{contenu}</a>", "url dans style": "<p style='background:url(https://x.org/a.png)'>{contenu}</p>",
+            "position": "<p style='position:fixed;top:0'>{contenu}</p>", "z-index": "<p style='z-index:9'>{contenu}</p>",
+            "commentaire": "<!--[if mso]><script>--><p>{contenu}</p>", "balise cassée": "<p <script>x</script>>{contenu}",
+        }
+        for nom, html in refuses.items():
+            self.assertTrue(verifier_html(html), nom)
+
+    def test_html_libre_marqueur(self):
+        self.assertTrue(verifier_html("<p>Sans marqueur</p>"))
+        self.assertTrue(verifier_html("<p>{contenu}</p><p>{contenu}</p>"))
+        self.assertTrue(verifier_html("<p title='{contenu}'>x</p>"))
+
+    def test_html_libre_droit_et_enregistrement(self):
+        url = reverse("reglages_emails")
+        self.entrer(self.compte("bob@exemple.org", "modifier_instance"))
+        self.assertNotContains(self.client.get(url), 'name="html"')
+        self.client.post(url, self.reglages_post(html=self.LIBRE))
+        self.assertNotIn("html", Instance.objects.get().mise_en_page)  # sans le droit : ignoré
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance", "regler_html_email"))
+        self.assertContains(self.client.get(url), 'name="html"')
+        reponse = self.client.post(url, self.reglages_post(html="<script>x</script>{contenu}"))
+        self.assertIn("script", str(reponse.context["form"].errors["html"]))
+        self.assertNotIn("html", Instance.objects.get().mise_en_page)
+        self.assertEqual(self.client.post(url, self.reglages_post(html=self.LIBRE)).status_code, 302)
+        self.assertEqual(Instance.objects.get().mise_en_page["html"], self.LIBRE)
+        self.assertTrue(Journal.objects.filter(action="HTML libre des e-mails modifié").exists())
+        # un compte sans le droit enregistre sans toucher au HTML libre, et ne l'efface pas en rétablissant
+        self.entrer(self.compte("cleo@exemple.org", "modifier_instance"))
+        self.client.post(url, self.reglages_post(html="", pied="Pied"))
+        self.client.post(reverse("email_retablir"))
+        self.assertEqual(Instance.objects.get().mise_en_page, {"html": self.LIBRE})
+
+    def test_html_libre_rendu_apercu_et_secours(self):
+        instance = Instance.objects.get()
+        instance.mise_en_page = {"html": self.LIBRE, "pied": "Pied visuel"}
+        instance.save()
+        _s, _t, html = self.composer()
+        self.assertIn("Entête", html)
+        self.assertIn("Grand orgue", html)
+        self.assertNotIn("{contenu}", html)
+        self.assertNotIn("Pied visuel", html)
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance", "regler_html_email"))
+        reponse = self.client.post(reverse("email_apercu", args=["orgue_refusee"]), self.reglages_post(html="<p>Libre saisi</p>{contenu}"))
+        self.assertContains(reponse, "Libre saisi")
+        self.assertIn("sandbox", reponse["Content-Security-Policy"])
+        # invalide en base (modifié à la main) : retour à la mise en page visuelle, puis le rendu qui échoue fait de même
+        instance.mise_en_page = {"html": "<script>x</script>{contenu}", "pied": "Pied visuel"}
+        instance.save()
+        self.assertIn("Pied visuel", self.composer()[2])
+        instance.mise_en_page = {"html": self.LIBRE, "pied": "Pied visuel"}
+        instance.save()
+        vrai = __import__("socle.emails", fromlist=["x"]).render_to_string
+        def echec(nom, *a, **k):
+            if nom == "socle/_email_contenu.html":
+                raise RuntimeError
+            return vrai(nom, *a, **k)
+        with mock.patch("socle.emails.render_to_string", echec):
+            self.assertIn("Pied visuel", self.composer()[2])
+
+    def test_apercu_et_droit(self):
+        url = reverse("email_apercu", args=["orgue_refusee"])
+        self.entrer(self.compte("bob@exemple.org"))
+        self.assertEqual(self.client.post(url, self.reglages_post()).status_code, 403)
+        self.assertEqual(self.client.post(reverse("email_essai", args=["orgue_refusee"]), self.reglages_post()).status_code, 403)
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(reverse("email_apercu", args=["x"]), self.reglages_post()).status_code, 404)
+        self.assertContains(self.client.post(reverse("email_apercu", args=["code"]), self.reglages_post()), "123456")
+
+    def test_apercu_de_la_saisie(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        avant = (Instance.objects.values_list("emails", "mise_en_page").get(), Journal.objects.count())
+        reponse = self.client.post(reverse("email_apercu", args=["orgue_refusee"]), self.reglages_post(
+            pied="Pied saisi", texte_orgue_refusee="Texte saisi {orgue}", accent="#7a1f35"))
+        self.assertContains(reponse, "Texte saisi Grand orgue (église)")
+        self.assertContains(reponse, "Pied saisi")
+        self.assertEqual(reponse["X-Frame-Options"], "SAMEORIGIN")
+        csp = reponse["Content-Security-Policy"]
+        for morceau in ("sandbox;", "default-src 'none'", "img-src data:"):
+            self.assertIn(morceau, csp)
+        self.assertNotIn("script-src", csp)
+        self.assertEqual((Instance.objects.values_list("emails", "mise_en_page").get(), Journal.objects.count()), avant)
+
+    def test_apercu_saisie_invalide(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        reponse = self.client.post(reverse("email_apercu", args=["orgue_refusee"]), self.reglages_post(texte_orgue_refusee="Bonjour {inconnue}"))
+        self.assertContains(reponse, "inconnue", status_code=400)
+        self.assertNotContains(reponse, "Grand orgue (église)", status_code=400)
+        self.assertIn("sandbox", reponse["Content-Security-Policy"])
+
+    @override_settings(EMAIL_HOST="x")
+    def test_essai(self):
+        compte = self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        url = reverse("email_essai", args=["orgue_refusee"])
+        champs = self.reglages_post(sujet_orgue_refusee="Sujet saisi", texte_orgue_refusee="Texte saisi {orgue}", to="pirate@exemple.org", adresse="pirate@exemple.org")
+        avant = Instance.objects.values_list("emails", "mise_en_page").get()
+        reponse = self.client.post(url, champs)
+        self.assertContains(reponse, "Essai envoyé")
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual((message.to, message.subject), ([compte.email], "[Essai] Sujet saisi"))
+        self.assertIn("Texte saisi Grand orgue", message.body)
+        self.assertEqual(Instance.objects.values_list("emails", "mise_en_page").get(), avant)
+        ligne = Journal.objects.get(action="E-mail d'essai envoyé")
+        self.assertNotIn(compte.email, f"{ligne.cible}{ligne.detail}")
+        for _i in range(4):
+            self.client.post(url, champs)
+        self.assertContains(self.client.post(url, champs), "Trop d&#x27;essais")
+        self.assertEqual(len(mail.outbox), 5)
+
+    @override_settings(EMAIL_HOST="x")
+    def test_essai_refus(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        url = reverse("email_essai", args=["orgue_refusee"])
+        self.assertContains(self.client.post(url, self.reglages_post(texte_orgue_refusee="{inconnue}")), "erreurs")
+        with mock.patch("django.core.mail.EmailMultiAlternatives.send", side_effect=OSError("secret@exemple.org")):
+            reponse = self.client.post(url, self.reglages_post())
+        self.assertContains(reponse, "L&#x27;envoi a échoué")
+        self.assertNotContains(reponse, "secret@exemple.org")
+        with override_settings(EMAIL_HOST=""):
+            self.assertContains(self.client.post(url, self.reglages_post()), "n&#x27;envoie pas")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_lien_public_sous_la_case(self):
+        self.entrer(self.compte("ana@exemple.org", "regler_orgues"))
+        url = reverse("reglages_orgues")
+        self.assertNotContains(self.client.get(url), 'class="lien-public"')
+        Instance.objects.update(orgue_public=True)
+        self.assertContains(self.client.get(url), reverse("demander_orgue"))
+        self.assertContains(self.client.get(url), 'class="lien-public"')
+
+
+SECOURS = "ABCDEFGHJKMN"
+
+
+class SecretTotpMigrationTests(TransactionTestCase):
+    def test_chiffre_puis_dechiffre(self):
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes()))
+
+        def aller(nom):
+            MigrationExecutor(connection).migrate([("socle", nom)])
+            return MigrationExecutor(connection).loader.project_state([("socle", nom)]).apps
+
+        apps = aller("0042_mineurs")
+        compte = apps.get_model("socle", "Utilisateur").objects.create(email="ana@exemple.org", prenom="Ana", nom="A", debut_semaine=0)
+        clair = da.secret_neuf()
+        apps.get_model("socle", "SecondFacteur").objects.create(utilisateur=compte, secret=clair, jeton="j")
+        chiffre = aller("0043_secret_totp_chiffre").get_model("socle", "SecondFacteur").objects.get().secret
+        self.assertNotIn(clair, chiffre)
+        self.assertEqual(dechiffrer(chiffre), clair)
+        self.assertEqual(aller("0042_mineurs").get_model("socle", "SecondFacteur").objects.get().secret, clair)
+
+
+class DoubleAuthTests(Base):
+    def facteur(self, compte, moyen="application"):
+        """`moyen` : « application », « email » (sans secret) ou « les deux »."""
+        return SecondFacteur.objects.create(
+            utilisateur=compte,
+            email=moyen != "application",
+            secret="" if moyen == "email" else chiffrer(da.secret_neuf()),
+            jeton="j",
+            secours=[da.empreinte(SECOURS), da.empreinte("ZZZZZZZZZZZZ")],
+        )
+
+    def test_secret_en_attente_chiffre_en_session(self):
+        self.entrer(self.compte("ana@exemple.org"))
+        self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "application"})
+        attente = self.client.session["double_auth_activation"]["secret"]
+        self.assertNotContains(self.client.get(reverse("double_auth_confirmer")), attente)
+        self.assertEqual(len(dechiffrer(attente)), 32)
+
+    def test_cle_changee(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte)
+        secret = dechiffrer(sf.secret)
+        with self.settings(SECRET_KEY="neuve", SECRET_KEY_FALLBACKS=[settings.SECRET_KEY]):  # rotation
+            self.assertEqual(dechiffrer(sf.secret), secret)
+            self.assertEqual(da.controler(compte, sf, {}, SECOURS), "secours")
+        with self.settings(SECRET_KEY="neuve", SECRET_KEY_FALLBACKS=[]):
+            self.assertIsNone(dechiffrer(sf.secret))
+            self.connecter(compte)
+            with self.assertLogs("socle.double_auth", "ERROR"):
+                reponse = self.client.post(reverse("verification"), {"code": da.code_courant(secret)}, follow=True)
+            self.assertContains(reponse, "Code incorrect")
+            self.assertNotIn("_auth_user_id", self.client.session)
+
+    def connecter(self, compte, client=None, **extra):
+        return (client or self.client).post(reverse("connexion"), {"username": compte.email, "password": MDP, **extra})
+
+    def verifier(self, code, client=None, **extra):
+        return (client or self.client).post(reverse("verification"), {"code": code, **extra})
+
+    def connecte(self, client=None):
+        return "_auth_user_id" in (client or self.client).session
+
+    def journal_complet(self):
+        return " ".join(f"{j.acteur} {j.action} {j.cible} {j.detail}" for j in Journal.objects.all())
+
+    def test_vecteurs_rfc_6238(self):
+        secret = base64.b32encode(b"12345678901234567890").decode()
+        for instant, attendu in [(59, "287082"), (1111111109, "081804"), (1111111111, "050471"), (1234567890, "005924"), (2000000000, "279037")]:
+            self.assertEqual(da.code_courant(secret, instant), attendu)
+
+    def test_sans_second_facteur_rien_ne_change(self):
+        compte = self.compte("ana@exemple.org")
+        self.assertRedirects(self.connecter(compte), reverse("accueil"))
+
+    def test_application(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte)
+        self.assertRedirects(self.connecter(compte, next=reverse("profil")), reverse("verification"))
+        self.assertFalse(self.connecte())
+        self.assertEqual(self.client.get(reverse("accueil")).status_code, 302)  # entre les deux étapes
+        code = da.code_courant(dechiffrer(sf.secret))
+        self.assertRedirects(self.verifier(code), reverse("profil"), fetch_redirect_response=False)
+        self.assertTrue(self.connecte())
+        # Rejeu : le même code ne sert pas deux fois.
+        autre = Client()
+        self.connecter(compte, autre)
+        self.assertEqual(self.verifier(code, autre).status_code, 302)
+        self.assertFalse(self.connecte(autre))
+
+    def test_code_faux_et_expiration_de_l_attente(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte)
+        self.connecter(compte)
+        self.verifier("000000" if da.code_courant(dechiffrer(sf.secret)) != "000000" else "111111")
+        self.assertFalse(self.connecte())
+        session = self.client.session
+        session["double_auth"]["t"] -= 11 * 60
+        session.save()
+        self.assertRedirects(self.verifier(da.code_courant(dechiffrer(sf.secret))), reverse("connexion"))
+        self.assertFalse(self.connecte())
+
+    def test_mot_de_passe_change_entre_les_deux_etapes(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte)
+        self.connecter(compte)
+        compte.set_password("autre-mot-de-passe-1")
+        compte.save()
+        self.verifier(da.code_courant(dechiffrer(sf.secret)))
+        self.assertFalse(self.connecte())
+
+    def test_next_externe_refuse(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte)
+        self.connecter(compte, next="https://pirate.example/")
+        reponse = self.verifier(da.code_courant(dechiffrer(sf.secret)))
+        self.assertRedirects(reponse, reverse("accueil"))
+
+    def test_blocage_par_compte_entre_sessions(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte)
+        self.connecter(compte)
+        for _ in range(10):
+            self.verifier("abc")
+        self.assertTrue(Journal.objects.filter(action__contains="bloquée", niveau=Journal.Niveau.WARNING).exists())
+        autre = Client()
+        self.connecter(compte, autre)  # le mot de passe juste ne remet rien à zéro
+        self.verifier(da.code_courant(dechiffrer(sf.secret)), autre)
+        self.assertFalse(self.connecte(autre))
+
+    def epuiser(self, compte):
+        """30 codes refusés, par séries de 10 ; le blocage de 5 minutes est levé entre deux, comme s'il avait expiré."""
+        for _serie in range(3):
+            self.connecter(compte)
+            for _essai in range(10):
+                self.verifier("abc")
+            cache.delete(da.cle_essais(compte))
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_plafond_journalier(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte)
+        self.connecter(compte)
+        for _essai in range(9):
+            self.verifier("abc")
+        self.assertIn("double_auth", self.client.session)
+        with self.captureOnCommitCallbacks(execute=True):
+            reponse = self.client.post(reverse("verification"), {"code": "abc"}, follow=True)
+        self.assertContains(reponse, "quelques minutes")
+        self.assertNotIn("double_auth", self.client.session)
+        self.assertEqual([m.to for m in mail.outbox], [[compte.email]])
+        cache.delete(da.cle_essais(compte))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.epuiser(compte)
+        self.assertEqual(len(mail.outbox), 1)  # une seule fois par période
+        self.assertTrue(Journal.objects.filter(action__contains="24 heures").exists())
+        reponse = self.client.post(reverse("connexion"), {"username": compte.email, "password": MDP}, follow=True)
+        self.assertContains(reponse, "24 heures")
+        self.assertNotIn("double_auth", self.client.session)
+        self.verifier(da.code_courant(dechiffrer(sf.secret)))
+        self.assertFalse(self.connecte())
+        # Un nouveau mot de passe (lien reçu par e-mail) lève le blocage.
+        compte.set_password(MDP)
+        compte.save()
+        self.connecter(compte)
+        self.verifier(da.code_courant(dechiffrer(sf.secret)))
+        self.assertTrue(self.connecte())
+
+    def test_retrait_par_un_responsable_leve_le_blocage(self):
+        cible = self.compte("ana@exemple.org")
+        self.facteur(cible)
+        self.epuiser(cible)
+        self.assertTrue(da.bloque(da.cle_essais(cible)))
+        chef = self.compte("chef@exemple.org")
+        Utilisateur.objects.filter(pk=chef.pk).update(is_superuser=True)
+        self.entrer(chef)
+        self.client.post(reverse("double_auth_retirer", args=[cible.pk]))
+        self.assertFalse(da.bloque(da.cle_essais(cible)))
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_email_et_lien_magique(self):
+        compte = self.compte("ana@exemple.org")
+        self.facteur(compte, "email")
+        self.connecter(compte)
+        corps = mail.outbox[0].body
+        code = re.search(r"\?code=(\d{6})", corps)[1]
+        self.assertIn("http://localhost:8000/login/verify/?code=" + code, corps)
+        reponse = self.client.get(reverse("verification") + "?code=" + code)
+        self.assertContains(reponse, f'value="{code}"')
+        self.assertFalse(self.connecte())  # un simple GET ne connecte jamais
+        # Un autre navigateur n'a pas de connexion en cours.
+        self.assertRedirects(Client().get(reverse("verification") + "?code=" + code), reverse("connexion"))
+        self.verifier(code)
+        self.assertTrue(self.connecte())
+        autre = Client()  # un code ne sert qu'une fois
+        self.connecter(compte, autre)
+        self.verifier(code, autre)
+        self.assertFalse(self.connecte(autre))
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_email_expire_et_renvoi(self):
+        compte = self.compte("ana@exemple.org")
+        self.facteur(compte, "email")
+        self.connecter(compte)
+        premier = re.search(r"\?code=(\d{6})", mail.outbox[0].body)[1]
+        self.client.post(reverse("verification"), {"renvoyer": "1"})
+        self.assertEqual(len(mail.outbox), 1)  # une minute d'attente
+        session = self.client.session
+        session["double_auth"]["envoi"] -= 61
+        session["double_auth"]["code"]["t"] -= 11 * 60
+        session.save()
+        self.verifier(premier)
+        self.assertFalse(self.connecte())
+        self.client.post(reverse("verification"), {"renvoyer": "1"})
+        self.assertEqual(len(mail.outbox), 2)
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_email_echec_smtp_et_secours(self):
+        compte = self.compte("ana@exemple.org")
+        self.facteur(compte, "email")
+        with mock.patch("socle.double_auth.envoyer_compte", side_effect=OSError):
+            self.connecter(compte)
+        self.assertContains(self.client.get(reverse("verification")), "L&#x27;envoi a échoué")
+        self.verifier("abcd-efgh-jkmn")
+        self.assertTrue(self.connecte())
+
+    def test_email_sans_smtp(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        reponse = self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "email"})
+        self.assertContains(reponse, "Sélectionnez un choix valide")
+        self.assertFalse(SecondFacteur.objects.exists())
+
+    def test_secours_un_seul_usage(self):
+        compte = self.compte("ana@exemple.org")
+        self.facteur(compte)
+        self.connecter(compte)
+        reponse = self.verifier("abcd-efgh-jkmn")
+        reponse = self.client.get(reponse.url)
+        self.assertContains(reponse, "il vous en reste 1")
+        self.assertTrue(Journal.objects.filter(action__contains="secours utilisé", niveau=Journal.Niveau.WARNING).exists())
+        autre = Client()
+        self.connecter(compte, autre)
+        self.verifier("abcd-efgh-jkmn", autre)
+        self.assertFalse(self.connecte(autre))
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_secours_non_cites_avant_le_clic(self):
+        compte = self.compte("ana@exemple.org")
+        self.facteur(compte, "email")
+        self.connecter(compte)
+        with mock.patch("socle.double_auth.envoyer_compte", side_effect=OSError):
+            self.client.post(reverse("verification"), {"renvoyer": "1", "code": ""})
+        self.assertNotContains(self.client.get(reverse("verification")), "secours")
+        self.assertContains(self.client.get(reverse("verification") + "?other=1"), "Utiliser un code de secours")
+        self.assertContains(self.client.get(reverse("verification")), "Je n'ai pas accès à ce moyen")
+        self.assertContains(self.client.get(reverse("verification") + "?backup=1"), "Code de secours")
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_autre_moyen_propose_seulement_s_il_est_actif(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte, "application")
+        self.connecter(compte)
+        self.assertNotContains(self.client.get(reverse("verification") + "?other=1"), "par e-mail")
+        sf.email = True
+        sf.save()
+        self.assertContains(self.client.get(reverse("verification") + "?other=1"), "par e-mail")
+
+    def test_dates_posees_et_videes(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        sf = self.facteur(compte, "les deux")
+        self.assertNotContains(self.client.get(reverse("double_auth")), "activé depuis")  # activé avant la migration
+        sf.email_depuis = sf.application_depuis = timezone.now()
+        sf.application_nom = "Téléphone <b>perso</b>"
+        sf.save()
+        reponse = self.client.get(reverse("double_auth"))
+        self.assertContains(reponse, "activé depuis le", count=2)
+        self.assertContains(reponse, "Téléphone &lt;b&gt;perso&lt;/b&gt;")
+        self.client.post(reverse("double_auth_retirer_application"), {"mot_de_passe": MDP})
+        sf.refresh_from_db()
+        self.assertIsNone(sf.application_depuis)
+        self.assertEqual(sf.application_nom, "")
+        self.assertIsNotNone(sf.email_depuis)
+
+    def test_dates_a_l_activation(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        etat = {"moyen": da.APPLICATION, "t": time.time(), "secret": chiffrer(da.secret_neuf())}
+        session = self.client.session
+        session["double_auth_activation"] = etat
+        session.save()
+        self.client.post(reverse("double_auth_confirmer"), {"code": da.code_courant(dechiffrer(etat["secret"]))})
+        sf = SecondFacteur.objects.get(utilisateur=compte)
+        self.assertIsNotNone(sf.application_depuis)
+        self.assertIsNone(sf.email_depuis)
+
+    def test_nom_de_l_application(self):
+        ana, bob = self.compte("ana@exemple.org"), self.compte("bob@exemple.org")
+        self.facteur(ana)
+        sf_bob = self.facteur(bob)
+        self.entrer(ana)
+        self.assertEqual(self.client.get(reverse("double_auth_nom")).status_code, 405)
+        self.client.post(reverse("double_auth_nom"), {"nom": "  " + "x" * 60})
+        self.assertEqual(SecondFacteur.objects.get(utilisateur=ana).application_nom, "x" * 40)
+        sf_bob.refresh_from_db()
+        self.assertEqual(sf_bob.application_nom, "")
+
+    def test_kit_sans_numero_et_avec_copie(self):
+        self.entrer(self.compte("ana@exemple.org"))
+        reponse = self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "application"})
+        secret = dechiffrer(self.client.session["double_auth_activation"]["secret"])
+        kit = self.client.post(reverse("double_auth_confirmer"), {"code": da.code_courant(secret)})
+        self.assertNotContains(kit, "<ol")
+        self.assertContains(kit, 'data-copier="#codes"')
+        self.assertContains(kit, 'id="copie" role="status"')
+
+    def test_appareil_memorise(self):
+        compte, autre = self.compte("ana@exemple.org"), self.compte("bob@exemple.org")
+        sf, sf2 = self.facteur(compte), self.facteur(autre)
+        self.connecter(compte)
+        reponse = self.verifier(da.code_courant(dechiffrer(sf.secret)), souvenir="on")
+        cookie = reponse.cookies[f"appareil_{compte.pk}"]
+        self.assertTrue(cookie["httponly"])
+        self.assertEqual(cookie["samesite"], "Lax")
+        self.assertEqual(cookie["max-age"], 30 * 86400)
+        connu = Client()
+        connu.cookies[cookie.key] = cookie.value
+        self.assertRedirects(self.connecter(compte, connu), reverse("accueil"))
+        # Le cookie d'un compte ne vaut rien pour un autre, ni après un changement de mot de passe ou « Oublier ».
+        faux = Client()
+        faux.cookies[f"appareil_{autre.pk}"] = cookie.value
+        self.assertRedirects(self.connecter(autre, faux), reverse("verification"))
+        vieux = Client()
+        vieux.cookies[cookie.key] = cookie.value
+        with mock.patch.object(da, "APPAREIL", timedelta(seconds=-1)):
+            self.assertRedirects(self.connecter(compte, vieux), reverse("verification"))
+        connu.logout()
+        self.entrer(compte)
+        self.client.post(reverse("double_auth_oublier"))
+        self.assertRedirects(self.connecter(compte, connu), reverse("verification"))
+
+    def test_appareil_invalide_par_mot_de_passe(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte)
+        reponse = HttpResponse()
+        da.memoriser(reponse, compte, sf)
+        connu = Client()
+        connu.cookies[f"appareil_{compte.pk}"] = reponse.cookies[f"appareil_{compte.pk}"].value
+        self.assertRedirects(self.connecter(compte, connu), reverse("accueil"))
+        compte.set_password("autre-mot-de-passe-1")
+        compte.save()
+        reponse = connu.post(reverse("connexion"), {"username": compte.email, "password": "autre-mot-de-passe-1"})
+        self.assertRedirects(reponse, reverse("verification"))
+
+    def test_activation_application_et_kit(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        self.assertContains(self.client.post(reverse("double_auth_activer"), {"mot_de_passe": "faux", "moyen": "application"}), "Mot de passe incorrect")
+        self.assertRedirects(
+            self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "application"}), reverse("double_auth_confirmer")
+        )
+        self.assertFalse(SecondFacteur.objects.exists())  # pas avant un code juste
+        reponse = self.client.get(reverse("double_auth_confirmer"))
+        self.assertContains(reponse, "<svg")
+        secret = dechiffrer(self.client.session["double_auth_activation"]["secret"])
+        self.assertContains(reponse, secret)
+        self.assertContains(self.client.post(reverse("double_auth_confirmer"), {"code": "abc"}), "Code incorrect")
+        reponse = self.client.post(reverse("double_auth_confirmer"), {"code": da.code_courant(secret)})
+        self.assertIn("no-store", reponse["Cache-Control"])
+        codes = re.findall(r"<code>([A-Z0-9-]{14})</code>", reponse.content.decode())
+        self.assertEqual(len(set(codes)), 10)
+        sf = SecondFacteur.objects.get()
+        self.assertEqual(dechiffrer(sf.secret), secret)
+        self.assertNotIn(secret, sf.secret)
+        self.assertNotIn(codes[0].replace("-", ""), str(sf.secours))
+        tout = self.journal_complet()
+        self.assertIn("activée", tout)
+        for secret_ in [secret, sf.jeton, *codes, *sf.secours, *(c.replace("-", "") for c in codes)]:
+            self.assertNotIn(secret_, tout)
+        self.assertNotIn(codes[0], str(dict(self.client.session)))
+        # Le code déjà servi à l'activation ne sert plus à la connexion.
+        autre = Client()
+        self.connecter(compte, autre)
+        self.verifier(da.code_courant(secret), autre)
+        self.assertFalse(self.connecte(autre))
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_activation_par_email(self):
+        self.entrer(self.compte("ana@exemple.org"))
+        self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "email"})
+        code = re.search(r"\?code=(\d{6})", mail.outbox[0].body)[1]
+        self.client.post(reverse("double_auth_confirmer"), {"code": code})
+        sf = SecondFacteur.objects.get()
+        self.assertTrue(sf.email)
+        self.assertEqual(sf.secret, "")
+
+    def test_regenerer_changer_desactiver_exigent_le_mot_de_passe(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        sf = self.facteur(compte)
+        avant = list(sf.secours)
+        self.client.post(reverse("double_auth_codes"), {"mot_de_passe": "faux"})
+        self.client.post(reverse("double_auth_retirer_application"), {"mot_de_passe": "faux"})
+        sf.refresh_from_db()
+        self.assertEqual(sf.secours, avant)
+        self.client.post(reverse("double_auth_codes"), {"mot_de_passe": MDP})
+        sf.refresh_from_db()
+        self.assertNotEqual(sf.secours, avant)
+        self.assertNotEqual(sf.jeton, "j")
+        self.client.post(reverse("double_auth_retirer_application"), {"mot_de_passe": MDP})
+        self.assertFalse(SecondFacteur.objects.exists())
+        self.assertIn("désactivée", self.journal_complet())
+
+    def test_mot_de_passe_limite_d_essais(self):
+        self.entrer(self.compte("ana@exemple.org"))
+        for _ in range(10):
+            self.client.post(reverse("double_auth_activer"), {"mot_de_passe": "faux", "moyen": "application"})
+        reponse = self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "application"})
+        self.assertContains(reponse, "Trop d&#x27;essais")
+
+    def test_desactivation_refusee_si_obligatoire(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        self.facteur(compte)
+        Instance.objects.update(double_auth="tous")
+        self.client.post(reverse("double_auth_retirer_application"), {"mot_de_passe": MDP})
+        self.assertTrue(SecondFacteur.objects.exists())
+
+    def test_obligation_et_delai(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
+        self.assertIsNone(Utilisateur.objects.get().double_auth_depuis)
+        Instance.objects.update(double_auth="tous")
+        self.assertContains(self.client.get(reverse("accueil")), "sera obligatoire à partir du")
+        self.assertIsNotNone(Utilisateur.objects.get().double_auth_depuis)
+        Utilisateur.objects.update(double_auth_depuis=timezone.now() - timedelta(days=13))
+        self.assertEqual(self.client.get(reverse("profil")).status_code, 200)
+        Utilisateur.objects.update(double_auth_depuis=timezone.now() - timedelta(days=15))
+        self.assertRedirects(self.client.get(reverse("profil")), reverse("double_auth_activer"))
+        for page in ("double_auth_activer", "double_auth"):
+            self.assertEqual(self.client.get(reverse(page)).status_code, 200)
+        self.assertEqual(self.client.get(reverse("logo")).status_code, 404)  # pas renvoyé
+        self.client.post(reverse("deconnexion"))
+        self.assertFalse(self.connecte())
+        # Obligation levée : la date s'efface.
+        self.entrer(compte)
+        Instance.objects.update(double_auth="personne")
+        self.client.get(reverse("accueil"))
+        self.assertIsNone(Utilisateur.objects.get().double_auth_depuis)
+
+    def test_obligation_administrateurs_et_activation(self):
+        simple = self.compte("ana@exemple.org")
+        admin = self.compte("chef@exemple.org", "modifier_instance", "attribuer_droits")  # des droits, sans être administrateur
+        Instance.objects.update(double_auth="administrateurs")
+        self.entrer(simple)
+        self.client.get(reverse("accueil"))
+        self.assertIsNone(Utilisateur.objects.get(pk=simple.pk).double_auth_depuis)
+        self.entrer(admin)
+        self.client.get(reverse("accueil"))
+        self.assertIsNone(Utilisateur.objects.get(pk=admin.pk).double_auth_depuis)
+        Utilisateur.objects.filter(pk=admin.pk).update(is_superuser=True)
+        self.client.get(reverse("accueil"))
+        self.assertIsNotNone(Utilisateur.objects.get(pk=admin.pk).double_auth_depuis)
+        self.facteur(admin, "application")
+        self.client.get(reverse("accueil"))
+        self.assertIsNone(Utilisateur.objects.get(pk=admin.pk).double_auth_depuis)
+
+    def test_retrait_par_un_administrateur(self):
+        cible = self.compte("ana@exemple.org")
+        self.facteur(cible)
+        url = reverse("double_auth_retirer", args=[cible.pk])
+        self.entrer(self.compte("simple@exemple.org", "voir_utilisateurs"))
+        self.assertEqual(self.client.post(url).status_code, 403)
+        chef = self.entrer(self.compte("chef@exemple.org", "attribuer_droits", "voir_utilisateurs"))
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertContains(self.client.get(reverse("utilisateur_voir", args=[cible.pk])), "Retirer la double authentification")
+        self.client.post(url)
+        self.assertFalse(SecondFacteur.objects.exists())
+        self.assertTrue(Journal.objects.filter(action__contains="retirée", niveau=Journal.Niveau.WARNING).exists())
+        # Ni sur son propre compte, ni sur un compte aux droits supérieurs.
+        self.facteur(chef)
+        self.assertEqual(self.client.post(reverse("double_auth_retirer", args=[chef.pk])).status_code, 403)
+        puissant = self.compte("puissant@exemple.org", "gerer_modeles")
+        self.facteur(puissant)
+        self.assertEqual(self.client.post(reverse("double_auth_retirer", args=[puissant.pk])).status_code, 403)
+
+    def test_commande_de_depannage(self):
+        compte = self.compte("chef@exemple.org")
+        self.facteur(compte)
+        call_command("creer_responsable", "chef@exemple.org", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        self.assertTrue(SecondFacteur.objects.exists())
+        call_command("creer_responsable", "chef@exemple.org", "--retirer-double-auth", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        self.assertFalse(SecondFacteur.objects.exists())
+
+    def test_commande_sans_nom_ni_prenom_puis_page_d_identite(self):
+        call_command("creer_responsable", "neuf@exemple.org", stdout=mock.Mock())
+        compte = Utilisateur.objects.get(email="neuf@exemple.org")
+        self.assertEqual((compte.nom, compte.prenom), ("", ""))
+        self.entrer(compte)
+        self.assertRedirects(self.client.get(reverse("accueil")), reverse("identite") + "?next=/", fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("identite")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("deconnexion")).status_code, 405)  # non redirigée vers l'identité
+        compte.nom, compte.prenom = "NOM", "prénom"  # ancienne valeur par défaut
+        compte.save()
+        reponse = self.client.post(reverse("identite"), {"prenom": "prénom", "nom": "NOM"})
+        self.assertContains(reponse, "Indiquez votre vrai nom")
+        self.client.post(reverse("identite"), {"prenom": "Marie", "nom": "Durand"})
+        self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
+
+    def test_mot_de_passe_vide_ne_remet_pas_le_compteur_a_zero(self):
+        compte = self.compte("ana@exemple.org")
+        for mdp in ["faux"] * 9 + ["", "faux"]:
+            self.client.post(reverse("connexion"), {"username": compte.email, "password": mdp})
+        self.assertContains(self.connecter(compte), "Trop d&#x27;essais")
+        self.assertFalse(self.connecte())
+
+    def test_changement_de_mot_de_passe_limite_d_essais(self):
+        compte = self.compte("ana@exemple.org")
+        self.client.force_login(compte)
+        nouveau = {"new_password1": "autre-mot-de-passe-1", "new_password2": "autre-mot-de-passe-1"}
+        for _ in range(10):
+            self.client.post(reverse("password_change"), {"old_password": "faux", **nouveau})
+        self.assertContains(self.client.post(reverse("password_change"), {"old_password": MDP, **nouveau}), "Trop d&#x27;essais")
+
+    def test_changer_l_email_ne_detourne_pas_les_codes(self):
+        cible = self.compte("ana@exemple.org")
+        self.facteur(cible, "email")
+        champs = {"prenom": "Ana", "nom": "Test", "couleur": "#0f4c5c", "email": "pirate@exemple.org"}
+        for droits, qui, attendu in [
+            (["modifier_utilisateur"], "bob@exemple.org", "ana@exemple.org"),
+            (["modifier_utilisateur", "attribuer_droits"], "eve@exemple.org", "pirate@exemple.org"),
+        ]:
+            self.client.force_login(self.compte(qui, *droits))
+            self.client.post(reverse("utilisateur_modifier", args=[cible.pk]), champs)
+            cible.refresh_from_db()
+            self.assertEqual(cible.email, attendu)
+        soi = self.compte("zoe@exemple.org", "modifier_utilisateur", "attribuer_droits")
+        self.facteur(soi, "email")
+        self.client.force_login(soi)
+        self.client.post(reverse("utilisateur_modifier", args=[soi.pk]), champs | {"email": "z2@exemple.org"})
+        soi.refresh_from_db()
+        self.assertEqual(soi.email, "zoe@exemple.org")
+
+    def test_kit_sans_rappel_d_obligation(self):
+        compte = self.compte("ana@exemple.org")
+        Instance.objects.update(double_auth="tous")
+        self.client.force_login(compte)
+        self.assertContains(self.client.get(reverse("double_auth")), "sera obligatoire")
+        self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "application"})
+        secret = dechiffrer(self.client.session["double_auth_activation"]["secret"])
+        kit = self.client.post(reverse("double_auth_confirmer"), {"code": da.code_courant(secret)})
+        self.assertContains(kit, "Codes de secours de")
+        self.assertNotContains(kit, "sera obligatoire")
+
+    def test_delai_passe_pas_de_retrait_pour_autrui(self):
+        cible = self.compte("ana@exemple.org")
+        self.facteur(cible)
+        Instance.objects.update(double_auth="tous")
+        chef = self.compte("bob@exemple.org", "attribuer_droits")
+        Utilisateur.objects.filter(pk=chef.pk).update(double_auth_depuis=timezone.now() - timedelta(days=15))
+        self.client.force_login(chef)
+        self.assertRedirects(self.client.post(reverse("double_auth_retirer", args=[cible.pk])), reverse("double_auth_activer"))
+        self.assertTrue(SecondFacteur.objects.filter(utilisateur=cible).exists())
+
+
+    # Deux moyens, avertissements, sessions
+
+    def ajouter(self, moyen):
+        """Ajoute un moyen au compte connecté, en passant par les pages ; renvoie la réponse de confirmation."""
+        self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": moyen})
+        if moyen == "email":
+            code = re.search(r"\?code=(\d{6})", mail.outbox[-1].body)[1]
+        else:
+            code = da.code_courant(dechiffrer(self.client.session["double_auth_activation"]["secret"]))
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse("double_auth_confirmer"), {"code": code})
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_les_deux_moyens_un_seul_code_suffit(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte, "les deux")
+        self.connecter(compte)
+        self.assertEqual(mail.outbox, [])  # l'application d'abord : pas d'e-mail d'office
+        self.assertContains(self.client.get(reverse("verification")), "Recevoir un code par e-mail")
+        self.client.post(reverse("verification"), {"renvoyer": "1"})
+        code = re.search(r"\?code=(\d{6})", mail.outbox[0].body)[1]
+        self.verifier(code)
+        self.assertTrue(self.connecte())
+        autre = Client()  # l'application marche aussi
+        self.connecter(compte, autre)
+        self.verifier(da.code_courant(dechiffrer(sf.secret)), autre)
+        self.assertTrue(self.connecte(autre))
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_moyen_non_actif_jamais_accepte(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte)  # application seule
+        self.connecter(compte)
+        session = self.client.session
+        session["double_auth"]["code"] = {"h": da.empreinte(f"{compte.pk}:123456"), "t": time.time()}
+        session.save()
+        self.verifier("123456")
+        self.assertFalse(self.connecte())
+        self.assertNotContains(self.client.get(reverse("verification")), "Renvoyer")
+        # E-mail seul : le code d'une application (secret resté en base) ne vaut rien.
+        SecondFacteur.objects.update(email=True, secret="")
+        autre = Client()
+        self.connecter(compte, autre)
+        self.verifier(da.code_courant(dechiffrer(sf.secret)), autre)
+        self.assertFalse(self.connecte(autre))
+
+    def test_premier_moyen_cree_le_kit_et_ferme_les_autres_sessions(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        autre = Client()
+        autre.force_login(compte)
+        self.assertEqual(autre.get(reverse("accueil")).status_code, 200)
+        reponse = self.ajouter("application")
+        self.assertContains(reponse, "Codes de secours de")
+        self.assertEqual(autre.get(reverse("accueil")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
+        self.assertNotIn("jeton_session", self.journal_complet())
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_second_moyen_sans_nouveau_kit_et_avertissement(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        sf = self.facteur(compte)
+        avant, jeton = list(sf.secours), sf.jeton
+        autre = Client()
+        autre.force_login(compte)
+        reponse = self.ajouter("email")
+        self.assertRedirects(reponse, reverse("double_auth"))
+        sf.refresh_from_db()
+        self.assertTrue(sf.email and sf.application)
+        self.assertEqual((sf.secours, sf.jeton), (avant, jeton))
+        self.assertEqual(autre.get(reverse("accueil")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
+        message = mail.outbox[-1]
+        self.assertEqual(message.to, [compte.email])
+        self.assertIn("ajouté", message.body)
+        self.assertNotRegex(message.body, r"\d{6}|" + dechiffrer(sf.secret))
+        # Le même moyen deux fois : refusé.
+        self.assertContains(self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "email"}), "déjà actif")
+
+    def test_remplacer_l_application(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        sf = self.facteur(compte)
+        ancien = sf.secret
+        avant = list(sf.secours)
+        self.assertRedirects(self.ajouter("application"), reverse("double_auth"))
+        sf.refresh_from_db()
+        self.assertNotEqual(sf.secret, ancien)
+        self.assertEqual(sf.secours, avant)
+        self.assertIn("changé", self.journal_complet())
+
+    def test_pas_d_avertissement_sans_smtp(self):
+        self.entrer(self.compte("ana@exemple.org"))
+        self.ajouter("application")
+        self.assertEqual(mail.outbox, [])
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_avertissement_qui_echoue_ne_bloque_rien(self):
+        self.entrer(self.compte("ana@exemple.org"))
+        with mock.patch("socle.double_auth.envoyer_compte", side_effect=OSError), self.assertLogs("socle.double_auth", "ERROR"):
+            reponse = self.ajouter("application")
+        self.assertContains(reponse, "Codes de secours de")
+        self.assertTrue(SecondFacteur.objects.exists())
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_avertissements_retrait_codes_et_administrateur(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        self.facteur(compte, "les deux")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("double_auth_retirer_email"), {"mot_de_passe": MDP})
+            self.client.post(reverse("double_auth_codes"), {"mot_de_passe": MDP})
+            self.client.post(reverse("double_auth_retirer_application"), {"mot_de_passe": MDP})
+        self.assertFalse(SecondFacteur.objects.exists())
+        self.assertEqual(len(mail.outbox), 3)
+        self.assertIn("désactivée", mail.outbox[2].body)
+        cible = self.compte("bob@exemple.org")
+        self.facteur(cible)
+        chef = self.entrer(self.compte("chef@exemple.org", "attribuer_droits"))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("double_auth_retirer", args=[cible.pk]))
+        self.assertEqual(mail.outbox[-1].to, [cible.email])
+        self.assertIn("administrateur a retiré", mail.outbox[-1].body)
+
+    def test_retirer_un_moyen_a_la_fois(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        self.facteur(compte, "les deux")
+        self.client.post(reverse("double_auth_retirer_email"), {"mot_de_passe": "faux"})
+        self.assertTrue(SecondFacteur.objects.get().email)
+        self.client.post(reverse("double_auth_retirer_email"), {"mot_de_passe": MDP})
+        sf = SecondFacteur.objects.get()
+        self.assertFalse(sf.email)
+        self.assertTrue(sf.application)
+
+    def test_dernier_moyen_refuse_si_obligatoire(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        self.facteur(compte, "email")
+        Instance.objects.update(double_auth="tous")
+        self.client.post(reverse("double_auth_retirer_email"), {"mot_de_passe": MDP})
+        self.assertTrue(SecondFacteur.objects.get().email)
+
+    def test_oublier_ferme_les_autres_sessions_et_les_appareils(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        sf = self.facteur(compte)
+        reponse = HttpResponse()
+        da.memoriser(reponse, compte, sf)
+        autre = Client()
+        autre.force_login(compte)
+        self.client.post(reverse("double_auth_oublier"))
+        self.assertEqual(autre.get(reverse("accueil")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
+        connu = Client()
+        connu.cookies[f"appareil_{compte.pk}"] = reponse.cookies[f"appareil_{compte.pk}"].value
+        self.assertRedirects(self.connecter(compte, connu), reverse("verification"))
+
+    def test_session_sans_jeton_garde_l_ancienne_empreinte(self):
+        compte = self.compte("ana@exemple.org")
+        ancienne = AbstractBaseUser._get_session_auth_hash(compte)
+        self.assertEqual(compte.get_session_auth_hash(), ancienne)
+        compte.jeton_session = "x"
+        self.assertNotEqual(compte.get_session_auth_hash(), ancienne)
+
+    def test_connexion_en_attente_tombe_si_les_sessions_sont_fermees(self):
+        compte = self.compte("ana@exemple.org")
+        sf = self.facteur(compte)
+        self.connecter(compte)
+        Utilisateur.objects.filter(pk=compte.pk).update(jeton_session="nouveau")
+        self.verifier(da.code_courant(dechiffrer(sf.secret)))
+        self.assertFalse(self.connecte())
+
+    def test_appareil_memorise_oublie_a_l_ajout_d_un_moyen(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        sf = self.facteur(compte)
+        reponse = HttpResponse()
+        da.memoriser(reponse, compte, sf)
+        self.ajouter("application")
+        connu = Client()
+        connu.cookies[f"appareil_{compte.pk}"] = reponse.cookies[f"appareil_{compte.pk}"].value
+        self.assertRedirects(self.connecter(compte, connu), reverse("verification"))
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_changer_l_email_quand_l_application_est_aussi_active(self):
+        soi = self.compte("zoe@exemple.org", "modifier_utilisateur")
+        self.facteur(soi, "les deux")
+        self.client.force_login(soi)
+        champs = {"prenom": "Zoe", "nom": "Test", "couleur": "#0f4c5c", "email": "z2@exemple.org"}
+        self.assertContains(self.client.post(reverse("utilisateur_modifier", args=[soi.pk]), champs), "retirez d&#x27;abord le moyen e-mail")
+        self.assertEqual(Utilisateur.objects.get(pk=soi.pk).email, "zoe@exemple.org")
+
+    # Administrateur : l'application est exigée
+
+    def admin(self, email="chef@exemple.org"):
+        compte = self.compte(email)
+        Utilisateur.objects.filter(pk=compte.pk).update(is_superuser=True)
+        return Utilisateur.objects.get(pk=compte.pk)
+
+    def apres_le_delai(self, compte):
+        Utilisateur.objects.filter(pk=compte.pk).update(double_auth_depuis=timezone.now() - timedelta(days=15))
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_administrateur_avec_l_email_seul(self):
+        admin = self.admin()
+        self.facteur(admin, "email")
+        Instance.objects.update(double_auth="administrateurs")
+        self.entrer(admin)
+        self.assertContains(self.client.get(reverse("accueil")), "sera obligatoire à partir du")  # en rappel : l'e-mail ne suffit pas
+        self.apres_le_delai(admin)
+        self.assertRedirects(self.client.get(reverse("profil")), reverse("double_auth_activer"))
+        # Il se connecte encore par e-mail, sans être enfermé dehors.
+        self.client.logout()
+        self.connecter(admin)
+        self.verifier(re.search(r"\?code=(\d{6})", mail.outbox[0].body)[1])
+        self.assertTrue(self.connecte())
+        self.assertRedirects(self.client.get(reverse("profil")), reverse("double_auth_activer"))
+        # Page d'activation : l'application est présélectionnée, avec la raison.
+        reponse = self.client.get(reverse("double_auth_activer"))
+        self.assertContains(reponse, "vous devez utiliser une application")
+        self.assertContains(reponse, 'id="id_moyen_1" checked')
+        # Le parcours aboutit, avec les seules pages permises.
+        self.ajouter("application")
+        sf = SecondFacteur.objects.get()
+        self.assertTrue(sf.email and sf.application)
+        self.assertEqual(self.client.get(reverse("profil")).status_code, 200)
+        self.assertIsNone(Utilisateur.objects.get(pk=admin.pk).double_auth_depuis)
+
+    def test_administrateur_ne_retire_pas_l_application_mais_la_remplace(self):
+        admin = self.entrer(self.admin())
+        self.facteur(admin, "les deux")
+        Instance.objects.update(double_auth="administrateurs")
+        reponse = self.client.post(reverse("double_auth_retirer_application"), {"mot_de_passe": MDP}, follow=True)
+        self.assertContains(reponse, "Ce moyen est obligatoire")
+        self.assertTrue(SecondFacteur.objects.get().application)
+        self.client.post(reverse("double_auth_retirer_email"), {"mot_de_passe": MDP})  # l'e-mail, oui
+        self.assertFalse(SecondFacteur.objects.get().email)
+        self.assertRedirects(self.ajouter("application"), reverse("double_auth"))
+        # Sans obligation, il garde le choix.
+        Instance.objects.update(double_auth="personne")
+        self.client.post(reverse("double_auth_retirer_application"), {"mot_de_passe": MDP})
+        self.assertFalse(SecondFacteur.objects.exists())
+
+    def test_compte_ordinaire_avec_l_email_seul_est_en_regle(self):
+        compte = self.compte("ana@exemple.org")
+        self.facteur(compte, "email")
+        Instance.objects.update(double_auth="tous")
+        self.entrer(compte)
+        self.assertNotContains(self.client.get(reverse("accueil")), "sera obligatoire")
+        self.assertIsNone(Utilisateur.objects.get().double_auth_depuis)
+        self.assertTrue(da.en_regle(compte, "tous", True, False))
+        self.assertFalse(da.en_regle(self.admin("a@exemple.org"), "tous", True, False))
+
+
+class AdministrateurTests(Base):
+    def admin(self, email="admin@exemple.org"):
+        compte = self.compte(email)
+        Utilisateur.objects.filter(pk=compte.pk).update(is_superuser=True)
+        compte.refresh_from_db()
+        return compte
+
+    def test_tout_le_catalogue_sans_droits_propres(self):
+        admin = self.admin()
+        self.assertEqual(len(droits(admin)), catalogue().count())
+        self.assertIn(admin, titulaires("socle.attribuer_droits"))
+        Utilisateur.objects.filter(pk=admin.pk).update(is_active=False)
+        self.assertNotIn(admin, titulaires("socle.attribuer_droits"))
+        simple = self.compte("simple@exemple.org", "attribuer_droits")
+        self.assertEqual(list(titulaires("socle.attribuer_droits")), [simple])
+
+    def test_les_droits_un_par_un_ne_donnent_pas_la_main_sur_un_administrateur(self):
+        admin = self.admin()
+        tous = [p.codename for p in catalogue()]
+        faux = self.entrer(self.compte("faux@exemple.org", *tous))
+        self.assertFalse(peut_gerer(faux, admin))
+        for nom in ("utilisateur_modifier", "utilisateur_lien", "utilisateur_activer", "utilisateur_droits", "double_auth_retirer"):
+            for methode in (self.client.get, self.client.post):
+                with self.subTest(nom=nom, methode=methode.__name__):
+                    self.assertIn(methode(reverse(nom, args=[admin.pk])).status_code, (403, 405))
+        self.client.post(reverse("utilisateur_droits", args=[admin.pk]), {})
+        self.assertTrue(Utilisateur.objects.get(pk=admin.pk).is_superuser)
+        self.assertTrue(peut_gerer(self.admin("autre@exemple.org"), admin))
+
+    def test_seul_un_administrateur_en_nomme_un(self):
+        cible = self.compte("cible@exemple.org")
+        url = reverse("utilisateur_droits", args=[cible.pk])
+        faux = self.entrer(self.compte("faux@exemple.org", "attribuer_droits"))
+        self.client.post(url, {"administrateur": "on"})
+        self.assertFalse(Utilisateur.objects.get(pk=cible.pk).is_superuser)
+        self.entrer(self.admin())
+        self.client.post(url, {"administrateur": "on"})
+        self.assertTrue(Utilisateur.objects.get(pk=cible.pk).is_superuser)
+        self.assertTrue(Journal.objects.filter(action="Droits modifiés", niveau=Journal.Niveau.WARNING, detail__contains="Administrateur").exists())
+        # Les droits un par un restent attribuables aux autres comptes.
+        autre = self.compte("autre@exemple.org")
+        self.client.post(reverse("utilisateur_droits", args=[autre.pk]), {f"droit_{permission('gerer_lieux').pk}": "on"})
+        self.assertEqual(droits(autre), {"socle.gerer_lieux"})
+
+    def test_dernier_administrateur(self):
+        seul = self.entrer(self.admin())
+        url = reverse("utilisateur_droits", args=[seul.pk])
+        self.assertContains(self.client.post(url, {"x": "1"}), "Il faut au moins un administrateur actif")
+        self.assertTrue(Utilisateur.objects.get(pk=seul.pk).is_superuser)
+        self.assertTrue(dernier_administrateur(seul))
+        autre = self.admin("autre@exemple.org")
+        self.assertFalse(dernier_administrateur(seul))
+        self.client.post(url, {"x": "1"})
+        self.assertFalse(Utilisateur.objects.get(pk=seul.pk).is_superuser)
+        self.assertTrue(dernier_administrateur(autre))
+
+    def test_dernier_administrateur_pas_desactive(self):
+        cible = self.admin()
+        acteur = self.entrer(self.compte("chef@exemple.org", "desactiver_utilisateur"))
+        Utilisateur.objects.filter(pk=acteur.pk).update(is_superuser=True)
+        self.admin("autre@exemple.org")
+        with mock.patch("socle.views.dernier_administrateur", return_value=True):
+            reponse = self.client.post(reverse("utilisateur_activer", args=[cible.pk]), {"actif": "0"}, follow=True)
+        self.assertContains(reponse, "Il faut au moins un administrateur actif")
+        self.assertTrue(Utilisateur.objects.get(pk=cible.pk).is_active)
+        self.client.post(reverse("utilisateur_activer", args=[cible.pk]), {"actif": "0"})
+        self.assertFalse(Utilisateur.objects.get(pk=cible.pk).is_active)
+
+    def test_affichage(self):
+        self.entrer(self.compte("chef@exemple.org", "voir_utilisateurs", "attribuer_droits"))
+        self.admin()
+        self.assertContains(self.client.get(reverse("utilisateurs")), '<b class="e oui">Administrateur</b>')
+        self.entrer(self.admin("autre@exemple.org"))
+        self.assertContains(self.client.get(reverse("profil")), "Administrateur")
+
+
+class DurcissementTests(Base):
+    def periment(self, form_class, **donnees):
+        """Formulaire chargé avec une instance périmée, puis la base change (droits, état, mot de passe, sessions) avant l'enregistrement."""
+        compte = self.compte("ana@exemple.org")
+        perime = Utilisateur.objects.get(pk=compte.pk)
+        form = form_class(donnees, instance=perime)
+        self.assertTrue(form.is_valid(), form.errors)
+        frais = Utilisateur.objects.get(pk=compte.pk)
+        frais.set_password("autre-mot-de-passe-1")
+        frais.is_superuser, frais.is_active, frais.jeton_session = True, False, "j"
+        frais.save()
+        form.save()
+        compte.refresh_from_db()
+        self.assertEqual((compte.is_superuser, compte.is_active, compte.jeton_session), (True, False, "j"))
+        self.assertTrue(compte.check_password("autre-mot-de-passe-1"))
+        return compte
+
+    def test_profil_ne_reecrit_que_ses_champs(self):
+        compte = self.periment(ProfilForm, prenom="Anne", nom="Test", debut_semaine=0, notifications=[], urgentes="on")
+        self.assertEqual(compte.prenom, "Anne")
+        self.assertNotEqual(compte.sans_notifications, [])
+
+    def test_modification_de_compte_ne_reecrit_que_ses_champs(self):
+        compte = self.periment(UtilisateurForm, prenom="Anne", nom="Test", email="ana@exemple.org", couleur="#0f4c5c")
+        self.assertEqual(compte.prenom, "Anne")
+
+    def test_choix_de_mot_de_passe_ne_reecrit_que_le_mot_de_passe(self):
+        compte = self.compte("ana@exemple.org")
+        perime = Utilisateur.objects.get(pk=compte.pk)
+        form = ChoixForm(perime, {"new_password1": "encore-un-autre-1", "new_password2": "encore-un-autre-1"})
+        self.assertTrue(form.is_valid())
+        Utilisateur.objects.filter(pk=compte.pk).update(is_superuser=True, jeton_session="j")
+        form.save()
+        compte.refresh_from_db()
+        self.assertEqual((compte.is_superuser, compte.jeton_session), (True, "j"))
+        self.assertTrue(compte.check_password("encore-un-autre-1"))
+
+    def test_le_corps_est_lu_avant_le_compte(self):
+        compte, vu = self.compte("ana@exemple.org"), []
+        request = RequestFactory().post("/x/", {"a": "1"})
+        request.user = SimpleLazyObject(lambda: vu.append(hasattr(request, "_post")) or compte)
+        da.ObligationMiddleware(lambda r: HttpResponse())(request)
+        self.assertEqual(vu, [True])
+
+    def test_lien_d_acces_perime_par_la_nomination(self):
+        compte = self.compte("ana@exemple.org")
+        chemin = chemin_acces(compte)
+        Utilisateur.objects.filter(pk=compte.pk).update(is_superuser=True)
+        self.assertFalse(LienTests.choisir(self, chemin))
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_lien_d_oubli_perime_par_la_nomination(self):
+        compte = self.compte("ana@exemple.org")
+        self.client.post(reverse("password_reset"), {"email": compte.email})
+        chemin = re.search(r"http://[^/]+(/password/set/\S+)", mail.outbox[0].body)[1]
+        Utilisateur.objects.filter(pk=compte.pk).update(is_superuser=True)
+        self.assertFalse(LienTests.choisir(self, chemin))
+
+    def test_page_des_droits_montre_l_adresse(self):
+        cible = self.compte("ana@exemple.org")
+        self.entrer(self.compte("chef@exemple.org", "attribuer_droits"))
+        self.assertContains(self.client.get(reverse("utilisateur_droits", args=[cible.pk])), "ana@exemple.org")
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_ajouter_l_email_ne_redonne_pas_14_jours_a_un_administrateur(self):
+        admin = self.entrer(self.compte("chef@exemple.org"))
+        Utilisateur.objects.filter(pk=admin.pk).update(is_superuser=True)
+        Instance.objects.update(double_auth="administrateurs")
+        self.client.get(reverse("accueil"))
+        debut = timezone.now() - timedelta(days=13)
+        Utilisateur.objects.filter(pk=admin.pk).update(double_auth_depuis=debut)
+        kit = DoubleAuthTests.ajouter(self, "email")
+        self.assertContains(kit, "sera obligatoire")  # pas en règle : le rappel reste
+        self.client.get(reverse("accueil"))
+        self.assertEqual(Utilisateur.objects.get(pk=admin.pk).double_auth_depuis, debut)
+
+    def test_reglage_d_obligation_reserve_aux_administrateurs(self):
+        champs = {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": []}
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        page = self.client.get(reverse("reglages_general"))
+        self.assertContains(page, "Seul un administrateur peut changer ce réglage")
+        self.client.post(reverse("reglages_general"), champs | {"double_auth": "tous"})
+        self.assertEqual(Instance.objects.get().double_auth, "personne")
+        admin = self.compte("chef@exemple.org")
+        Utilisateur.objects.filter(pk=admin.pk).update(is_superuser=True)
+        self.entrer(admin)
+        self.client.post(reverse("reglages_general"), champs | {"double_auth": "tous"})
+        self.assertEqual(Instance.objects.get().double_auth, "tous")
+
+
+class LotF2Tests(Base):
+    """E-mails : conseil de sécurité, nom / service, copie de débogage, actions réglables ; lien de double authentification ; bandeau et récapitulatif."""
+
+    def reglages(self, **champs):
+        base = {"fond": "#f3f5f5", "logo": "gauche", "logo_taille": "48", "largeur": "600", "bouton": "plein", "arrondi": "on", "accent": ""}
+        base |= {f"etat_{c}": v for c, v in ETATS.items()} | {f"envoi_{c}": "on" for c in MODELES} | {f"{c}_{cle}": "" for cle in MODELES for c in ("sujet", "texte")}
+        return self.client.post(reverse("reglages_emails"), base | champs)
+
+    def test_oubli_donne_un_conseil_de_securite(self):
+        cible = self.compte("ana@exemple.org")
+        self.client.post(reverse("password_reset"), {"email": cible.email})
+        self.assertNotIn("ignorez", mail.outbox[0].body)
+        self.assertIn("changez votre mot de passe", mail.outbox[0].body)
+
+    def test_service_au_dessus_de_l_organisation(self):
+        instance = Instance.objects.get()
+        self.assertEqual(instance.service, "")  # jamais de valeur par défaut
+        self.assertEqual(instance.intitule, instance.nom)
+        Instance.objects.update(service="Musique liturgique", nom="Paroisse X")
+        instance.refresh_from_db()
+        self.assertEqual(instance.intitule, "Musique liturgique // Paroisse X")
+        self.assertIn("Musique liturgique // Paroisse X", composer("orgue_recue", instance, {"orgue": "O"})[1])
+        self.assertContains(self.client.get(reverse("connexion")), "Musique liturgique // Paroisse X")
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_copie_de_debogage(self):
+        envoyer("orgue_recue", "a@exemple.org", {"orgue": "O"})
+        self.assertEqual(mail.outbox[0].bcc, [])
+        Instance.objects.update(copie_debug="debug@exemple.org")
+        envoyer("orgue_recue", "a@exemple.org", {"orgue": "O"})
+        envoyer_compte("oubli", "b@exemple.org", "Sujet", "Bonjour")  # e-mail de compte : jamais copié
+        self.assertEqual([m.bcc for m in mail.outbox[1:]], [["debug@exemple.org"], []])
+        self.assertNotIn("debug@exemple.org", mail.outbox[1].message().as_string().split("\n\n")[0].replace("Bcc", ""))  # copie cachée : pas dans les en-têtes
+        self.assertEqual(Journal.objects.filter(action="E-mail copié à l'adresse de débogage").count(), 1)
+
+    def test_copie_de_debogage_reservee_a_son_droit(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        champs = {"tri_personnes": "nom", "debut_semaine": 0, "ecrire_champ": "to", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "copie_debug": "debug@exemple.org"}
+        self.client.post(reverse("reglages_general"), champs)
+        self.assertEqual(Instance.objects.get().copie_debug, "")
+        self.entrer(self.compte("bob@exemple.org", "modifier_instance", "regler_copie_debug"))
+        self.client.post(reverse("reglages_general"), champs)
+        self.assertEqual(Instance.objects.get().copie_debug, "debug@exemple.org")
+        self.assertTrue(Journal.objects.filter(action="Copie de débogage modifiée", detail="debug@exemple.org").exists())
+        page = self.client.get(reverse("reglages_general"))
+        self.assertContains(page, "copie cachée")  # bandeau visible
+        self.assertContains(page, "Copie de débogage des e-mails d")
+        self.assertContains(page, "Copie des messages « Écrire à »")
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_actions_d_email(self):
+        self.assertTrue(envoyer("orgue_recue", "a@exemple.org", {"orgue": "O"}))  # rien ne change tant qu'on ne règle pas
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        champs = {"envoi_orgue_recue": "", "confirmation_orgue_refusee": "on"}
+        self.reglages(**champs)
+        self.assertEqual(Instance.objects.get().actions_email, {"orgue_recue": {"envoyer": False}, "orgue_refusee": {"confirmer": True}})
+        avant = len(mail.outbox)
+        self.assertFalse(envoyer("orgue_recue", "a@exemple.org", {"orgue": "O"}))
+        self.assertTrue(envoyer("orgue_refusee", "a@exemple.org", {"orgue": "O"}))
+        envoyer_compte("oubli", "b@exemple.org", "Sujet", "Bonjour")  # les e-mails de compte ne se désactivent pas
+        self.assertEqual(len(mail.outbox), avant + 2)
+        self.assertNotIn("envoi_oubli", self.client.get(reverse("reglages_emails")).context["form"].fields)
+        self.reglages()  # coche « Envoyer » partout, sans confirmation : retour à l'origine
+        self.assertEqual(Instance.objects.get().actions_email, {})
+
+    def test_confirmation_avant_l_envoi_sur_la_page_des_demandes(self):
+        orgue = Orgue.objects.create(nom="Grand orgue", lieu=Lieu.objects.create(nom="Chapelle"))
+        debut = (timezone.now() + timedelta(days=3)).replace(second=0, microsecond=0)
+        demande = Reservation.objects.create(orgue=orgue, debut=debut, fin=debut + timedelta(hours=1), email="a@exemple.org", groupe="Chorale", acceptee=False)
+        self.entrer(self.compte("ana@exemple.org", "voir_orgues", "gerer_orgues"))
+        champs = {"accepte": "1", "de": f"{timezone.localtime(debut):%H:%M}", "a": f"{timezone.localtime(debut + timedelta(hours=1)):%H:%M}"}
+        url = reverse("reservation_traiter", args=[demande.pk])
+        Instance.objects.update(actions_email={"orgue_acceptee": {"confirmer": True}})
+        page = self.client.post(url, champs)  # rien n'est décidé : trois issues
+        for texte in ("Décider et envoyer l'e-mail", "Décider sans envoyer", "Annuler"):
+            self.assertContains(page, texte)
+        demande.refresh_from_db()
+        self.assertFalse(demande.acceptee)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, champs | {"envoi": "0"})
+        demande.refresh_from_db()
+        self.assertTrue(demande.acceptee)
+        self.assertEqual(mail.outbox, [])  # décidé, sans e-mail
+        Instance.objects.update(actions_email={"orgue_acceptee": {"confirmer": True, "envoyer": False}})  # pas d'envoi, pas de question
+        autre = Reservation.objects.create(orgue=orgue, debut=debut + timedelta(days=1), fin=debut + timedelta(days=1, hours=1), email="b@exemple.org", groupe="Autre", acceptee=False)
+        self.client.post(reverse("reservation_traiter", args=[autre.pk]), champs)  # mêmes heures : le jour suivant, sans conflit
+        autre.refresh_from_db()
+        self.assertTrue(autre.acceptee)
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_lien_d_ajout_de_la_double_authentification_par_email(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "email"})
+        lien = re.search(r"http\S*(/two-factor/confirm/\?code=(\d{6}))", mail.outbox[0].body)
+        self.assertTrue(lien)
+        page = self.client.get(lien[1])  # le lien ne valide rien : écran simple, case et un bouton
+        self.assertContains(page, "Entrer dans l")
+        self.assertContains(page, "30 jours")
+        self.assertFalse(SecondFacteur.objects.exists())
+        reponse = self.client.post(reverse("double_auth_confirmer"), {"code": "000000" if lien[2] != "000000" else "111111", "lien": "1"})
+        self.assertContains(reponse, "Code incorrect")
+        self.assertFalse(SecondFacteur.objects.exists())
+        reponse = self.client.post(reverse("double_auth_confirmer"), {"code": lien[2], "lien": "1", "souvenir": "on"})
+        self.assertEqual(reponse.status_code, 200)  # premier moyen : les codes de secours s'affichent une fois
+        self.assertIn(da.nom_cookie(compte), reponse.cookies)
+        self.assertTrue(SecondFacteur.objects.get().email)
+        # Usage unique : le même code ne sert plus.
+        self.assertRedirects(self.client.get(reverse("double_auth_confirmer")), reverse("double_auth"))
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_lien_d_ajout_entre_dans_l_application(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        SecondFacteur.objects.create(utilisateur=compte, email=False, secret=chiffrer(da.secret_neuf()), jeton="j", secours=[])
+        self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "email"})
+        code = re.search(r"\?code=(\d{6})", mail.outbox[0].body)[1]
+        reponse = self.client.post(reverse("double_auth_confirmer"), {"code": code, "lien": "1"})
+        self.assertRedirects(reponse, reverse("accueil"), fetch_redirect_response=False)
+        self.assertNotIn(da.nom_cookie(compte), reponse.cookies)  # case non cochée : aucun appareil mémorisé
+
+    def test_sondage_des_notifications(self):
+        compte = self.entrer(self.compte("ana@exemple.org"))
+        url = reverse("notifications_nouvelles")
+        self.assertEqual(self.client.get(url, {"after": 0}).json(), {"n": 0, "pk": 0, "texte": ""})
+        ancienne = Notification.objects.create(destinataire=compte, texte="Vieille")
+        autre = Notification.objects.create(destinataire=self.compte("bob@exemple.org"), texte="Pas la sienne")
+        nouvelle = Notification.objects.create(destinataire=compte, texte="Première ligne\nsuite")
+        self.assertEqual(self.client.get(url, {"after": ancienne.pk}).json(), {"n": 1, "pk": nouvelle.pk, "texte": "Première ligne"})
+        self.assertEqual(self.client.get(url, {"after": "x' OR 1"}).json()["n"], 2)
+        self.assertNotIn(str(autre.texte), self.client.get(url, {"after": 0}).content.decode())
+        self.assertFalse(Notification.objects.get(pk=nouvelle.pk).lue)  # le sondage ne marque rien comme lu
+        page = self.client.get(reverse("accueil"))
+        self.assertContains(page, 'aria-live="polite"')
+        self.assertContains(page, f'data-derniere="{nouvelle.pk}"')
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 302)
+
+    def changements(self, compte, n, **extra):
+        liste = [Notification(destinataire=compte, texte=f"Votre poste a changé : {i}", importante=True, echeance=timezone.now() + timedelta(days=2), genre="presence", **extra) for i in range(n)]
+        Notification.objects.bulk_create(liste)
+
+    def test_recapitulatif_hebdomadaire(self):
+        ana, bob = self.compte("ana@exemple.org"), self.compte("bob@exemple.org")
+        self.changements(ana, 3)
+        Notification.objects.create(destinataire=ana, texte="Loin", importante=True, echeance=timezone.now() + timedelta(days=30), genre="presence")
+        Instance.objects.update(recap_jour=timezone.localdate().weekday())
+        recapituler()
+        recap = Notification.objects.get(genre="recap")
+        self.assertEqual(recap.destinataire, ana)  # bob n'a rien : rien reçu
+        self.assertIn("3 changements", recap.texte)
+        self.assertNotIn("Loin", recap.texte)
+        recapituler()  # une seule fois par jour choisi
+        self.assertEqual(Notification.objects.filter(genre="recap").count(), 1)
+        self.entrer(ana)
+        self.assertContains(self.client.get(reverse("accueil")), "Changements de la semaine")
+        self.assertContains(self.client.get(reverse("notifications")), "3 changements")
+        self.assertNotContains(self.entrer(bob) and self.client.get(reverse("accueil")), "Changements de la semaine")
+
+    def test_recapitulatif_tres_nombreux_changements(self):
+        ana = self.compte("ana@exemple.org")
+        self.changements(ana, 600)
+        Instance.objects.update(recap_jour=timezone.localdate().weekday())
+        recapituler()
+        recap = Notification.objects.get(genre="recap")
+        lignes = recap.texte.split("\n")
+        self.assertEqual(len(lignes), 1 + MAX_LIGNES + 1)  # titre, lignes bornées, « et x autres »
+        self.assertIn("600 changements", lignes[0])
+        self.assertEqual(lignes[-1], f"et {600 - MAX_LIGNES} autres")
+
+    def test_recapitulatif_se_desactive_dans_le_profil(self):
+        ana = self.compte("ana@exemple.org")
+        self.changements(ana, 2)
+        ana.sans_notifications = ["recap"]  # avant toute page : le premier passage du jour envoie le récapitulatif
+        ana.save()
+        self.entrer(ana)
+        self.assertContains(self.client.get(reverse("profil")), Notification.Genre.RECAP.label)
+        Instance.objects.update(recap_jour=timezone.localdate().weekday())
+        recapituler()
+        self.assertFalse(Notification.objects.filter(genre="recap").exists())
+
+    def test_recapitulatif_attend_son_jour(self):
+        ana = self.compte("ana@exemple.org")
+        self.changements(ana, 2)
+        Instance.objects.update(recap_jour=(timezone.localdate().weekday() + 1) % 7, recap_le=timezone.localdate())
+        recapituler()
+        self.assertFalse(Notification.objects.filter(genre="recap").exists())
+
+
+class AnnuaireTests(Base):
+    def setUp(self):
+        super().setUp()
+        Exterieur.objects.create(nom="Marie Dupont", email="marie@ex.fr", telephone="0102030405")
+        Facteur.objects.create(nom="Atelier Orgue", contact="01 99 99 99 99")
+        self.marie = self.compte("marie@ex.fr", "voir_utilisateurs")
+        orgue = Orgue.objects.create(nom="Grand orgue", lieu=Lieu.objects.create(nom="Église"))
+        Reservation.objects.create(
+            orgue=orgue, debut=timezone.now(), fin=timezone.now() + timedelta(hours=1), groupe="Chorale X", email="chorale@x.fr", contact="0600000000"
+        )
+
+    def page(self, compte, **params):
+        self.entrer(compte)
+        return self.client.get(reverse("annuaire"), params)
+
+    def test_droit_obligatoire(self):
+        self.assertEqual(self.page(self.compte("a@a.fr", "voir_utilisateurs")).status_code, 403)
+
+    def test_chaque_type_demande_son_droit(self):
+        r = self.page(self.compte("b@a.fr", "voir_annuaire"))
+        self.assertNotContains(r, "Marie Dupont")
+        self.assertNotContains(r, "Atelier Orgue")
+        self.assertNotContains(r, "chorale@x.fr")
+
+    def test_coordonnees_de_reservation_reservees_a_la_gestion(self):
+        r = self.page(self.compte("c@a.fr", "voir_annuaire", "voir_reservants"))
+        self.assertContains(r, "Chorale X")
+        self.assertNotContains(r, "chorale@x.fr")
+        self.assertNotContains(r, "0600000000")
+        r = self.page(self.compte("d@a.fr", "voir_annuaire", "voir_reservants", "gerer_orgues"))
+        self.assertContains(r, "chorale@x.fr")
+
+    def test_doublon_regroupe_et_filtre(self):
+        r = self.page(self.compte("e@a.fr", "voir_annuaire", "voir_utilisateurs", "gerer_exterieurs"), q="marie")
+        self.assertEqual(len(r.context["fiches"]), 1)
+        self.assertEqual(len(r.context["fiches"][0]["types"]), 2)
+        r = self.page(self.compte("f@a.fr", "voir_annuaire", "voir_utilisateurs", "gerer_exterieurs"), types="guest")
+        self.assertEqual([f["nom"] for f in r.context["fiches"]], ["Marie Dupont"])
+
+
+class EmailUniqueTests(Base):
+    def test_exterieur_et_compte_ne_partagent_pas_un_email(self):
+        self.compte("a@a.fr")
+        Exterieur.objects.create(nom="Un", email="B@a.fr")
+        Exterieur.objects.create(nom="Sans1")
+        Exterieur.objects.create(nom="Sans2")  # plusieurs e-mails vides : permis
+        for email in ("A@A.fr", "b@a.fr"):
+            with self.assertRaises(ValidationError):
+                Exterieur(nom="Deux", email=email).full_clean()
+        Exterieur.objects.get(nom="Un").full_clean()  # lui-même : permis
+
+    def test_compte_refuse_l_email_d_un_exterieur_seulement_si_modifie(self):
+        from .forms import UtilisateurForm
+
+        Exterieur.objects.create(nom="Un", email="b@a.fr")
+        données = {"prenom": "P", "nom": "N", "email": "b@a.fr", "telephone": "", "telephone_pro": "", "couleur": "#0f4c5c"}
+        self.assertIn("email", UtilisateurForm({**données, "email": "B@a.fr"}).errors)
+        ancien = self.compte("c@a.fr")
+        Utilisateur.objects.filter(pk=ancien.pk).update(email="b@a.fr")  # doublon préexistant
+        ancien.refresh_from_db()
+        self.assertNotIn("email", UtilisateurForm(données, instance=ancien).errors)
+
+    def test_doublons_signales_sans_modification(self):
+        from planning.models import doublons_email
+
+        self.compte("c@a.fr")
+        Exterieur.objects.bulk_create([Exterieur(nom="Un", email="C@a.fr")])
+        self.assertEqual(doublons_email(), [("c@a.fr", [str(Utilisateur.objects.get(email="c@a.fr")), "Un"])])
+        self.assertEqual(Exterieur.objects.get().email, "C@a.fr")
+
+
+class FonctionsEtDroitsTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.modele = Group.objects.create(name="Modèle chef")
+        self.modele.permissions.add(permission("voir_utilisateurs"))
+        self.autre = Group.objects.create(name="Modèle autre")
+        self.autre.permissions.add(permission("voir_utilisateurs"))
+        self.chef, self.chantre = Fonction.objects.create(nom="Chef"), Fonction.objects.create(nom="Chantre")
+        self.chef.modeles.add(self.modele)
+        self.chantre.modeles.add(self.autre)
+        self.acteur = self.entrer(self.compte("m@a.fr", "gerer_competences", "voir_utilisateurs"))
+        self.paul = self.compte("p@a.fr")
+        self.url = reverse("competences", args=[self.paul.pk])
+
+    def test_ajouter_demande_confirmation_puis_octroie(self):
+        r = self.client.post(self.url, {"roles": [self.chef.pk]})
+        self.assertTemplateUsed(r, "planning/competences_droits.html")
+        self.assertFalse(self.paul.competences.exists())
+        self.assertFalse(self.paul.user_permissions.exists())
+        self.client.post(self.url, {"roles": [self.chef.pk], "droits": "non"})
+        self.assertTrue(self.paul.competences.filter(pk=self.chef.pk).exists())
+        self.assertFalse(self.paul.user_permissions.exists())
+        self.paul.competences.clear()
+        self.client.post(self.url, {"roles": [self.chef.pk], "droits": "oui"})
+        self.assertEqual(list(self.paul.user_permissions.all()), [permission("voir_utilisateurs")])
+
+    def test_droit_non_detenu_par_l_acteur_jamais_octroye(self):
+        self.acteur.user_permissions.remove(permission("voir_utilisateurs"))
+        r = self.client.post(self.url, {"roles": [self.chef.pk]})
+        self.assertTemplateNotUsed(r, "planning/competences_droits.html")
+        self.assertFalse(self.paul.user_permissions.exists())
+
+    def test_retrait_propose_sauf_droit_d_une_autre_fonction(self):
+        self.paul.competences.add(self.chef, self.chantre)
+        self.paul.user_permissions.add(permission("voir_utilisateurs"))
+        r = self.client.post(self.url, {"roles": [self.chantre.pk]})  # retire Chef, Chantre porte le même droit
+        self.assertTemplateNotUsed(r, "planning/competences_droits.html")
+        self.assertTrue(self.paul.user_permissions.exists())
+        r = self.client.post(self.url, {"x": "1"})
+        self.assertEqual(list(r.context["retirer"]), [permission("voir_utilisateurs")])
+        self.assertTrue(self.paul.user_permissions.exists())  # rien avant confirmation
+        self.client.post(self.url, {"x": "1", "droits": "oui"})
+        self.assertFalse(self.paul.user_permissions.exists())
+
+
+class InformationTests(Base):
+    def test_pages_publiques_et_pied_de_page(self):
+        for nom in ("page_mentions", "page_donnees", "page_cookies"):
+            r = self.client.get(reverse(nom))
+            self.assertEqual(r.status_code, 200)
+            self.assertContains(r, reverse("page_cookies"))  # pied de page
+
+    def test_texte_modifie_et_durees_tirees_des_reglages(self):
+        Instance.objects.update(mentions_texte="Éditeur : Association Test", dpo_contact="dpo@exemple.org", durees_donnees={"orgue_refusee": 7})
+        self.assertContains(self.client.get(reverse("page_mentions")), "Association Test")
+        page = self.client.get(reverse("page_donnees"))
+        self.assertContains(page, "dpo@exemple.org")
+        self.assertContains(page, "7 mois")
+
+    def test_markdown_rendu_sans_html_ni_lien_script(self):
+        texte = "## Titre\n**gras**\nsuite [ok](https://exemple.org)\n\n<script>alert(1)</script> <img src=x onerror=a>\n[x](javascript:alert(1)) [y](JaVaScRiPt&#58;a) <javascript:alert(2)> ![i](https://exemple.org/i.png)"
+        Instance.objects.update(mentions_texte=texte, donnees_texte=texte, cookies_texte=texte)
+        for nom in ("page_mentions", "page_donnees", "page_cookies"):
+            page = self.client.get(reverse(nom)).content.decode()
+            self.assertIn("<h2>Titre</h2>", page)
+            self.assertIn("<strong>gras</strong><br />", page)
+            self.assertIn('<a href="https://exemple.org" target="_blank" rel="noopener noreferrer">ok</a>', page)
+            self.assertIn("&lt;script&gt;", page)
+            for interdit in ("<script>alert", "<img src=x", 'href="javascript', 'href="JaVaScRiPt', "exemple.org/i.png\" alt"):
+                self.assertNotIn(interdit, page)
+
+    def test_accord_du_compte_donne_puis_retire(self):
+        ana = self.entrer(self.compte("ana@exemple.org"))
+        self.assertEqual(self.client.get(reverse("profil")).status_code, 200)  # réglage éteint : rien demandé
+        Instance.objects.update(accord_comptes=True)
+        self.assertRedirects(self.client.get(reverse("profil")), reverse("accord") + "?next=/profile/", fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("page_donnees")).status_code, 200)
+        self.client.post(reverse("accord") + "?next=/profile/")
+        ana.refresh_from_db()
+        self.assertIsNotNone(ana.accord_donnees_le)
+        self.assertEqual(self.client.get(reverse("profil")).status_code, 200)
+        self.client.post(reverse("accord_retirer"))
+        ana.refresh_from_db()
+        self.assertIsNone(ana.accord_donnees_le)
+        self.assertEqual(self.client.get(reverse("profil")).status_code, 302)
+
+    def test_reglages_enregistres_par_un_administrateur(self):
+        self.entrer(self.compte("adm@exemple.org", "modifier_instance"))
+        r = self.client.get(reverse("reglages_donnees"))
+        self.assertContains(r, "dpo_contact")
+
+
+class NettoyageTests(Base):
+    def test_notifications_liens_sessions_journal(self):
+        from django.contrib.sessions.models import Session
+        from planning.models import Lien
+        from socle.models import Instance, Journal, Notification
+
+        ana = self.compte("ana@exemple.org")
+        vieux = timezone.now() - timedelta(days=200)
+
+        def notif(lue, date):
+            n = Notification.objects.create(destinataire=ana, texte="x", lue=lue)
+            Notification.objects.filter(pk=n.pk).update(date=date)
+            return n.pk
+
+        recente_lue = notif(True, timezone.now() - timedelta(days=5))
+        lue = notif(True, timezone.now() - timedelta(days=45))
+        non_lue = notif(False, timezone.now() - timedelta(days=45))
+        ancienne = notif(False, vieux)
+        Lien.objects.create(nature="personnel", empreinte="a", personne=ana, cree=vieux, expire=timezone.now() - timedelta(days=31))
+        valable = Lien.objects.create(nature="complet", empreinte="b", personne=ana, cree=vieux, expire=timezone.now() + timedelta(days=1))
+        Lien.objects.create(nature="exterieur", empreinte="c", personne=ana, cree=vieux, expire=None)
+        Session.objects.create(session_key="vieille", session_data="", expire_date=timezone.now() - timedelta(days=31))
+        Session.objects.create(session_key="valide", session_data="", expire_date=timezone.now() + timedelta(days=1))
+        ancien = Journal.objects.create(acteur="x", action="y", cible="z")
+        Journal.objects.filter(pk=ancien.pk).update(date=vieux)
+        Journal.objects.create(acteur="x", action="y", cible="z")
+
+        call_command("effacer_donnees", stdout=mock.Mock())  # aperçu non validé : rien ne part
+        self.assertEqual((Notification.objects.count(), Lien.objects.count(), Session.objects.count()), (4, 3, 2))
+        self.assertTrue(Journal.objects.filter(pk=ancien.pk).exists())
+
+        donnees.valider(Instance.objects.get())
+        call_command("effacer_donnees", stdout=mock.Mock())
+        self.assertEqual(set(Notification.objects.values_list("pk", flat=True)), {recente_lue, non_lue})
+        self.assertEqual(set(Lien.objects.values_list("empreinte", flat=True)), {"b", "c"})
+        self.assertEqual(list(Session.objects.values_list("session_key", flat=True)), ["valide"])
+        self.assertTrue(Journal.objects.filter(pk=ancien.pk).exists())  # le journal ne suit que ses durées par niveau
+
+
+class ValidationApercuTests(Base):
+    def test_regle_nouvelle_n_efface_rien_avant_revalidation(self):
+        donnees.charger()
+        instance = Instance.objects.get()
+        donnees.valider(instance)
+        instance.refresh_from_db()
+        n = len(donnees.EFFACEMENTS)
+        sonde = mock.Mock(return_value=3)
+        donnees.EFFACEMENTS.append(("Fictive", "fictive", lambda lim: Journal.objects.none(), sonde, str))
+        donnees.REGLES["fictive"] = ("Fictive", 1)
+        try:
+            self.assertNotIn("Fictive", donnees.effacer(instance))  # règle absente de l'ensemble : ignorée
+            sonde.assert_not_called()
+            self.assertTrue(donnees.a_valider(instance))
+            instance.apercu_regles = []  # ancienne validation : aucune règle
+            self.assertEqual(donnees.effacer(instance), {})
+            donnees.valider(instance)
+            instance.refresh_from_db()
+            donnees.effacer(instance)
+            sonde.assert_called_once()
+        finally:
+            del donnees.EFFACEMENTS[n:]
+            del donnees.REGLES["fictive"]
+
+
+class DureeZeroTests(Base):
+    def test_zero_n_efface_jamais_et_rappel_au_nouvel_administrateur(self):
+        Notification.objects.create(destinataire=self.compte("a@x.fr"), texte="t", lue=True)
+        Notification.objects.update(date=timezone.now() - timedelta(days=900))
+        self.entrer(self.compte("adm@x.fr", "modifier_instance"))
+        self.assertContains(self.client.get(reverse("reglages_donnees")), "Voir les durées")
+        page = self.client.get(reverse("reglages_donnees"))
+        champs = {n: 0 for n in page.context["form"].fields if n.startswith("duree_")}
+        self.client.post(reverse("reglages_donnees"), champs)
+        page = self.client.get(reverse("reglages_donnees"))
+        self.assertNotContains(page, "Voir les durées")
+        self.assertContains(page, "0 : jamais effacé")
+        donnees.valider(Instance.objects.get())
+        call_command("effacer_donnees", stdout=mock.Mock())
+        self.assertEqual(Notification.objects.count(), 1)
+
+    def test_journal_sans_plafond_global(self):
+        Instance.objects.update(journal_info=0)
+        ligne = Journal.objects.create(acteur="x", action="y", cible="z")
+        Journal.objects.filter(pk=ligne.pk).update(date=timezone.now() - timedelta(days=900))
+        donnees.valider(Instance.objects.get())
+        call_command("effacer_donnees", stdout=mock.Mock())
+        purger(Instance.objects.get())
+        self.assertTrue(Journal.objects.filter(pk=ligne.pk).exists())
+        self.assertIn(("Journal de l'application, niveau Info", "pas d'effacement automatique"), donnees.durees(Instance.objects.get()))
+
+
+class ExportTests(Base):
+    def test_export_compte_sans_donnees_d_autrui(self):
+        from planning.models import Absence
+
+        admin = self.compte("rh@x.fr", "exporter_donnees")
+        cible = self.compte("cible@x.fr")
+        autre = self.compte("autre@x.fr")
+        autre.telephone = "0600000000"
+        autre.save()
+        debut = timezone.make_aware(datetime(2030, 1, 1))
+        Absence.objects.create(personne=cible, debut=debut, fin=debut + timedelta(days=1), motif="vacances")
+        Absence.objects.create(personne=autre, debut=debut, fin=debut + timedelta(days=1), motif="autre-motif")
+        Notification.objects.create(destinataire=cible, texte="autre Test a fait ceci")
+        self.entrer(admin)
+        reponse = self.client.post(reverse("export_compte", args=[cible.pk]))
+        corps = reponse.content.decode()
+        self.assertEqual(reponse["Content-Type"], "application/json; charset=utf-8")
+        self.assertIn("cible@x.fr", corps)
+        self.assertIn("vacances", corps)
+        for interdit in ("autre@x.fr", "0600000000", "autre-motif", "rh@x.fr", "autre Test"):
+            self.assertNotIn(interdit, corps)
+        self.assertTrue(Journal.objects.filter(action__startswith="Export des données", acteur__startswith="rh").exists())
+        self.assertNotIn("cible", Journal.objects.get(action__startswith="Export des données").cible)
+
+    def test_export_exige_le_droit_et_chacun_exporte_le_sien(self):
+        cible = self.compte("cible@x.fr")
+        self.entrer(self.compte("sans@x.fr", "voir_utilisateurs"))
+        self.assertEqual(self.client.post(reverse("export_compte", args=[cible.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse("export_exterieur", args=[1])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("export_profil")).status_code, 405)
+        self.entrer(cible)
+        corps = self.client.post(reverse("export_profil")).content.decode()
+        self.assertIn("cible@x.fr", corps)
+        self.assertEqual(Journal.objects.filter(action__startswith="Export des données").count(), 1)
+
+    def test_export_exterieur(self):
+        from planning.models import Exterieur
+
+        ext = Exterieur.objects.create(nom="Dupont", email="d@x.fr")
+        Exterieur.objects.create(nom="Autre", email="a@x.fr")
+        self.entrer(self.compte("rh@x.fr", "exporter_donnees"))
+        corps = self.client.post(reverse("export_exterieur", args=[ext.pk])).content.decode()
+        self.assertIn("d@x.fr", corps)
+        self.assertNotIn("a@x.fr", corps)
+
+    def test_export_signalements(self):
+        orgue = Orgue.objects.create(nom="O", lieu=Lieu.objects.create(nom="L"))
+        cible = self.compte("cible@x.fr")
+        Signalement.objects.create(orgue=orgue, auteur=cible, nom="Zed", texte="cornement", notes="vu")
+        Signalement.objects.create(orgue=orgue, auteur=self.compte("b@x.fr"), texte="autrui")
+        self.entrer(self.compte("rh@x.fr", "exporter_donnees"))
+        corps = self.client.post(reverse("export_compte", args=[cible.pk])).content.decode()
+        for attendu in ("Zed", "cornement", "vu"):
+            self.assertIn(attendu, corps)
+        self.assertNotIn("autrui", corps)
+
+
+class DepartTests(Base):
+    def monter(self):
+        from planning.models import Absence, Exterieur, Fonction, Lien, Office, Poste, TypeOffice
+
+        cible = self.compte("cible@x.fr", "voir_utilisateurs")
+        cible.prenom, cible.nom, cible.telephone = "Zoé", "Martin", "0611111111"
+        cible.save()
+        ext = Exterieur.objects.create(nom="Dupont", email="d@x.fr", telephone="0622222222")
+        debut = timezone.make_aware(datetime(2030, 1, 1))
+        office = Office.objects.create(type=TypeOffice.objects.get_or_create(nom="Messe")[0], debut=debut, fin=debut + timedelta(hours=1))
+        fonction = Fonction.objects.create(nom="Chef")
+        poste = Poste.objects.create(office=office, fonction=fonction, personne=cible)
+        poste_ext = Poste.objects.create(office=office, fonction=fonction, exterieur=ext)
+        Absence.objects.create(personne=cible, debut=debut, fin=debut + timedelta(days=1), motif="opération")
+        Notification.objects.create(destinataire=cible, texte="Bonjour")
+        orgue = Orgue.objects.create(nom="Grand orgue", lieu=Lieu.objects.create(nom="Église"))
+        demande = Reservation.objects.create(orgue=orgue, debut=debut, fin=debut + timedelta(hours=1), personne=cible, email="cible@x.fr", contact="Zoé", note="secret")
+        return cible, ext, poste, poste_ext, demande
+
+    def test_page_d_une_personne_et_droits_de_ses_boutons(self):
+        cible = self.compte("cible@x.fr")
+        adresse = reverse("utilisateur_voir", args=[cible.pk])
+        self.entrer(self.compte("rien@x.fr"))
+        self.assertEqual(self.client.get(adresse).status_code, 403)
+        lecteur = self.compte("voir@x.fr", "voir_utilisateurs")
+        self.entrer(lecteur)
+        page = self.client.get(adresse)
+        for nom in ("utilisateur_modifier", "utilisateur_activer", "depart_compte", "export_compte"):
+            self.assertNotContains(page, reverse(nom, args=[cible.pk]))
+        self.assertContains(self.client.get(reverse("utilisateurs")), adresse)
+        self.entrer(self.compte("rh@x.fr", "voir_utilisateurs", "desactiver_utilisateur", "effacer_donnees_personne"))
+        page = self.client.get(adresse)
+        self.assertContains(page, "Anonymiser (départ définitif)")
+        self.assertNotContains(self.client.get(reverse("utilisateurs")), reverse("depart_compte", args=[cible.pk]))
+        reponse = self.client.post(reverse("utilisateur_activer", args=[cible.pk]), {"actif": "0", "voir": "1"})
+        self.assertRedirects(reponse, adresse)
+
+    def test_depart_compte_anonymise_et_garde_l_historique(self):
+        from planning.models import Absence
+
+        cible, ext, poste, _poste_ext, demande = self.monter()
+        Reservation.objects.filter(pk=demande.pk).update(suivi="note de suivi")
+        sig = Signalement.objects.create(orgue=demande.orgue, auteur=cible, nom="Martin", texte="secret", notes="n")
+        gestion = self.compte("rh@x.fr", "effacer_donnees_personne", "voir_utilisateurs", "voir_utilisateurs")
+        self.entrer(gestion)
+        adresse = reverse("depart_compte", args=[cible.pk])
+        self.assertEqual(self.client.get(adresse).status_code, 200)
+        self.client.post(adresse)  # sans case cochée : rien
+        cible.refresh_from_db()
+        self.assertEqual(cible.nom, "Martin")
+        self.client.post(adresse, {"confirme": "1"})
+        cible.refresh_from_db()
+        self.assertEqual((cible.prenom, cible.nom, cible.telephone, cible.is_active), ("", "Ancien membre", "", False))
+        self.assertNotIn("cible", cible.email)
+        self.assertFalse(cible.has_usable_password())
+        self.assertFalse(Absence.objects.exists() or Notification.objects.filter(destinataire=cible).exists())
+        poste.refresh_from_db()
+        self.assertEqual(poste.personne, cible)
+        self.assertEqual(str(poste.personne).strip(), "Ancien membre")
+        demande.refresh_from_db()
+        self.assertEqual((demande.email, demande.contact, demande.note), ("", "", ""))
+        journal = Journal.objects.get(action="Départ d'une personne")
+        sig.refresh_from_db()
+        self.assertEqual((sig.nom, sig.texte, sig.notes), ("", "(utilisateur effacé)", ""))
+        self.assertEqual(demande.suivi, "")
+        for interdit in ("Martin", "cible@x.fr", "0611111111", "opération"):
+            self.assertNotIn(interdit, f"{journal.cible} {journal.detail} {journal.acteur}")
+
+    def test_depart_exterieur(self):
+        from planning.models import Exterieur
+
+        _cible, ext, _p, poste_ext, _d = self.monter()
+        self.entrer(self.compte("rh@x.fr", "effacer_donnees_personne"))
+        self.client.post(reverse("depart_exterieur", args=[ext.pk]), {"confirme": "1"})
+        ext = Exterieur.objects.get(pk=ext.pk)
+        self.assertEqual((ext.nom, ext.email, ext.telephone), ("Ancien membre", "", ""))
+        poste_ext.refresh_from_db()
+        self.assertEqual(poste_ext.exterieur, ext)
+
+    def test_depart_refuse(self):
+        cible, ext, *_ = self.monter()
+        self.entrer(self.compte("sans@x.fr", "voir_utilisateurs"))
+        self.assertEqual(self.client.post(reverse("depart_compte", args=[cible.pk]), {"confirme": "1"}).status_code, 403)
+        self.assertEqual(self.client.post(reverse("depart_exterieur", args=[ext.pk]), {"confirme": "1"}).status_code, 403)
+        moi = self.compte("moi@x.fr", "effacer_donnees_personne")
+        self.entrer(moi)
+        self.assertEqual(self.client.post(reverse("depart_compte", args=[moi.pk]), {"confirme": "1"}).status_code, 403)
+        sup = self.compte("sup@x.fr", "attribuer_droits")  # droits que `moi` n'a pas
+        self.assertEqual(self.client.post(reverse("depart_compte", args=[sup.pk]), {"confirme": "1"}).status_code, 403)
+        cible.refresh_from_db()
+        self.assertEqual(cible.nom, "Martin")
+
+    def test_depart_dernier_administrateur_refuse(self):
+        admin = self.compte("adm@x.fr")
+        admin.is_superuser = True
+        admin.save()
+        self.entrer(self.compte("rh@x.fr", "effacer_donnees_personne"))
+        self.client.post(reverse("depart_compte", args=[admin.pk]), {"confirme": "1"})
+        admin.refresh_from_db()
+        self.assertTrue(admin.is_active)
+
+
+class JetonsJournalServeurTests(TestCase):
+    def test_jetons_masques_dans_le_journal_serveur(self):
+        import io
+        import logging
+        from types import SimpleNamespace
+
+        from socle.masque import MasquerJetons
+
+        console = next(h for h in logging.getLogger().handlers if any(isinstance(f, MasquerJetons) for f in h.filters))
+        jeton = "SeCrEt-123_abc"
+        chemins = (
+            f"/planning/access/{jeton}/offer/3/",
+            f"/planning/feed/{jeton}.ics",
+            f"/organs/report/{jeton}/",
+            f"/password/set/MQ/{jeton}/",
+        )
+        with mock.patch.object(console, "stream", io.StringIO()) as sortie:
+            for chemin in chemins:
+                try:
+                    raise ValueError(f"échec sur {chemin}")
+                except ValueError:
+                    logging.getLogger("django.request").error("Internal Server Error: %s", chemin, exc_info=True)
+            logging.getLogger("django.security.csrf").warning("Forbidden (%s): %s", "CSRF", chemins[2])
+            requete = SimpleNamespace(resolver_match=SimpleNamespace(kwargs={"jeton": jeton}))
+            logging.getLogger("django.request").error("jeton %s inconnu", jeton, extra={"request": requete})
+        self.assertNotIn(jeton, sortie.getvalue())
+        self.assertIn("/planning/feed/***.ics", sortie.getvalue())
+        self.assertIn("/planning/access/***/offer/3/", sortie.getvalue())
+        self.assertIn("/organs/report/***/", sortie.getvalue())
+
+
+class SessionsHacheesTests(Base):
+    def test_la_base_ne_contient_pas_la_cle(self):
+        from django.conf import settings
+        from django.contrib.sessions.models import Session
+
+        from socle.sessions import SessionStore, empreinte
+
+        self.entrer(self.compte("ana@exemple.org"))
+        cle = self.client.cookies[settings.SESSION_COOKIE_NAME].value
+        self.assertEqual(list(Session.objects.values_list("session_key", flat=True)), [empreinte(cle)])
+        self.assertEqual(self.client.get(reverse("profil")).status_code, 200)
+        self.assertFalse(SessionStore(empreinte(cle)).load())  # lire la base ne suffit pas
+
+        session = SessionStore(cle)
+        session.cycle_key()
+        self.assertFalse(SessionStore().exists(cle))
+        self.assertTrue(SessionStore().exists(session.session_key))
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = session.session_key
+        self.client.post(reverse("deconnexion"))
+        self.assertFalse(Session.objects.exists())
+
+
+class EntetesTests(Base):
+    def test_politique_de_contenu_appliquee_par_defaut_signalee_sur_demande(self):
+        url = reverse("connexion")
+        self.assertTrue(settings.CSP_BLOQUANTE)
+        with self.settings(CSP_BLOQUANTE=False):
+            reponse = self.client.get(url)
+        politique = reponse["Content-Security-Policy-Report-Only"]
+        script = next(p for p in politique.split("; ") if p.startswith("script-src"))
+        self.assertIn("'nonce-", script)
+        self.assertNotIn("'unsafe-inline'", script)
+        self.assertNotIn("Content-Security-Policy", reponse)
+        self.assertNotIn("Strict-Transport-Security", reponse)
+        reponse = self.client.get(url)
+        self.assertNotEqual(reponse["Content-Security-Policy"], self.client.get(url)["Content-Security-Policy"])
+        self.assertIn("'nonce-", reponse["Content-Security-Policy"])
+        self.assertNotIn("Content-Security-Policy-Report-Only", reponse)
+
+    def test_politique_d_une_vue_conservee(self):
+        vue = politique_de_contenu(lambda r: HttpResponse(headers={"Content-Security-Policy": "sandbox"}))
+        reponse = vue(RequestFactory().get("/"))
+        self.assertEqual(reponse["Content-Security-Policy"], "sandbox")
+        self.assertNotIn("Content-Security-Policy-Report-Only", reponse)
+
+    def test_https_eteint_par_defaut_et_reserve_aux_adresses_https(self):
+        def reglages(**env):
+            with mock.patch.dict(os.environ, {"HSTS": "", "REDIRIGER_HTTPS": "", **env}):
+                r = runpy.run_path(str(settings.BASE_DIR / "config/settings.py"))
+            return r.get("SECURE_HSTS_SECONDS", 0), r.get("SECURE_SSL_REDIRECT", False)
+
+        demande = {"HSTS": "3600", "REDIRIGER_HTTPS": "1"}
+        self.assertEqual(reglages(URL_PUBLIQUE="https://exemple.org"), (0, False))
+        self.assertEqual(reglages(URL_PUBLIQUE="https://exemple.org", **demande), (3600, True))
+        self.assertEqual(reglages(URL_PUBLIQUE="http://exemple.org", **demande), (0, False))
+
+
+class DebitParAdresseTests(Base):
+    def adresse(self, proxys, chaine, distante="10.0.0.1"):
+        with self.settings(PROXYS_DE_CONFIANCE=proxys):
+            return debit.adresse(RequestFactory().get("/", REMOTE_ADDR=distante, HTTP_X_FORWARDED_FOR=chaine))
+
+    def test_une_adresse_forgee_n_est_pas_crue(self):
+        self.assertEqual(self.adresse(0, "1.2.3.4"), "10.0.0.1")  # sans proxy, l'en-tête est ignoré
+        self.assertEqual(self.adresse(1, "1.2.3.4, 203.0.113.7"), "203.0.113.7")  # seul l'ajout du proxy compte
+        self.assertEqual(self.adresse(2, "1.2.3.4, 203.0.113.7, 10.0.0.2"), "203.0.113.7")
+        self.assertEqual(self.adresse(2, "203.0.113.7"), "10.0.0.1")  # chaîne trop courte
+        self.assertEqual(self.adresse(1, "n'importe quoi"), "10.0.0.1")
+        self.assertEqual(self.adresse(1, "2001:db8::1"), self.adresse(1, "2001:db8::ffff"))
+
+    @patch.object(debit, "ECHECS_MAX", 3)
+    def test_connexion_bloquee_par_adresse(self):
+        compte = self.compte("ip@exemple.org")
+
+        def essai(email, mdp, forgee, reelle="203.0.113.7"):
+            with self.settings(PROXYS_DE_CONFIANCE=1):
+                return self.client.post(reverse("connexion"), {"username": email, "password": mdp}, HTTP_X_FORWARDED_FOR=f"{forgee}, {reelle}")
+
+        for i in range(3):  # des comptes différents, des adresses inventées différentes
+            essai(f"inconnu{i}@exemple.org", "faux", f"1.1.1.{i}")
+        self.assertContains(essai(compte.email, MDP, "9.9.9.9"), "Trop d&#x27;essais")
+        self.assertEqual(essai(compte.email, MDP, "9.9.9.9", "198.51.100.2").status_code, 302)
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")  # sans envoi d'e-mails, la page n'a pas de formulaire
+    @patch("socle.views.OUBLIS_MAX", 2)
+    def test_mot_de_passe_oublie_limite(self):
+        for _i in range(2):
+            self.assertEqual(self.client.post(reverse("password_reset"), {"email": "x@exemple.org"}).status_code, 302)
+        self.assertContains(self.client.post(reverse("password_reset"), {"email": "y@exemple.org"}), "Trop de demandes")
+
+
+class SauvegardeTests(TransactionTestCase):
+    """Aller-retour réel (pg_dump, pg_restore, psql) : hors transaction de test."""
+
+    PHRASE = "une phrase assez longue"
+
+    def setUp(self):
+        temporaire = tempfile.TemporaryDirectory()
+        self.addCleanup(temporaire.cleanup)
+        self.dossier, self.medias = Path(temporaire.name, "depot"), Path(temporaire.name, "medias")
+        self.dossier.mkdir()
+        self.medias.mkdir()
+        reglages_temporaires = override_settings(DOSSIER_SAUVEGARDES=str(self.dossier), MEDIA_ROOT=str(self.medias))
+        reglages_temporaires.enable()
+        self.addCleanup(reglages_temporaires.disable)
+        ReglageSauvegarde.objects.update_or_create(pk=1, defaults={"destination": "local"})
+
+    def test_aller_retour_mauvaise_phrase_et_fichier_abime(self):
+        (self.medias / "partitions").mkdir()
+        gros = os.urandom(2 * sauvegarde.BLOC + 5)
+        (self.medias / "partitions/a.pdf").write_bytes(gros)
+        Lieu.objects.create(nom="Avant")
+        Session.objects.create(session_key="s", session_data="x", expire_date=timezone.now())
+        nom = sauvegarde.nouvelle_phrase(self.PHRASE)
+        self.assertEqual(sauvegarde.lister(ReglageSauvegarde.charger()), [nom])
+        fichier = self.dossier / nom
+        contenu = fichier.read_bytes()
+        self.assertNotIn(b"Avant", contenu)
+        self.assertNotIn(self.PHRASE, ReglageSauvegarde.charger().cle)
+
+        Lieu.objects.create(nom="Après")
+        (self.medias / "partitions/a.pdf").write_bytes(b"neuf")
+        (self.medias / "apres.txt").write_text("x")
+        bloc = sauvegarde.BLOC + 16
+        debut = sauvegarde.ENTETE
+        abimes = {
+            "tronqué au bloc": contenu[: debut + 2 * bloc],
+            "tronqué": contenu[:-1],
+            "altéré": contenu[:-1] + bytes([contenu[-1] ^ 1]),
+            "réordonné": contenu[:debut] + contenu[debut + bloc : debut + 2 * bloc] + contenu[debut : debut + bloc] + contenu[debut + 2 * bloc :],
+        }
+        for cas, octets in {**abimes, "mauvaise phrase": contenu}.items():
+            with self.subTest(cas), self.assertRaises(sauvegarde.ErreurSauvegarde):
+                fichier.write_bytes(octets)
+                sauvegarde.restaurer(fichier, "pas la bonne phrase" if cas == "mauvaise phrase" else self.PHRASE)
+        self.assertEqual(Lieu.objects.filter(nom="Après").count(), 1)
+        self.assertEqual((self.medias / "partitions/a.pdf").read_bytes(), b"neuf")
+
+        fichier.write_bytes(contenu)
+        sortie = StringIO()
+        with patch("builtins.input", return_value="RESTAURER"), patch("socle.management.commands.restaurer.getpass", return_value=self.PHRASE):
+            call_command("restaurer", nom, stdout=sortie)
+        self.assertIn("à refaire", sortie.getvalue())
+        self.assertEqual(list(Lieu.objects.values_list("nom", flat=True).filter(nom__in=["Avant", "Après"])), ["Avant"])
+        self.assertFalse(Session.objects.exists())
+        self.assertEqual((self.medias / "partitions/a.pdf").read_bytes(), gros)
+        self.assertEqual(sorted(p.name for p in self.medias.iterdir()), ["partitions"])
+        self.assertIsNone(ReglageSauvegarde.charger().en_cours_depuis)
+
+    def test_purge_echec_et_changement_de_phrase(self):
+        ancienne = self.dossier / "lmp-20200101-000000.sauvegarde"
+        partiel = self.dossier / "lmp-20200101-000000.sauvegarde.partiel"
+        autre = self.dossier / "autre.txt"
+        for f in (ancienne, partiel, autre):
+            f.write_text("x")
+        self.assertEqual(sauvegarde.lister(ReglageSauvegarde.charger()), [ancienne.name])
+        with self.assertRaises(sauvegarde.ErreurSauvegarde):
+            sauvegarde.nouvelle_phrase("courte")
+        with patch("socle.sauvegarde.postgresql", side_effect=OSError("disque plein")), self.assertRaises(sauvegarde.ErreurSauvegarde):
+            sauvegarde.nouvelle_phrase(self.PHRASE)
+        reglage = ReglageSauvegarde.charger()
+        self.assertEqual((reglage.cle, reglage.echec, reglage.en_cours_depuis), ("", "disque plein", None))
+        self.assertTrue(ancienne.exists())
+
+        # Conservation 0 : la nouvelle phrase efface quand même les anciennes, illisibles avec elle.
+        ReglageSauvegarde.objects.update(conservation_jours=0)
+        vrai, au_dump = sauvegarde.postgresql, []
+
+        def espion(*args, **kwargs):
+            au_dump.append(ReglageSauvegarde.charger().cle)
+            return vrai(*args, **kwargs)
+
+        with patch("socle.sauvegarde.postgresql", side_effect=espion):
+            sauvegarde.nouvelle_phrase(self.PHRASE)
+        self.assertEqual(au_dump[0], ReglageSauvegarde.charger().cle)  # la base sauvegardée porte la nouvelle clé
+        self.assertTrue(au_dump[0])
+        self.assertEqual([ancienne.exists(), partiel.exists(), autre.exists()], [False, False, True])
+        self.assertEqual(ReglageSauvegarde.charger().echec, "")
+
+        ancienne.write_text("x")
+        ReglageSauvegarde.objects.update(conservation_jours=30)
+        self.assertFalse(sauvegarde.est_due(ReglageSauvegarde.charger()))
+        sauvegarde.sauvegarder()
+        self.assertFalse(ancienne.exists())
+
+        ReglageSauvegarde.objects.update(en_cours_depuis=timezone.now())
+        with self.assertRaises(sauvegarde.ErreurSauvegarde):
+            sauvegarde.sauvegarder()
+
+    def test_adresse_webdav_accentuee(self):
+        webdav = sauvegarde.WebDAV("https://nuage.example/dav/Sauvegardes équipe%20a", "u", "m")
+        self.assertEqual(webdav.url, "https://nuage.example/dav/Sauvegardes%20%C3%A9quipe%20a/")
+
+    def test_lancement_seulement_si_due(self):
+        with patch("socle.sauvegarde.subprocess.Popen") as lancer:
+            sauvegarde.lancer_si_due()  # pas de phrase
+            lancer.assert_not_called()
+            ReglageSauvegarde.objects.update(cle="x", reussie_le=timezone.now() - timedelta(days=2), frequence_jours=3)
+            sauvegarde.lancer_si_due()
+            lancer.assert_not_called()
+            ReglageSauvegarde.objects.update(frequence_jours=2)
+            sauvegarde.lancer_si_due()
+            lancer.assert_called_once()
+
+    def test_destination_injoignable_en_mots_clairs(self):
+        reglage = ReglageSauvegarde(destination="webdav", url="https://nuage.exemple.org/dav/d", identifiant="u")
+        reglage.definir_mot_de_passe("secret")
+        for panne, attendu in (
+            (urllib.error.HTTPError("u", 401, "Unauthorized", {}, None), "mot de passe est refusé (HTTP 401)"),
+            (urllib.error.HTTPError("u", 502, "Bad Gateway", {}, None), "répondu par une erreur (HTTP 502)"),
+            (urllib.error.URLError(socket.gaierror(-2, "inconnu")), "l'adresse est introuvable"),
+            (urllib.error.URLError(ssl.SSLCertVerificationError("auto-signé")), "certificat"),
+            (ConnectionResetError(104, "reset"), "injoignable"),
+        ):
+            with self.subTest(attendu), patch("urllib.request.OpenerDirector.open", side_effect=panne):
+                with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, attendu):
+                    sauvegarde.lister(reglage)
+
+    def test_webdav(self):
+        with self.assertRaises(sauvegarde.ErreurSauvegarde):
+            sauvegarde.WebDAV("http://nuage.exemple.org/d", "u", "m")
+        reglage = ReglageSauvegarde(destination="webdav", url="https://nuage.exemple.org/dav/d", identifiant="u")
+        reglage.definir_mot_de_passe("secret")
+        self.assertNotIn("secret", reglage.mot_de_passe)
+        distant, demandes = {}, []
+
+        def ouvrir(demande, timeout):
+            demandes.append(demande)
+            nom = demande.full_url.rsplit("/", 1)[-1]
+            if demande.method == "PUT":
+                distant[nom] = demande.data.read()
+            elif demande.method == "MOVE":
+                distant[demande.get_header("Destination").rsplit("/", 1)[-1]] = distant.pop(nom)
+            elif demande.method == "DELETE":
+                del distant[nom]
+            elif demande.method == "PROPFIND":
+                liens = "".join(f"<d:response><d:href>/dav/d/{n}</d:href></d:response>" for n in ["", *distant])
+                return BytesIO(f'<d:multistatus xmlns:d="DAV:">{liens}</d:multistatus>'.encode())
+            return BytesIO(distant.get(nom, b""))
+
+        with patch("urllib.request.OpenerDirector.open", side_effect=ouvrir):
+            sauvegarde.verifier_destination(reglage)
+            self.assertEqual(distant, {})
+            reglage.pk = 1
+            reglage.save()
+            nom = sauvegarde.nouvelle_phrase(self.PHRASE)
+            self.assertEqual(list(distant), [nom])
+            self.assertEqual(sauvegarde.lister(reglage), [nom])
+        self.assertTrue(distant[nom].startswith(sauvegarde.MAGIE))
+        self.assertTrue(all(d.get_header("Authorization").startswith("Basic ") for d in demandes))
+
+
+class EcransSauvegardeTests(Base):
+    PHRASE = "une phrase assez longue"
+
+    def setUp(self):
+        super().setUp()
+        temporaire = tempfile.TemporaryDirectory()
+        self.addCleanup(temporaire.cleanup)
+        reglages_temporaires = override_settings(DOSSIER_SAUVEGARDES=temporaire.name)
+        reglages_temporaires.enable()
+        self.addCleanup(reglages_temporaires.disable)
+        self.dossier = Path(temporaire.name)
+        self.admin = self.compte("chef@exemple.org")
+        Utilisateur.objects.filter(pk=self.admin.pk).update(is_superuser=True, double_auth_depuis=timezone.now())
+        self.admin.refresh_from_db()
+
+    def poster(self, etape, **champs):
+        return self.client.post(reverse(f"reglages_sauvegardes_{etape}"), {"mot_de_passe": MDP} | champs)
+
+    def test_reserve_aux_administrateurs(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        for nom in ("", "_destination", "_frequence", "_phrase"):
+            self.assertEqual(self.client.get(reverse(f"reglages_sauvegardes{nom}")).status_code, 403)
+        with mock.patch.object(sauvegarde, "lancer") as lancer:
+            self.assertEqual(self.client.post(reverse("reglages_sauvegardes_maintenant")).status_code, 403)
+        lancer.assert_not_called()
+        self.assertNotContains(self.client.get(reverse("reglages_general")), "Les sauvegardes ne sont pas")
+
+    def test_parcours(self):
+        self.entrer(self.admin)
+        self.assertContains(self.client.get(reverse("reglages_general")), "Les sauvegardes ne sont pas")
+        refus = self.client.post(reverse("reglages_sauvegardes_destination"), {"destination": "local", "mot_de_passe": "faux"})
+        self.assertContains(refus, "Mot de passe incorrect.")
+        self.assertRedirects(self.poster("destination", destination="local"), reverse("reglages_sauvegardes_frequence"))
+        reponse = self.poster("frequence", frequence_jours=2, conservation_jours=0)
+        self.assertRedirects(reponse, reverse("reglages_sauvegardes_phrase"))
+        self.assertContains(self.client.get(reverse("reglages_sauvegardes_phrase")), "n'est pas conservée")
+        with mock.patch.object(sauvegarde, "lancer") as lancer:
+            sans_case = self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE)
+            self.assertNotContains(sans_case, self.PHRASE)
+            self.assertNotContains(self.poster("phrase", phrase=self.PHRASE, confirmation="autre chose ici", notee="on"), self.PHRASE)
+            lancer.assert_not_called()
+            fin = self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE, notee="on")
+        self.assertRedirects(fin, reverse("reglages_sauvegardes"))
+        lancer.assert_called_once_with("--nouvelle-phrase", phrase=self.PHRASE)
+        self.assertNotIn(self.PHRASE, str(list(Journal.objects.values())) + str(list(ReglageSauvegarde.objects.values())))
+
+    def test_phrase_generee_et_regeneration(self):
+        self.entrer(self.admin)
+        ReglageSauvegarde.objects.update_or_create(pk=1, defaults={"destination": "local", "cle": "x"})
+        page = self.client.get(reverse("reglages_sauvegardes_phrase") + "?generate=1")
+        self.assertContains(page, "seront effacées et inutilisables")
+        self.assertRegex(page.context["form"]["phrase"].value(), r"^(\w{5}-){4}\w{5}$")
+        with mock.patch.object(sauvegarde, "lancer") as lancer:
+            self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE, notee="on")
+            lancer.assert_not_called()  # sans l'accord d'effacement
+            self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE, notee="on", effacer="on")
+        lancer.assert_called_once()
+
+    def test_la_phrase_passe_par_l_entree_standard(self):
+        with mock.patch.object(sauvegarde.subprocess, "Popen") as popen:
+            sauvegarde.lancer("--nouvelle-phrase", phrase=self.PHRASE)
+        self.assertNotIn(self.PHRASE, str(popen.call_args))
+        popen.return_value.stdin.write.assert_called_once_with(self.PHRASE.encode())
+        entree = mock.Mock(buffer=BytesIO(self.PHRASE.encode()))
+        with mock.patch("sys.stdin", entree), mock.patch.object(sauvegarde, "nouvelle_phrase", return_value="nom") as nouvelle:
+            call_command("sauvegarder", "--nouvelle-phrase", stdout=StringIO())
+        nouvelle.assert_called_once_with(self.PHRASE)
+
+    def test_destination_webdav_et_etat(self):
+        self.entrer(self.admin)
+        champs = {"destination": "webdav", "url": "https://nuage.exemple.org/d", "identifiant": "a", "mot_de_passe_destination": "secret-distant"}
+        with mock.patch.object(sauvegarde, "verifier_destination", side_effect=sauvegarde.ErreurSauvegarde("refus")):
+            self.assertContains(self.poster("destination", **champs), "refus")
+        with mock.patch.object(sauvegarde, "verifier_destination"):
+            self.poster("destination", **champs)
+            # Autre adresse : le mot de passe enregistré n'y est pas envoyé.
+            autre = champs | {"url": "https://ailleurs.exemple.org/", "mot_de_passe_destination": ""}
+            self.assertContains(self.poster("destination", **autre), "Indiquez")
+        self.assertEqual(ReglageSauvegarde.charger().url, champs["url"])
+        (self.dossier / "lmp-20260101-000000.sauvegarde").write_bytes(b"x")
+        ReglageSauvegarde.objects.update(destination="local", cle="x", echec_le=timezone.now(), echec="disque plein")
+        page = self.client.get(reverse("reglages_sauvegardes"))
+        self.assertContains(page, "lmp-20260101-000000.sauvegarde")
+        self.assertContains(page, "disque plein")
+        with mock.patch.object(sauvegarde, "lancer") as lancer:
+            self.client.post(reverse("reglages_sauvegardes_maintenant"))
+        lancer.assert_called_once_with()
+
+    def test_alerte_et_avis_d_echec(self):
+        reglage = ReglageSauvegarde(destination="local", cle="x", reussie_le=timezone.now(), frequence_jours=1)
+        self.assertIsNone(sauvegarde.alerte(reglage))
+        reglage.reussie_le -= timedelta(days=5)
+        self.assertIn("trop ancienne", sauvegarde.alerte(reglage))
+        ReglageSauvegarde.charger()
+        with self.settings(EMAIL_HOST="smtp.exemple.org"):
+            sauvegarde._noter_echec("disque plein")
+        self.assertEqual(self.admin.notification_set.count(), 1)
+        self.assertEqual([m.to for m in mail.outbox], [[self.admin.email]])
+
+
+class VerificationsTests(Base):
+    BON = {
+        "SECRET_KEY": "k" * 64, "URL_PUBLIQUE": "https://lmp.exemple.org", "ALLOWED_HOSTS": ["lmp.exemple.org", "testserver"],
+        "SECURE_HSTS_SECONDS": 3600, "CSP_BLOQUANTE": True, "PROXYS_DE_CONFIANCE": 1,
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.admin = self.compte("chef@exemple.org")
+        Utilisateur.objects.filter(pk=self.admin.pk).update(is_superuser=True, double_auth_depuis=timezone.now())
+        self.admin.refresh_from_db()
+
+    def cles(self, **entetes):
+        return {r["cle"] for r in self.client.get(reverse("reglages_verifications"), **entetes).context["resultats"]}
+
+    def test_premier_onglet_des_administrateurs(self):
+        self.entrer(self.admin)
+        page = self.client.get(reverse("reglages"), follow=True)
+        self.assertRedirects(page, reverse("reglages_verifications"))
+        self.assertEqual(page.context["onglets"][0][0], "reglages_verifications")
+
+    def test_reserve_aux_administrateurs(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        self.assertEqual(self.client.get(reverse("reglages_verifications")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("reglages_verifications_tester")).status_code, 403)
+        self.assertEqual(mail.outbox, [])
+
+    def test_controles_declenches(self):
+        self.entrer(self.admin)
+        with override_settings(DEBUG=True, CSP_BLOQUANTE=False, URL_PUBLIQUE="http://lmp.exemple.org", PROXYS_DE_CONFIANCE=0, EMAIL_HOST="", MEDIA_ROOT="/nulle/part"):
+            cles = self.cles(HTTP_X_FORWARDED_FOR="203.0.113.5")
+            self.assertContains(self.client.get(reverse("reglages_verifications")), "compose.override.yaml")  # .env ne suffit pas à activer DEBUG
+        self.assertLessEqual({"debug", "http", "hote-different", "proxys", "smtp", "fichiers", "csp", "admin-sans-application", "administrateur-unique", "effacement-donnees"}, cles)
+        self.assertNotIn("migrations", cles)
+        self.assertNotIn("pg-dump", cles)
+        with override_settings(**{c: v for c, v in self.BON.items() if c != "SECRET_KEY"}):
+            self.assertIn("proxy-https", self.cles())
+        with override_settings(SECRET_KEY="courte"):  # hors client de test : la session serait illisible
+            self.assertIn("cle-secrete", [r["cle"] for r in verifications._configuration(None)])
+
+    def test_configuration_correcte(self):
+        request = RequestFactory().get("/", secure=True, HTTP_HOST="lmp.exemple.org", HTTP_X_FORWARDED_FOR="203.0.113.5")
+        with override_settings(**self.BON), patch.dict(connection.settings_dict, PASSWORD="m" * 16):
+            for controle in (verifications._configuration, verifications._adresse, verifications._proxys):
+                self.assertEqual(list(controle(request)), [])
+        self.entrer(self.admin)
+        with patch.object(verifications, "CONTROLES", ()):
+            self.assertContains(self.client.get(reverse("reglages_verifications")), "Toutes les vérifications sont passées")
+
+    @override_settings(EMAIL_HOST="")
+    def test_lien_documentation(self):
+        self.entrer(self.admin)
+        url = reverse("reglages_verifications")
+        self.assertContains(self.client.get(url), 'href="https://docs.liturgicalmusicplanner.org/0.1/verifications/smtp.html"')
+        with patch.object(verifications, "DOCUMENTATION", ""):
+            self.assertNotContains(self.client.get(url), ">Documentation</a>")
+
+    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    def test_bouton_de_test(self):
+        self.entrer(self.admin)
+        ReglageSauvegarde.objects.update_or_create(pk=1, defaults={"destination": "local"})
+        url = reverse("reglages_verifications_tester")
+        echec = sauvegarde.ErreurSauvegarde("disque plein")
+        with patch.object(sauvegarde, "verifier_destination", side_effect=echec):
+            reponse = self.client.post(url, follow=True)
+        self.assertContains(reponse, "essai envoyé à votre adresse")
+        self.assertContains(reponse, "disque plein")
+        self.assertEqual(mail.outbox[0].to, [self.admin.email])
+        with patch.object(sauvegarde, "verifier_destination"):
+            for _ in range(5):
+                reponse = self.client.post(url, follow=True)
+        self.assertContains(reponse, "Trop d&#x27;essais")
+        self.assertEqual(len(mail.outbox), 5)
+
+
+class PagesDErreurTests(TestCase):
+    def test_aucune_page_par_defaut(self):
+        client = self.client_class(enforce_csrf_checks=True)
+        cas = (
+            (client.post("/login/", {}), 403, "Page expirée"),
+            (self.client.get("/login/", headers={"host": "inconnu.example"}), 400, "Demande incorrecte"),
+            (self.client.get("/adresse-absente/"), 404, "Page introuvable"),
+        )
+        for reponse, statut, titre in cas:
+            self.assertContains(reponse, titre, status_code=statut)
+
+    def test_reponse_vide_habillee(self):
+        from .entetes import pages_d_erreur
+        reponse = pages_d_erreur(lambda r: HttpResponse(status=405))(RequestFactory().get("/"))
+        self.assertContains(reponse, "Action impossible", status_code=405)
+        self.assertEqual(int(reponse["Content-Length"]), len(reponse.content))
+
+    def test_500_sans_contexte(self):
+        from django.template.loader import render_to_string
+        self.assertIn("Une erreur est survenue", render_to_string("500.html"))
+
+
+class IdentiteVisuelleTests(TestCase):
+    def test_fichiers_a_la_racine_sans_connexion(self):
+        for nom in ("favicon.ico", "favicon.svg", "apple-touch-icon.png", "site.webmanifest", "android-chrome-192x192.png", "android-chrome-512x512.png"):
+            self.assertEqual(self.client.get(f"/{nom}").status_code, 200, nom)
+
+    def test_nom_et_logo_par_defaut(self):
+        page = self.client.get(reverse("connexion"))
+        self.assertEqual(Instance.objects.get().nom, "LMP")
+        self.assertContains(page, "#lmp")
+        self.assertContains(page, 'rel="manifest" href="/site.webmanifest"')
+
+    def test_liens_markdown_externes_dans_un_nouvel_onglet(self):
+        from socle.templatetags.socle import markdown
+
+        self.assertIn('target="_blank" rel="noopener noreferrer"', markdown("[a](https://exemple.org)"))
+        self.assertNotIn("target=", markdown("[a](/cookies/)"))
+
+
+class AdressesDestructrices(Base):
+    """Toute route qui détruit : une simple visite (lien, image, préchargement) ne change rien, un envoi sans jeton CSRF est refusé."""
+
+    MOTS = re.compile("delete|cancel|clear|erase|remove|forget|revoke|archive|merge|transfer|reset|unpublish|withdraw")
+
+    @staticmethod
+    def routes(motifs=None, debut=""):
+        for motif in get_resolver().url_patterns if motifs is None else motifs:
+            chemin = debut + str(motif.pattern)
+            if hasattr(motif, "url_patterns"):
+                yield from AdressesDestructrices.routes(motif.url_patterns, chemin)
+            elif AdressesDestructrices.MOTS.search(chemin):
+                yield chemin, motif
+
+    def etat(self):
+        return {
+            modele._meta.label: [{k: v for k, v in ligne.items() if k != "last_login"} for ligne in modele._base_manager.order_by("pk").values()]
+            for modele in apps.get_models(include_auto_created=True)
+            if modele is not Session
+        }
+
+    def arguments(self, admin):
+        """Un objet réel par route, pour que la visite ait de quoi détruire. Route nouvelle : l'ajouter ici."""
+        demain = timezone.now() + timedelta(days=1)
+        cible = self.compte("cible@exemple.org")
+        lieu = Lieu.objects.create(nom="Église")
+        orgue = Orgue.objects.create(nom="Grand orgue", lieu=lieu)
+        exterieur = Exterieur.objects.create(nom="De passage", email="passage@exemple.org", peut_reserver_orgue=True)
+        jeton = creer(Lien.Nature.EXTERIEUR, demain, exterieur=exterieur)
+        reservation = Reservation.objects.create(orgue=orgue, exterieur=exterieur, debut=demain, fin=demain + timedelta(hours=1), refusee=True)
+        type_office = TypeOffice.objects.create(nom="Vêpres de test", duree=30)
+        office = Office.objects.create(type=type_office, debut=demain, fin=demain + timedelta(hours=1), publie=True)
+        Poste.objects.create(office=office, fonction=Fonction.objects.create(nom="Chef de test"), exterieur=exterieur)
+        for personne in ({"personne": cible}, {"exterieur": exterieur}):
+            Autorisation.objects.create(responsable="R", contact="c", signee_le=timezone.localdate(), **personne)
+        for compte in (admin, cible):
+            SecondFacteur.objects.create(utilisateur=compte, email=True, secret="x", jeton="j")
+        chant = Chant.objects.create(titre="Un chant")
+        recueil = Recueil.objects.create(nom="Grand recueil", sigle="GR")
+        objets = {
+            "reservation": reservation,
+            "reservation_annuler": Reservation.objects.create(orgue=orgue, exterieur=exterieur, debut=demain + timedelta(days=1), fin=demain + timedelta(days=1, hours=1)),
+            "usage": Usage.objects.create(nom="Concert"),
+            "orgue": orgue,
+            "entretien": Entretien.objects.create(orgue=orgue, date=timezone.localdate(), objet="Accord"),
+            "facteur": Facteur.objects.create(nom="Maison Exemple"),
+            "signalement": Signalement.objects.create(orgue=orgue, genre="besoin", etat="regle", texte="x"),
+            "office": office,
+            "programme": Programme.objects.create(office=office, publie=True),
+            "autorisation_retirer_compte": cible,
+            "autorisation_retirer_exterieur": exterieur,
+            "absence": Absence.objects.create(personne=cible, debut=demain, fin=demain + timedelta(days=1)),
+            "celebration": Celebration.objects.create(nom="Dédicace", rang="solennite", jour=12, mois=10),
+            "exterieur": exterieur,
+            "type": type_office,
+            "groupe": GroupeOffice.objects.create(nom="Heures"),
+            "fonction": Fonction.objects.create(nom="Harpiste"),
+            "chant": chant,
+            "partition": Partition.objects.create(chant=chant, pages=1, fichier="x.pdf", proprietaire=admin, etat="personnelle"),
+            "recueil": recueil,
+            "reference": Reference.objects.create(recueil=recueil, numero="12", chant=chant),
+            "moment": Moment.objects.create(nom="Entrée de test"),
+            "temps": Temps.objects.create(nom="Temps de test"),
+            "double_auth_retirer": cible,
+            "depart_compte": cible,
+            "depart_exterieur": exterieur,
+            "modele": Group.objects.create(name="Modèle de test"),
+            "mediatheque": ImageMediatheque.objects.create(nom="Image", alt="a", fichier="mediatheque/x.png"),
+            "lieu": lieu,
+        }
+        Instance.objects.update(logo="logo.png", mise_en_page={"pied": "x"})
+        admin.accord_donnees_le = timezone.now()
+        admin.save()
+        fixes = {"jeton": jeton, "uidb64": urlsafe_base64_encode(force_bytes(cible.pk)), "token": default_token_generator.make_token(cible)}
+        return objets, fixes
+
+    def test_visite_sans_effet_et_envoi_sans_jeton_refuse(self):
+        admin = self.compte("admin@exemple.org")
+        admin.is_superuser = True
+        admin.save()
+        objets, fixes = self.arguments(admin)
+        strict = Client(enforce_csrf_checks=True)
+        self.entrer(admin)
+        strict.force_login(admin)
+        routes = list(self.routes())
+        self.client.get(reverse("accueil"))  # écritures de première visite, faites une fois pour toutes
+        self.assertGreater(len(routes), 40)
+        for chemin, motif in routes:
+            with self.subTest(chemin):
+                self.assertFalse(getattr(motif.callback, "csrf_exempt", False))
+                noms = re.findall(r"<(?:\w+:)?(\w+)>", chemin)
+                valeurs = {n: fixes[n] for n in noms if n != "pk"}
+                if "pk" in noms:
+                    cle = motif.name if motif.name in objets else motif.name.split("_")[0]
+                    self.assertIn(cle, objets, "Ajouter un objet pour cette route dans arguments()")
+                    valeurs["pk"] = objets[cle].pk
+                adresse = reverse(motif.name, kwargs=valeurs)
+                avant = self.etat()
+                reponse = self.client.get(adresse, {"confirm": "1", "confirmer": "1", "archive": "1", "annule": "1"})
+                self.assertIn(reponse.status_code, (200, 302, 405))
+                if reponse.status_code == 302:
+                    self.assertNotRegex(reponse.url, "^/(login|consent|profile/name)")
+                self.assertEqual(self.etat(), avant)
+                self.assertEqual(strict.post(adresse, {"confirmer": "1"}).status_code, 403)
+                self.assertEqual(self.etat(), avant)
+
+
+class GabaritsWidgetsTests(SimpleTestCase):
+    def test_aucun_script_en_ligne(self):
+        """Un widget est rendu sans `request` : pas de nonce, la CSP refuserait son script."""
+        noms = [n for f in Path(settings.BASE_DIR).glob("*/forms.py") for n in re.findall(r'template_name = "([^"]+\.html)"', f.read_text())]
+        self.assertIn("planning/competences.html", noms)
+        for nom in noms:
+            source = get_template(nom).template.source
+            noms += re.findall(r'{% include "((?!django/)[^"]+)"', source)
+            with self.subTest(nom):
+                self.assertNotRegex(source, r"(?i)<script|\son[a-z]+\s*=")

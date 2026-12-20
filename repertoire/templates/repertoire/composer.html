@@ -1,0 +1,12 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Programme des chants" %}{% endblock %}
+{% block h1 %}{{ office }}{% endblock %}
+{% block contenu %}<form class="carte programme" id="program-{{ office.pk }}" method="post" action="{{ acces.adresses.composer }}" hx-post="{{ acces.adresses.composer }}" hx-target="#program-{{ office.pk }}" hx-select="#program-{{ office.pk }}" hx-select-oob="#messages" hx-swap="outerHTML show:none" hx-disinherit="*">{% csrf_token %}<input type="hidden" name="version" value="{{ version }}">
+<div class="outil"><h2>{% translate "Programme des chants" %}</h2>{% if sources %}<select class="copier" name="copy" aria-label="{% translate 'Copier le programme d’un autre office' %}" hx-get="{{ acces.adresses.composer }}" hx-target="#program-{{ office.pk }}" hx-select="#program-{{ office.pk }}" hx-swap="outerHTML"><option value="">{% translate "Copier un autre programme…" %}</option>{% for p in sources %}<option value="{{ p.pk }}">{{ p.office.resume }}</option>{% endfor %}</select>{% endif %}</div>
+{% if erreur %}<p class="message warning" role="alert">{{ erreur }}</p>{% endif %}
+{% if copie %}<p class="message" role="status">{% blocktranslate with office=copie.office.resume %}Copié depuis « {{ office }} ». Rien n'est enregistré pour le moment.{% endblocktranslate %}</p>{% endif %}
+<ol class="saisie" data-lignes>{% for ligne in lignes %}{% include "repertoire/_ligne.html" %}{% endfor %}</ol>
+<p><button type="button" class="b" hx-get="{{ acces.adresses.ligne }}" hx-target="previous ol" hx-swap="beforeend">{% translate "Ajouter une ligne" %}</button></p>
+{% if programme.publie %}<p class="doux">{% translate "Ce programme est publié : les personnes affectées seront prévenues de vos changements." %}</p>{% endif %}
+<div class="actions pied"><button class="b plein">{% if programme.publie %}{% translate "Enregistrer" %}{% else %}{% translate "Enregistrer le brouillon" %}{% endif %}</button>{% if not programme.publie %}<button class="b oui" name="publier" value="1">{% translate "Enregistrer et publier" %}</button>{% endif %}<a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

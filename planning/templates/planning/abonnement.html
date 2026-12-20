@@ -1,0 +1,14 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{% translate "Agenda du téléphone" %}{% endblock %}
+{% block h1 %}{% translate "Planning dans votre agenda" %}{% endblock %}
+{% block contenu %}
+<p>{% translate "Un abonnement affiche les offices dans l'agenda de votre téléphone ou de votre ordinateur, et les met à jour tout seul. Toute personne qui a le lien peut lire ces offices : gardez-le pour vous." %}</p>
+{% if adresse %}<div class="message"><p><strong>{% translate "Votre lien, affiché une seule fois :" %}</strong></p>
+<p><input readonly value="{{ adresse }}" aria-label="{% translate 'Lien à copier' %}" data-selection></p>
+<p><a class="b" href="{{ webcal }}">{% translate "Ouvrir dans l'agenda de cet appareil" %}</a> {% translate "(iPhone, Mac, Outlook). Pour Google Agenda : « Autres agendas », « À partir de l'URL », puis coller le lien." %}</p></div>{% endif %}
+<ul class="fiches">{% for n, lien in lignes %}<li><div class="t"><strong>{{ n.label }}</strong>
+{% if lien %}<span>{% blocktranslate with date=lien.cree|date:"j F Y" %}Lien créé le {{ date }}.{% endblocktranslate %}</span>{% endif %}</div>
+<form class="actions" method="post" {% if lien %}{% confirmer "lien" _("Remplacer ou supprimer ce lien ? L'ancien cessera de marcher.") %}{% endif %}>{% csrf_token %}<input type="hidden" name="nature" value="{{ n }}">
+<button class="b">{% if lien %}{% translate "Remplacer le lien" %}{% else %}{% translate "Créer le lien" %}{% endif %}</button>
+{% if lien %}<button class="b" name="revoquer" value="1">{% translate "Supprimer le lien" %}</button>{% endif %}</form></li>{% endfor %}</ul>
+{% endblock %}

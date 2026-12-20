@@ -1,0 +1,8 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Lien d'accès" %}{% endblock %}
+{% block h1 %}{% blocktranslate %}Lien d'accès de {{ cible }}{% endblocktranslate %}{% endblock %}
+{% block contenu %}
+<p>{{ texte }} {% translate "Transmettez-le uniquement à cette personne." %}</p>
+<p><input readonly value="{{ lien }}" aria-label="{% translate 'Lien à copier' %}" data-selection></p>
+{% if smtp %}<form method="post">{% csrf_token %}{% if jeton %}<input type="hidden" name="jeton" value="{{ jeton }}">{% endif %}<button class="b plein" name="envoyer" value="1">{% translate "Envoyer par email" %}</button></form>{% endif %}
+{% endblock %}

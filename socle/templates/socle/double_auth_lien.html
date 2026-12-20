@@ -1,0 +1,10 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Confirmer l'ajout" %}{% endblock %}
+{% block h1 %}{% translate "Confirmer l'ajout" %}{% endblock %}
+{% block contenu %}
+<form class="carte champs" method="post" action="{% url 'double_auth_confirmer' %}">{% csrf_token %}
+<p>{% translate "Votre adresse e-mail est vérifiée : il ne reste qu'à confirmer l'ajout de ce moyen de double authentification." %}</p>
+<input type="hidden" name="code" value="{{ code }}"><input type="hidden" name="lien" value="1">
+<div><input type="checkbox" id="souvenir" name="souvenir"><label for="souvenir">{% blocktranslate %}Ne plus me demander de code pendant {{ jours }} jours sur cet appareil{% endblocktranslate %}</label></div>
+<div class="actions"><button class="b plein">{% translate "Entrer dans l'application" %}</button></div></form>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{% translate "Demandes d'orgue" %}{% endblock %}
+{% block h1 %}{% translate "Orgues" %}{% endblock %}
+{% block contenu %}{% include "orgues/_onglets.html" with ici="demandes" %}
+<form class="ligne" hx-get="{% url 'orgues_demandes' %}" hx-trigger="input delay:300ms, submit" hx-target="#liste" hx-select="#liste" hx-swap="outerHTML" hx-replace-url="true" hx-sync="this:replace">
+{% include "orgues/_choix.html" %}
+<label class="borne">{% translate "Du" %} <input type="date" name="from" value="{{ du|date:'Y-m-d' }}"></label>
+<label class="borne">{% translate "Au" %} <input type="date" name="to" value="{{ au|date:'Y-m-d' }}"></label>
+<button class="b">{% translate "Filtrer" %}</button></form>
+{% if adresse_publique %}<p class="doux">{% translate "Formulaire public, à donner aux groupes de passage :" %} <a href="{{ adresse_publique }}" target="_blank" rel="noopener noreferrer">{{ adresse_publique }}</a></p>{% endif %}
+{% if alerte_donnees %}<p class="message warning" role="status">{{ alerte_donnees }} <a href="{% url 'reglages_donnees' %}">{% translate "Données personnelles" %}</a></p>{% endif %}
+<div id="liste"><h2>{% translate "Demandes à traiter" %}</h2>{% if demandes %}<p class="doux">{% translate "Pour n'accorder qu'une partie du créneau, réduisez les heures avant d'accepter." %}</p>{% endif %}
+<ul class="fiches">{% for r in demandes %}<li><div class="t"><strong>{{ r.titulaire }}</strong> <a href="{% url 'reservation' r.pk %}">{{ r }}</a><span>{{ r.usage }}{% if r.email %} · <a href="mailto:{{ r.email }}">{{ r.email }}</a>{% endif %}{% if r.contact %} · {{ r.contact }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}{% if r.accord_le %} · {% translate "accord donné le" %} {{ r.accord_le|date:"j F Y" }}{% endif %}</span>{% if r.genes %}<span class="error">{% translate "L'orgue est pris :" %} {{ r.genes }}</span>{% endif %}</div>
+<form class="actions" method="post" action="{% url 'reservation_traiter' r.pk %}">{% csrf_token %}<label>{% translate "De" %} <input type="time" name="de" required value="{{ r.debut|date:'H:i' }}" min="{{ r.debut|date:'H:i' }}" max="{{ r.fin|date:'H:i' }}"></label><label>{% translate "À" %} <input type="time" name="a" required value="{{ r.fin|date:'H:i' }}" min="{{ r.debut|date:'H:i' }}" max="{{ r.fin|date:'H:i' }}"></label><input name="motif" maxlength="300" placeholder="{% translate 'Motif si refus ou horaires réduits' %}" aria-label="{% translate 'Motif si refus ou horaires réduits (facultatif)' %}"><button class="b oui" name="accepte" value="1">{% translate "Accepter" %}</button><button class="b" name="accepte" value="0" formnovalidate>{% translate "Refuser" %}</button></form></li>
+{% empty %}<li class="doux">{% translate "Aucune demande." %}</li>{% endfor %}</ul>
+<h2>{% translate "Réservations en conflit avec un office" %}</h2>
+<ul class="fiches">{% for r in conflits %}<li><div class="t"><strong>{{ r.titulaire }}</strong> <a href="{% url 'reservation' r.pk %}">{{ r }}</a><span>{{ r.usage }}{% if r.email %} · <a href="mailto:{{ r.email }}">{{ r.email }}</a>{% endif %}{% if r.contact %} · {{ r.contact }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}{% if r.accord_le %} · {% translate "accord donné le" %} {{ r.accord_le|date:"j F Y" }}{% endif %}</span><span class="error">{{ r.genes }}</span></div>
+<div class="actions">{% url 'reservation_annuler' r.pk as adresse %}{% bouton_supprimer adresse texte=_("Annuler la réservation") icone="croix" %}</div></li>
+{% empty %}<li class="doux">{% translate "Aucun conflit." %}</li>{% endfor %}</ul>
+{% for titre, n, liste, plus in traitees %}{% include "orgues/_traitees.html" %}{% endfor %}</div>
+{% endblock %}

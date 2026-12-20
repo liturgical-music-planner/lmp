@@ -1,0 +1,5 @@
+{% load i18n %}<nav class="onglets" aria-label="{% translate 'Répertoire' %}">
+<a href="{% url 'chants' %}"{% if ici == "chants" %} aria-current="page"{% endif %}>{% translate "Chants" %}</a>
+<a href="{% url 'recueils' %}"{% if ici == "recueils" %} aria-current="page"{% endif %}>{% translate "Recueils" %}</a>
+{% if perms.repertoire.publier_partitions %}<a href="{% url 'demandes' %}"{% if ici == "demandes" %} aria-current="page"{% endif %}>{% translate "Partitions proposées" %}</a>{% endif %}
+</nav>

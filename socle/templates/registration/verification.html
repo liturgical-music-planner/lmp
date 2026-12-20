@@ -1,0 +1,19 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Vérification" %}{% endblock %}
+{% block h1 %}{% translate "Vérification" %}{% endblock %}
+{% block contenu %}
+{% if autre %}<div class="carte champs"><p>{% if sf.email and sf.application %}{% translate "Choisissez un autre moyen de vous identifier." %}{% else %}{% translate "Utilisez l'un des codes de secours reçus à l'activation." %}{% endif %}</p>
+<div class="actions">{% if sf.email and sf.application %}<form method="post">{% csrf_token %}<button class="b plein" name="renvoyer" value="1">{% translate "Recevoir un code par e-mail" %}</button></form>
+<a class="b plein" href="{% url 'verification' %}">{% translate "Saisir le code de l'application" %}</a>{% endif %}
+<a class="b" href="?backup=1">{% translate "Utiliser un code de secours" %}</a>
+<a class="b" href="{% url 'verification' %}">{% translate "Retour" %}</a></div></div>
+{% else %}<form class="carte champs" method="post">{% csrf_token %}
+<p>{% if secours %}{% translate "Saisissez l'un de vos codes de secours." %}{% else %}{% if envoye %}{% translate "Un code à 6 chiffres vient d'être envoyé à votre adresse e-mail. Saisissez-le, ou ouvrez le lien du message puis validez." %}{% if sf.application %} {% translate "Le code de votre application convient aussi." %}{% endif %}{% elif sf.application %}{% translate "Saisissez le code à 6 chiffres affiché par votre application." %}{% endif %}{% endif %}</p>
+<div><label for="code">{% if secours %}{% translate "Code de secours" %}{% else %}{% translate "Code" %}{% endif %}</label>
+<input id="code" name="code" required autofocus autocomplete="{% if secours %}off{% else %}one-time-code{% endif %}"{% if secours %} maxlength="20" autocapitalize="characters" spellcheck="false"{% else %} inputmode="numeric" maxlength="6" pattern="[0-9]*" value="{{ prerempli }}"{% endif %}></div>
+<div><input type="checkbox" id="souvenir" name="souvenir"><label for="souvenir">{% translate "Se souvenir de cet appareil pendant 30 jours" %}</label></div>
+<div class="actions"><button class="b plein">{% translate "Valider" %}</button>
+{% if sf.email and not secours %}<button class="b" name="renvoyer" value="1" formnovalidate>{% if envoye %}{% translate "Renvoyer un code" %}{% else %}{% translate "Recevoir un code par e-mail" %}{% endif %}</button>{% endif %}
+<a class="b" href="{% if secours %}{% url 'verification' %}{% else %}?other=1{% endif %}">{% if secours %}{% translate "Utiliser un code normal" %}{% else %}{% translate "Je n'ai pas accès à ce moyen" %}{% endif %}</a>
+<a class="b" href="{% url 'connexion' %}">{% translate "Annuler" %}</a></div></form>{% endif %}
+{% endblock %}

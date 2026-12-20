@@ -1,0 +1,1 @@
+{% load i18n %}<select name="organ" aria-label="{% translate 'Orgue ou lieu' %}"><option value="">{% translate "Tous les orgues" %}</option>{% for lieu, choix in choix_orgues %}<optgroup label="{{ lieu }}">{% for cle, nom in choix %}<option value="{{ cle }}"{% if cle == valeur %} selected{% endif %}>{{ nom }}</option>{% endfor %}</optgroup>{% endfor %}</select>

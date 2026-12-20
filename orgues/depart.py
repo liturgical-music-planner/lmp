@@ -1,0 +1,17 @@
+from socle.depart import fournisseur
+from socle.models import Utilisateur
+
+from .effacement import EFFACE, UTILISATEUR_EFFACE
+from .effacement import effacer_signalements
+from .models import Reservation, Signalement
+
+
+@fournisseur
+def orgues(personne):
+    """Coordonnées et nom saisis sur ses demandes effacés ; le créneau reste."""
+    champ = "personne" if isinstance(personne, Utilisateur) else "exterieur"
+    Reservation.objects.filter(**{champ: personne}).update(email="", contact="", note="", groupe=EFFACE, motif="", suivi="")
+    if isinstance(personne, Utilisateur):
+        propres = Signalement.objects.filter(auteur=personne)
+        effacer_signalements(propres)  # nom et photos
+        propres.update(texte=UTILISATEUR_EFFACE, notes="", precisions=[])

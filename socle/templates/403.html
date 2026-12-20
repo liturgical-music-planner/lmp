@@ -1,0 +1,4 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Accès refusé" %}{% endblock %}
+{% block h1 %}{% translate "Accès refusé" %}{% endblock %}
+{% block contenu %}<p>{% firstof exception _("Vous n'avez pas le droit d'ouvrir cette page.") %}</p><p><a class="b" href="{% url 'accueil' %}">{% translate "Retour à l'accueil" %}</a></p>{% endblock %}

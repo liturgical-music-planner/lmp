@@ -1,0 +1,4 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Lien non valable" %}{% endblock %}
+{% block h1 %}{% translate "Ce lien n'est plus valable" %}{% endblock %}
+{% block contenu %}<p>{% translate "Il a expiré ou a été remplacé. Demandez-en un nouveau à la personne qui vous l'a transmis." %}</p>{% endblock %}

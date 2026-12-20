@@ -1,0 +1,3 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block contenu %}<section class="carte">{% include "socle/_texte_donnees.html" %}
+<form method="post">{% csrf_token %}<div class="actions"><button class="b plein">{% translate "J'ai lu et j'accepte" %}</button></div></form></section>{% endblock %}

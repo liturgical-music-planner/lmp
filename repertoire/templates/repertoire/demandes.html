@@ -1,0 +1,10 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Partitions proposées" %}{% endblock %}
+{% block h1 %}{% translate "Répertoire" %}{% endblock %}
+{% block contenu %}{% include "repertoire/_onglets.html" with ici="demandes" %}
+<p>{% translate "Partitions personnelles que leur propriétaire propose à tous. Acceptée, une partition rejoint le répertoire ; la personne est prévenue de votre réponse." %}</p>
+<ul class="fiches">{% for p in demandes %}<li><div class="t"><strong><a href="{% url 'partition' p.pk %}" target="_blank" rel="noopener" data-lecteur="{{ p.titre_lecteur }}" data-pages="{{ p.pages }}">{{ p }}</a></strong><span>{{ p.proprietaire }}{% if p.note %} · {{ p.note }}{% endif %}</span></div>
+<form class="actions" method="post" action="{% url 'partition_traiter' p.pk %}">{% csrf_token %}<input type="hidden" name="fichier" value="{{ p.fichier.name }}"><input name="motif" maxlength="300" placeholder="{% translate 'Message (facultatif)' %}" aria-label="{% translate 'Message (facultatif)' %}"><button class="b oui" name="accepte" value="1">{% translate "Publier" %}</button><button class="b" name="accepte" value="0">{% translate "Refuser" %}</button></form></li>
+{% empty %}<li class="doux">{% translate "Aucune demande." %}</li>{% endfor %}</ul>
+{% include "repertoire/_lecteur.html" %}
+{% endblock %}

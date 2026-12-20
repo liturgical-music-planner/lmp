@@ -1,0 +1,7 @@
+{% extends "socle/formulaire.html" %}{% load i18n %}
+{% block contenu %}<section class="carte"><h2>{% include "repertoire/_titre.html" with chant=objet ref=objet.pk %}</h2><p class="doux">{{ objet.date|date:"j F Y" }} · {% include "orgues/_qui.html" with s=objet %}</p>{{ objet.texte|linebreaks }}{% include "orgues/_details.html" with s=objet %}</section>
+<br>{{ block.super }}
+<section class="carte"><h2>{% translate "Même problème que…" %}</h2>
+{% if objet.principal %}<p>{% blocktranslate with p=objet.principal %}Rattaché à « {{ p }} » ({{ p.date|date:"j F Y" }}).{% endblocktranslate %}</p><form method="post" action="{% url 'signalement_fusionner' objet.pk %}">{% csrf_token %}<button class="b" name="principal" value="">{% translate "Détacher" %}</button></form>
+{% elif candidats %}<form method="post" action="{% url 'signalement_fusionner' objet.pk %}" class="ligne">{% csrf_token %}<select name="principal" aria-label="{% translate 'Signalement principal' %}">{% for c in candidats %}<option value="{{ c.pk }}">{{ c.pk }} · {{ c }} · {{ c.date|date:"j F Y" }} · {{ c.texte|truncatechars:50 }}</option>{% endfor %}</select><button class="b">{% translate "Rattacher à celui-ci" %}</button></form>
+{% else %}<p class="doux">{% translate "Aucun autre signalement pour cet orgue." %}</p>{% endif %}</section>{% endblock %}

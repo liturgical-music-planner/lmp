@@ -1,0 +1,17 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Déposer des partitions" %}{% endblock %}
+{% block h1 %}{% translate "Déposer des partitions" %}{% endblock %}
+{% block contenu %}
+<form class="carte champs" method="post" enctype="multipart/form-data">{% csrf_token %}<h2><label for="fichiers">{% translate "1. Choisir les fichiers" %}</label></h2>
+<p class="doux">{% translate "Plusieurs PDF d'un coup. Le nom du fichier propose un titre, que vous vérifiez ensuite." %}</p>
+<input type="file" id="fichiers" name="fichiers" accept="application/pdf" data-max="{{ instance.taille_pdf }}" multiple required><div class="actions"><button class="b plein">{% translate "Envoyer" %}</button></div></form>
+{% if lignes %}<h2>{% translate "2. Vérifier" %}</h2>
+<form method="post" action="{% url 'depots_ranger' %}">{% csrf_token %}
+<ul class="fiches depots">{% for d in lignes %}<li>
+<label class="t">{% translate "Titre" %}<input name="titre_{{ d.pk }}" value="{{ d.titre }}" maxlength="200" required></label>
+<label>{% translate "Libellé" %}<input name="libelle_{{ d.pk }}" maxlength="100" placeholder="{% translate 'SATB, Orgue…' %}"></label>
+<label>{% translate "Ranger dans" %}<select name="chant_{{ d.pk }}"><option value="">{% translate "Un nouveau chant" %}</option>{% for c in d.proches %}<option value="{{ c.pk }}"{% if c.ressemblance > 0.85 %} selected{% endif %}>{{ c }}{% if c.signature %} – {{ c.signature }}{% endif %}</option>{% endfor %}<option value="ignorer">{% translate "Ne pas garder" %}</option></select></label>
+<span class="doux">{% blocktranslate count n=d.pages %}{{ n }} page{% plural %}{{ n }} pages{% endblocktranslate %}</span></li>{% endfor %}</ul>
+{% if reste %}<p class="doux">{% blocktranslate count n=reste %}{{ n }} autre fichier viendra ensuite.{% plural %}{{ n }} autres fichiers viendront ensuite.{% endblocktranslate %}</p>{% endif %}
+<p class="actions"><button class="b plein">{% translate "Ajouter au répertoire" %}</button></p></form>{% endif %}
+{% endblock %}

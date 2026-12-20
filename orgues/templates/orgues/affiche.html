@@ -1,0 +1,21 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Affiche pour la tribune" %}{% endblock %}
+{% block h1 %}{% translate "Affiche pour la tribune" %}{% endblock %}
+{% block contenu %}
+<style>
+/* Le style général des icônes déformerait les traits du QR code. */
+.code svg { inline-size: min(14rem, 100%); block-size: auto; stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
+.code { margin-block-end: .9rem; }
+.code p { overflow-wrap: anywhere; }
+</style>
+{% if not orgue.jeton_public %}
+<section class="carte"><p>{% translate "Cet orgue n'a pas de page publique. Activez-la pour obtenir une affiche : toute personne qui scanne son code peut signaler un problème, sans compte." %}</p>
+<form method="post">{% csrf_token %}<button class="b plein" name="action" value="activer">{% translate "Activer la page publique" %}</button></form></section>
+{% else %}
+<section class="carte code">{{ qr }}<p class="doux">{{ adresse }}</p></section>
+<div class="actions"><a class="b plein" href="?pdf" target="_blank" rel="noopener noreferrer">{% translate "Ouvrir l'affiche à imprimer (PDF)" %}</a>
+<form method="post" data-confirmer="{% translate "Changer le code ? L'affiche actuelle cessera de fonctionner : il faudra imprimer la nouvelle et remplacer l'ancienne." %}">{% csrf_token %}<button class="b" name="action" value="changer">{% translate "Changer le code" %}</button></form>
+<form method="post">{% csrf_token %}<button class="b" name="action" value="desactiver">{% translate "Désactiver" %}</button></form></div>
+<p class="doux">{% translate "« Changer le code » est utile si l'affiche est détournée : l'ancienne affiche et son adresse cessent de marcher. « Désactiver » ferme la page publique." %}</p>
+{% endif %}
+{% endblock %}

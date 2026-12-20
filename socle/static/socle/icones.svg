@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<symbol id="accueil" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></symbol>
+<symbol id="planning" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4"/></symbol>
+<symbol id="absences" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6M16 16l5 5M21 16l-5 5"/></symbol>
+<symbol id="chants" viewBox="0 0 24 24"><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14"/></symbol>
+<symbol id="annuaire" viewBox="0 0 24 24"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zM9 9a2 2 0 1 0 4 0 2 2 0 1 0-4 0M8 16c.5-2 5.5-2 6 0M21 8v3M21 14v3"/></symbol>
+<symbol id="notifications" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol>
+<symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="calendrier" viewBox="0 0 24 24"><path d="M7 3h10v18l-5-4-5 4z"/></symbol>
+<symbol id="utilisateurs" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.5.8 3.5 2.8 3.5 5.5"/></symbol>
+<symbol id="exterieurs" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c0-4 3-6 6.5-6 1.5 0 2.9.4 4 1M15 18h7M19 15l3 3-3 3"/></symbol>
+<symbol id="types" viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><ellipse cx="6.5" cy="18" rx="2.8" ry="2.2"/><ellipse cx="16.5" cy="16" rx="2.8" ry="2.2"/></symbol>
+<symbol id="classement" viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><ellipse cx="6.5" cy="18" rx="2.8" ry="2.2"/><ellipse cx="16.5" cy="16" rx="2.8" ry="2.2"/></symbol>
+<symbol id="fonctions" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.3-1.6 1.5-2.3 3-2.3s2.7.7 3 2.3M14.5 10H18M14.5 14H18"/></symbol>
+<symbol id="retour" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="haut" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
+<symbol id="bas" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+<symbol id="crayon" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></symbol>
+<symbol id="corbeille" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+<symbol id="oeil" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z"/></symbol>
+<symbol id="interdit" viewBox="0 0 24 24"><path d="M12 4a8 8 0 100 16 8 8 0 000-16zM6.3 6.3l11.4 11.4"/></symbol>
+<symbol id="croix" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="fleche" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="modeles" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.5-8 9-4.8-1.5-8-4.5-8-9V6zM9 12l2 2 4-4"/></symbol>
+<symbol id="lieux" viewBox="0 0 24 24"><path d="M12 21s7-6.5 7-11.5a7 7 0 0 0-14 0C5 14.5 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.3"/></symbol>
+<symbol id="journal" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/></symbol>
+<symbol id="reglages" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+<symbol id="sortie" viewBox="0 0 24 24"><path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4"/></symbol>
+<symbol id="plier" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9.5 4v16"/></symbol>
+<symbol id="lmp" viewBox="4 4 56 56"><path d="M8 46 Q20 42 32 48 Q44 42 56 46 L56 18 Q44 14 32 20 Q20 14 8 18 Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M32 20 L32 48" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M6 48 Q20 44 32 51 Q44 44 58 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18 41 L18 22 L24 22 L24 41 L21 44 Z" fill="#C5A059" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><line x1="18" y1="35" x2="24" y2="35" stroke="currentColor" stroke-width="1.5"/><path d="M29 44 L29 12 L35 12 L35 44 L32 47 Z" fill="#C5A059" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><line x1="29" y1="37" x2="35" y2="37" stroke="currentColor" stroke-width="1.5"/><path d="M40 41 L40 22 L46 22 L46 41 L43 44 Z" fill="#C5A059" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><line x1="40" y1="35" x2="46" y2="35" stroke="currentColor" stroke-width="1.5"/></symbol>
+<symbol id="orgues" viewBox="0 0 24 24"><path d="M3 10h3v9H3zM7.5 7h3v12h-3zM13.5 4h3v15h-3zM18 8h3v11h-3z"/></symbol>
+<symbol id="poignee" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></symbol>
+</svg>

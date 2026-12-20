@@ -1,0 +1,25 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{% translate "Absences" %}{% endblock %}
+{% block h1 %}{% translate "Absences" %}{% endblock %}
+{% block actions %}{% if perms.planning.voir_absences or perms.planning.valider_absences %}<a class="b" href="{% url 'absences_planning' %}">{% translate "Planning des absences" %}</a>{% endif %}<a class="b plein" href="{% url 'absence_creer' %}">{% translate "Demander une absence" %}</a>{% endblock %}
+{% block contenu %}
+{% if demandes is not None %}
+<h2>{% translate "Demandes à traiter" %}</h2>
+<ul class="fiches">{% for a in demandes %}<li><div class="t"><strong>{{ a.personne }}</strong> {{ a }}{% if a.motif %}<span>{{ a.motif }}</span>{% endif %}
+{% with postes=a.postes %}{% if postes %}{% if postes|length > 5 %}<details><summary class="error">{% blocktranslate count n=postes|length %}Si vous validez, cette personne sera retirée de {{ n }} poste{% plural %}Si vous validez, cette personne sera retirée de {{ n }} postes{% endblocktranslate %}</summary>{% else %}<span class="error">{% translate "Si vous validez, cette personne sera retirée de :" %}</span>{% endif %}
+<ul>{% for p in postes %}<li>{{ p.office.resume }} ({{ p.fonction }})</li>{% endfor %}</ul>{% if postes|length > 5 %}</details>{% endif %}{% endif %}</div>
+<div class="actions"><form method="post" action="{% url 'absence_traiter' a.pk %}"{% if postes %} {% confirmer "valider_absence" _("Valider cette absence la retirera des offices listés. Continuer ?") %}{% endif %}>{% csrf_token %}<button class="b plein" name="reponse" value="oui">{% translate "Valider" %}</button></form>
+<form method="post" action="{% url 'absence_traiter' a.pk %}">{% csrf_token %}<button class="b" name="reponse" value="non">{% translate "Refuser" %}</button></form></div>{% endwith %}</li>
+{% empty %}<li class="doux">{% translate "Aucune demande." %}</li>{% endfor %}</ul>
+{% endif %}
+<h2>{% translate "Mes absences" %}</h2>
+<ul class="fiches">{% for a in miennes %}<li><div class="t"><strong>{{ a }}</strong> <b class="e {% if a.etat == a.Etat.VALIDEE %}ok{% elif a.etat == a.Etat.REFUSEE %}al{% else %}at{% endif %}">{{ a.get_etat_display }}</b>{% if a.motif %}<span>{{ a.motif }}</span>{% endif %}</div>
+{% if not a.est_passe %}<div class="actions">{% url 'absence_supprimer' a.pk as adresse %}{% bouton_supprimer adresse %}</div>{% endif %}</li>
+{% empty %}<li class="doux">{% translate "Aucune absence." %}</li>{% endfor %}</ul>
+{% if toutes is not None %}
+<h2>{% translate "Absences validées, en cours et à venir" %}</h2>
+<ul class="fiches">{% for a in toutes %}<li><div class="t"><strong>{{ a.personne }}</strong> {{ a }}{% if a.motif and perms.planning.valider_absences %}<span>{{ a.motif }}</span>{% endif %}
+</div>{% if perms.planning.valider_absences %}<div class="actions">{% url 'absence_supprimer' a.pk as adresse %}{% bouton_supprimer adresse %}</div>{% endif %}</li>
+{% empty %}<li class="doux">{% translate "Aucune absence." %}</li>{% endfor %}</ul>
+{% endif %}
+{% endblock %}

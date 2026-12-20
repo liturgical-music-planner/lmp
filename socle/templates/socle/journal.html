@@ -1,0 +1,16 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Journal" %}{% endblock %}
+{% block h1 %}{% translate "Journal" %}{% endblock %}
+{% block contenu %}
+<form class="ligne" hx-get="{% url 'journal' %}" hx-trigger="input delay:300ms, submit" hx-target="#liste" hx-select="#liste" hx-swap="outerHTML" hx-replace-url="true" hx-sync="this:replace">
+<input type="search" name="q" value="{{ q }}" placeholder="{% translate 'Nom, action, élément…' %}" aria-label="{% translate 'Rechercher' %}">
+<select name="level" aria-label="{% translate 'Niveau le plus bas affiché' %}">{% for cle, nom in niveaux %}<option value="{{ cle }}"{% if cle == niveau %} selected{% endif %}>{{ nom }}</option>{% endfor %}</select>
+<select name="module" aria-label="{% translate 'Module' %}"><option value="">{% translate "Tous les modules" %}</option>{% for cle, nom in modules %}<option value="{{ cle }}"{% if cle == module %} selected{% endif %}>{{ nom }}</option>{% endfor %}</select>
+<button class="b">{% translate "Filtrer" %}</button></form>
+<div id="liste"><div class="defile large"><table class="journal"><thead><tr>{% for cle, titre, lien in colonnes %}<th scope="col"{% if tri == cle %} aria-sort="ascending"{% elif tri == "-"|add:cle %} aria-sort="descending"{% endif %}><a href="?{{ filtres }}&amp;sort={{ lien }}">{{ titre }}{% if tri == cle %} ↑{% elif tri == "-"|add:cle %} ↓{% endif %}</a></th>{% endfor %}<th scope="col">{% translate "Action" %}</th><th scope="col">{% translate "Élément" %}</th><th scope="col">{% translate "Détail" %}</th></tr></thead>
+<tbody>{% for e in page %}<tr><td><time datetime="{{ e.date|date:'c' }}">{{ e.date|date:"d/m/Y H:i:s" }}</time></td><td><b class="niveau n{{ e.niveau }}">{{ e.get_niveau_display|upper }}</b></td><td>{{ e.acteur }}</td><td>{{ e.nom_module }}</td><td>{{ e.action }}</td><td>{{ e.cible }}</td><td>{{ e.detail }}</td></tr>
+{% empty %}<tr><td colspan="7" class="doux">{% translate "Aucune ligne." %}</td></tr>{% endfor %}</tbody></table></div>
+<p class="actions">{% if page.has_previous %}<a class="b" href="?{{ filtres }}&amp;sort={{ tri }}&amp;page={{ page.previous_page_number }}">{% translate "Page précédente" %}</a>{% endif %}
+{% if page.paginator.num_pages > 1 %}<span class="doux">{{ page.number }} / {{ page.paginator.num_pages }}</span>{% endif %}
+{% if page.has_next %}<a class="b" href="?{{ filtres }}&amp;sort={{ tri }}&amp;page={{ page.next_page_number }}">{% translate "Page suivante" %}</a>{% endif %}</p></div>
+{% endblock %}

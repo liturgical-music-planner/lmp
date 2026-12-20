@@ -1,0 +1,19 @@
+FROM python:3.13-slim
+LABEL org.opencontainers.image.source="https://github.com/liturgical-music-planner/lmp"
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app
+# pg_dump, pg_restore et psql des sauvegardes : même version majeure que le service « base » de compose.yaml.
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client-17 && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+# La copie garde les droits du serveur : des fichiers illisibles pour les autres (umask 077, sudo) bloqueraient « app ».
+RUN chmod -R a+rX /app
+RUN CLE_SECRETE=construction python manage.py collectstatic --noinput
+# Un volume neuf reprend le propriétaire de ce dossier.
+RUN useradd --system app && install -d -o app /fichiers /sauvegardes
+USER app
+EXPOSE 8000
+# Un fil par connexion : un navigateur en ouvre plusieurs d'avance, et chacune en occupe un quelques secondes.
+# Un seul processus : le compteur d'échecs de connexion est en mémoire (socle/forms.py).
+CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi --bind 0.0.0.0:8000 --workers 1 --threads 32 --no-control-socket"]

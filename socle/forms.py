@@ -1,0 +1,702 @@
+from io import BytesIO
+
+from django import forms
+from django.apps import apps
+from django.conf import settings
+from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm
+from django.contrib.auth.models import Group
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.template import loader
+from django.urls import reverse
+from django.utils.crypto import get_random_string
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
+from PIL import Image
+
+from . import debit, donnees
+from .confirmations import ACTIONS
+from .droits import catalogue, code, dernier_administrateur, droits, journaliser, par_categorie
+from .emails import CHOIX, CONFIRMABLES, ETATS, GROUPES, HTML_MAX, LIENS_MAX, MODELES, ORANGE, ORIGINE, PIED_MAX, ROUGE, VERT, action, actuel, envoyer_compte, lien_valide, permises, reglages, variables_inconnues, verifier_html
+from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Niveau, Notification, Semaine, Utilisateur
+
+
+class NomsUrl:
+    """`noms_url` : nom envoyé (et vu dans l'adresse, en anglais) pour un champ au nom interne."""
+
+    def add_prefix(self, nom):
+        return super().add_prefix(self.noms_url.get(nom, nom))
+
+
+class CouleurInput(forms.TextInput):
+    """Choix libre d'une couleur, avec des pastilles pour les couleurs proposées."""
+
+    template_name = "socle/couleur.html"
+
+    def __init__(self, couleurs):
+        super().__init__({"type": "color"})
+        self.couleurs = couleurs
+        self.prises = {}  # couleur -> noms de ceux qui l'ont déjà : on le signale, sans bloquer
+
+    def get_context(self, *args):
+        return super().get_context(*args) | {"couleurs": [(c, n, self.prises.get(c, "")) for c, n in self.couleurs]}
+
+
+class Pastilles(forms.CheckboxSelectMultiple):
+    """Choix multiples en boutons ronds sur une ligne."""
+
+    template_name = "socle/pastilles.html"
+
+
+class ListeLangues(forms.CheckboxSelectMultiple):
+    """Bouton « + » ouvrant une liste à cocher, filtrée pendant la frappe (`socle.js`)."""
+
+    template_name = "socle/langues.html"
+    principales = 0  # nombre de langues montrées hors du « + », en tête de liste
+
+    def get_context(self, *args):
+        contexte = super().get_context(*args)
+        options = [o for _g, os, _i in contexte["widget"]["optgroups"] for o in os]
+        return contexte | {"premieres": options[: self.principales], "autres": options[self.principales :]}
+
+
+class ChampLangues(forms.MultipleChoiceField):
+    """Langues cochées, enregistrées en un texte dans l'ordre des choix : « FR IT » ou « Français, Latin »."""
+
+    def __init__(self, choices, separateur=" ", principales=0, **options):
+        widget = ListeLangues()
+        widget.principales = principales
+        super().__init__(label=gettext_lazy("Langues"), choices=choices, required=False, widget=widget, **options)
+        self.separateur = separateur
+
+    def prepare_value(self, value):
+        return [v.strip() for v in value.split(self.separateur.strip() or None) if v.strip()] if isinstance(value, str) else value
+
+    def has_changed(self, initial, data):
+        return super().has_changed(self.prepare_value(initial), data)
+
+    def clean(self, value):
+        choisies = super().clean(value)
+        return self.separateur.join(code for code, _nom in self.choices if code in choisies)
+
+
+class PastilleUnique(forms.RadioSelect):
+    """Un seul choix, pour les listes courtes."""
+
+    template_name = "socle/pastilles.html"
+
+
+ESSAIS_MAX = 10
+BLOCAGE = 5 * 60
+
+
+class ConnexionForm(AuthenticationForm):
+    """Bloque un email quelques minutes après trop d'échecs."""
+
+    # Limite : compteur en mémoire, juste tant que gunicorn n'a qu'un processus ; sinon, cache partagé.
+    def clean(self):
+        cle = f"connexion:{hash(self.cleaned_data.get('username', '').lower())}"
+        if cache.get(cle, 0) >= ESSAIS_MAX or debit.bloque(self.request):
+            raise ValidationError(_("Trop d'essais. Réessayez dans quelques minutes."))
+        try:
+            donnees = super().clean()
+        except ValidationError:
+            debit.echec(self.request)
+            cache.add(cle, 0, BLOCAGE)
+            if cache.incr(cle) == ESSAIS_MAX:
+                detail = _("%d mots de passe refusés de suite") % ESSAIS_MAX
+                email = self.cleaned_data.get("username", "")
+                journaliser(_("Sans compte"), _("Connexion bloquée quelques minutes"), email, detail, Niveau.CRITICAL)
+            raise
+        if self.get_user():  # sans mot de passe saisi, Django ne vérifie rien : ce n'est pas une réussite
+            cache.delete(cle)
+        return donnees
+
+
+class OubliForm(PasswordResetForm):
+    """Le même e-mail que celui de Django, par l'envoi commun : mise en page, bouton et texte seul en secours."""
+
+    def send_mail(self, sujet, gabarit, contexte, from_email, to_email, html_email_template_name=None):
+        chemin = reverse("password_reset_confirm", kwargs={"uidb64": contexte["uid"], "token": contexte["token"]})
+        lien = f"{contexte['protocol']}://{contexte['domain']}{chemin}"
+        sujet = "".join(loader.render_to_string(sujet, contexte).splitlines())
+        envoyer_compte("oubli", to_email, sujet, loader.render_to_string(gabarit, contexte), lien, _("Choisir mon mot de passe"))
+
+
+class ProfilForm(forms.ModelForm):
+    notifications = forms.MultipleChoiceField(
+        label=gettext_lazy("Recevoir les notifications"),
+        choices=Notification.Genre.choices,
+        required=False,
+        widget=Pastilles,
+        help_text=gettext_lazy("Un genre décoché ne vous parvient plus. Celles déjà reçues restent."),
+    )
+
+    class Meta:
+        model = Utilisateur
+        fields = ["prenom", "nom", "telephone", "telephone_pro", "debut_semaine", "urgentes"]
+        widgets = {"debut_semaine": PastilleUnique}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["debut_semaine"].choices = Semaine.choices  # sans choix vide
+        self.fields["urgentes"].label_suffix = ""
+        self.initial["notifications"] = [g for g in Notification.Genre.values if g not in self.instance.sans_notifications]
+
+    def save(self):
+        recues = self.cleaned_data["notifications"]
+        self.instance.sans_notifications = [g for g in Notification.Genre.values if g not in recues]
+        super().save(commit=False)
+        self.instance.save(update_fields=[*self._meta.fields, "sans_notifications"])  # ni droits, ni état, ni mot de passe
+        return self.instance
+
+
+class NomPrenomForm(forms.ModelForm):
+    """Nom et prénom à compléter : vides, ou encore l'ancienne valeur par défaut de la ligne de commande."""
+
+    class Meta:
+        model = Utilisateur
+        fields = ["prenom", "nom"]
+
+    def clean(self):
+        for champ in self.fields:
+            if self.cleaned_data.get(champ, "").strip().casefold() == {"prenom": "prénom", "nom": "nom"}[champ]:
+                self.add_error(champ, _("Indiquez votre vrai nom."))
+        return super().clean()
+
+
+class UtilisateurForm(forms.ModelForm):
+    class Meta:
+        model = Utilisateur
+        fields = ["prenom", "nom", "email", "telephone", "telephone_pro", "couleur", *LIMITES, "salarie", "mineur", "majeur_le"]
+        widgets = {"couleur": CouleurInput([(c, c) for c in PALETTE]), "majeur_le": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+    def clean_email(self):
+        email = self.cleaned_data["email"]
+        if "email" not in self.changed_data:  # un doublon existant n'empêche pas de modifier le reste
+            return email
+        try:  # le module des extérieurs est facultatif
+            Exterieur = apps.get_model("planning", "Exterieur")
+        except LookupError:
+            return email
+        if Exterieur.objects.filter(email__iexact=email).exists():
+            raise ValidationError(_("Cet e-mail est déjà utilisé par un compte ou un extérieur."))
+        return email
+
+    def save(self, commit=True):
+        if not (commit and self.instance.pk):
+            return super().save(commit)
+        super().save(commit=False)
+        self.instance.save(update_fields=self._meta.fields)  # ni droits, ni état, ni mot de passe
+        return self.instance
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance.pk:
+            self.initial["couleur"] = Utilisateur.prochaine_couleur()
+        prises = {}
+        for compte in Utilisateur.objects.exclude(pk=self.instance.pk).filter(couleur__in=PALETTE):
+            prises.setdefault(compte.couleur, []).append(str(compte))
+        self.fields["couleur"].widget.prises = {c: ", ".join(noms) for c, noms in prises.items()}
+        if not Instance.objects.get().charge_exceptions:
+            for nom in LIMITES:
+                del self.fields[nom]
+        if not (Instance.objects.get().mineurs_nominatifs or self.instance.mineur):
+            del self.fields["mineur"], self.fields["majeur_le"]
+        for nom in ("salarie", "mineur"):  # cases à cocher : pas de « : »
+            if nom in self.fields:
+                self.fields[nom].label_suffix = ""
+
+
+COULEURS = [
+    ("#2b4263", gettext_lazy("Bleu liturgique")),
+    ("#0f4c5c", gettext_lazy("Bleu pétrole")),
+    ("#233f87", gettext_lazy("Bleu roi")),
+    ("#7a1f35", gettext_lazy("Bordeaux")),
+    ("#2c5a3a", gettext_lazy("Vert sapin")),
+    ("#4a4f57", gettext_lazy("Ardoise")),
+    ("#e3b23c", gettext_lazy("Or")),
+]
+
+
+class IdentiteForm(forms.ModelForm):
+    LOGO_MAX = 1024 * 1024
+
+    class Meta:
+        model = Instance
+        fields = ["service", "nom", "logo", "logo_fond", "entete", "entete_centre", "connexion_entete", "connexion_centre"]
+        fields += ["couleur", "menu_colore"]
+        widgets = {
+            "logo": forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+            "couleur": CouleurInput(COULEURS),
+            "entete": PastilleUnique,
+            "connexion_entete": PastilleUnique,
+        }
+        help_texts = {
+            "logo": gettext_lazy("PNG, JPEG ou WebP, 1 Mo au plus."),
+            "couleur": gettext_lazy("La couleur du texte s'adapte pour rester lisible."),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nom in ("logo_fond", "entete_centre", "connexion_centre", "menu_colore"):
+            self.fields[nom].label_suffix = ""
+        self.ancien_logo = self.instance.logo.name
+
+    def clean_logo(self):
+        logo = self.cleaned_data["logo"]
+        if "logo" not in self.changed_data:
+            return logo
+        if logo.size > self.LOGO_MAX:
+            raise ValidationError(_("Cette image dépasse 1 Mo. Réduisez-la puis recommencez."))
+        debut = logo.read(12)
+        logo.seek(0)
+        # Le contenu fait foi, pas le nom ni le type annoncés. SVG refusé : il peut contenir du code.
+        if debut.startswith(b"\x89PNG\r\n\x1a\n"):
+            extension = "png"
+        elif debut.startswith(b"\xff\xd8\xff"):
+            extension = "jpg"
+        elif debut.startswith(b"RIFF") and debut.endswith(b"WEBP"):
+            extension = "webp"
+        else:
+            raise ValidationError(_("Ce format n'est pas accepté. Choisissez une image PNG, JPEG ou WebP."))
+        logo.name = f"logo-{get_random_string(8)}.{extension}"
+        return logo
+
+    def save(self):
+        instance = super().save()
+        if self.ancien_logo != instance.logo.name:
+            effacer_logo(instance, self.ancien_logo)
+        return instance
+
+
+def effacer_logo(instance, nom):
+    """Supprime le fichier une fois la base enregistrée."""
+    if nom:
+        transaction.on_commit(lambda: instance.logo.storage.delete(nom))
+
+
+CONSERVATION = ["journal_debug", "journal_info", "journal_warning", "journal_critical"]
+
+
+class GeneralForm(forms.ModelForm):
+    confirmations = forms.MultipleChoiceField(
+        label=gettext_lazy("Demander confirmation avant de"),
+        choices=ACTIONS.items(),
+        required=False,
+        widget=Pastilles,
+        help_text=gettext_lazy("Une action décochée s'exécute dès le clic."),
+    )
+
+    class Meta:
+        model = Instance
+        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "double_auth", "journal_niveau", *CONSERVATION]
+        widgets = {n: PastilleUnique for n in ("tri_personnes", "debut_semaine", "ecrire_champ", "double_auth", "journal_niveau")}
+        help_texts = {**{c: gettext_lazy("En jours ; 0 : ne jamais effacer.") for c in CONSERVATION}, "copie_debug": gettext_lazy("Débogage : reçoit en copie cachée les e-mails d'orgue (jamais ceux de compte : codes, liens, mot de passe). Vide : aucune.")}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Les deux ordres, avec leur exemple : l'affichage des noms, lui, est toujours « Prénom Nom ».
+        self.fields["tri_personnes"].choices = [
+            (Instance.Tri.NOM, gettext_lazy("Par nom (Martin Claire avant Petit Anne)")),
+            (Instance.Tri.PRENOM, gettext_lazy("Par prénom (Anne Petit avant Claire Martin)")),
+        ]
+        self.initial["confirmations"] = [a for a in ACTIONS if a not in self.instance.sans_confirmation]
+
+    def save(self):
+        self.instance.sans_confirmation = [a for a in ACTIONS if a not in self.cleaned_data["confirmations"]]
+        return super().save()
+
+
+class PlanningForm(forms.ModelForm):
+    class Meta:
+        model = Instance
+        fields = ["mode_affectation", "double_poste", *LIMITES, "charge_exceptions", "validite_liens", "exterieurs_se_proposent", "mineurs_nominatifs", "mineurs_desaffecter"]
+        fields += ["delai_vacants", "delai_brouillons", "delai_reponses", "rappels", "recap_jour"]
+        widgets = {"mode_affectation": PastilleUnique}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nom in ("double_poste", "charge_exceptions", "rappels", "exterieurs_se_proposent", "mineurs_nominatifs", "mineurs_desaffecter"):
+            self.fields[nom].label_suffix = ""
+
+
+GARDE = {
+    "logo": gettext_lazy("Logo"),
+    "organisation": gettext_lazy("Nom de l'organisation"),
+    "lieu": gettext_lazy("Lieu"),
+    "celebration": gettext_lazy("Célébration du jour"),
+    "personne": gettext_lazy("Nom et fonction de la personne"),
+    "auteurs": gettext_lazy("Auteurs et cote des chants"),
+}
+
+
+class RepertoireForm(forms.ModelForm):
+    garde = forms.MultipleChoiceField(
+        label=gettext_lazy("Afficher"),
+        choices=GARDE.items(),
+        required=False,
+        widget=Pastilles,
+        help_text=gettext_lazy("Le nom de l'office, la date et le sommaire y sont toujours."),
+    )
+
+    class Meta:
+        model = Instance
+        fields = ["taille_pdf", "partitions_protegees", "feuille_chants", "prevenir_brouillon"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nom in ("partitions_protegees", "prevenir_brouillon"):
+            self.fields[nom].label_suffix = ""
+        self.initial["garde"] = [e for e in GARDE if e not in self.instance.garde_sans]
+
+    def save(self):
+        self.instance.garde_sans = [e for e in GARDE if e not in self.cleaned_data["garde"]]
+        return super().save()
+
+
+class OrguesForm(forms.ModelForm):
+    class Meta:
+        model = Instance
+        fields = ["orgue_direct", "orgue_direct_exterieurs", "orgue_public", "orgue_contact", "orgue_contact_public", "orgue_contact_affiche", "orgue_conflits", "orgue_avant", "orgue_apres", "delai_entretien"]
+        widgets = {"orgue_conflits": PastilleUnique}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nom in ("orgue_direct", "orgue_direct_exterieurs", "orgue_public", "orgue_contact_public", "orgue_contact_affiche"):
+            self.fields[nom].label_suffix = ""
+
+
+def _choix(cle, *noms):
+    return list(zip(CHOIX[cle], noms))
+
+
+class EmailsForm(forms.ModelForm):
+    """Réglages visuels et pied de page, communs à tous les e-mails, puis un sujet et un texte par modèle d'orgue.
+    Un modèle vidé, ou identique à l'origine : le modèle d'origine reste en vigueur."""
+
+    accent = forms.ChoiceField(
+        label=gettext_lazy("Couleur d'accent"), required=False, widget=PastilleUnique,
+        choices=[("", gettext_lazy("Celle de l'instance")), *COULEURS],
+        help_text=gettext_lazy("Filet, encadrés et bouton. La couleur du texte du bouton s'adapte pour rester lisible."),
+    )
+    fond = forms.ChoiceField(
+        label=gettext_lazy("Fond"), widget=PastilleUnique,
+        choices=_choix("fond", gettext_lazy("Gris clair"), gettext_lazy("Blanc"), gettext_lazy("Crème"), gettext_lazy("Bleu pâle")),
+    )
+    logo = forms.ChoiceField(
+        label=gettext_lazy("Logo"), widget=PastilleUnique,
+        choices=_choix("logo", gettext_lazy("À gauche"), gettext_lazy("Au centre"), gettext_lazy("Sans logo")),
+    )
+    logo_taille = forms.TypedChoiceField(
+        label=gettext_lazy("Taille du logo"), widget=PastilleUnique, coerce=int,
+        choices=_choix("logo_taille", gettext_lazy("Petit"), gettext_lazy("Moyen"), gettext_lazy("Grand"), gettext_lazy("Très grand")),
+    )
+    largeur = forms.TypedChoiceField(
+        label=gettext_lazy("Largeur"), widget=PastilleUnique, coerce=int,
+        choices=_choix("largeur", gettext_lazy("Étroite"), gettext_lazy("Réduite"), gettext_lazy("Normale"), gettext_lazy("Large")),
+    )
+    bouton = forms.ChoiceField(
+        label=gettext_lazy("Bouton"), widget=PastilleUnique, choices=_choix("bouton", gettext_lazy("Plein"), gettext_lazy("Contour")),
+        help_text=gettext_lazy("Les e-mails de compte (lien d'accès, mot de passe oublié, code) ont un bouton qui ouvre leur lien."),
+    )
+    arrondi = forms.BooleanField(label=gettext_lazy("Bouton aux coins arrondis"), required=False, label_suffix="")
+    pied = forms.CharField(
+        label=gettext_lazy("Texte du pied de page"), required=False, max_length=PIED_MAX, widget=forms.Textarea(attrs={"rows": 3}),
+        help_text=gettext_lazy("Court, en texte simple. Vide : pas de pied de page."),
+    )
+
+    html = forms.CharField(
+        label=gettext_lazy("HTML libre"), required=False, max_length=HTML_MAX, widget=forms.Textarea(attrs={"rows": 16, "spellcheck": "false"}),
+        help_text=gettext_lazy("Vide : la mise en page ci-dessus. Le marqueur {contenu} (une seule fois) reçoit le texte de l'e-mail. Balises permises : tableaux, div, span, p, br, hr, a, b, strong, i, em, u, small, center, h1 à h4, listes ; styles en ligne ; aucune image, aucun script. Si le HTML est refusé à l'envoi, la mise en page ci-dessus est utilisée."),
+    )
+
+    class Meta:
+        model = Instance
+        fields = []
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        r = reglages(self.instance)
+        self.initial |= {k: r[k] for k in ORIGINE if k not in ("liens", "etats")} | {"html": self.instance.mise_en_page.get("html", "")}
+        self.initial |= {f"etat_{c}": r["etats"].get(c, "") for c in MODELES}
+        for i in range(LIENS_MAX):
+            lien = r["liens"][i] if i < len(r["liens"]) else {}
+            self.fields[f"lien_{i}_libelle"] = forms.CharField(label=_("Libellé"), max_length=40, required=False, initial=lien.get("libelle"))
+            self.fields[f"lien_{i}_url"] = forms.CharField(label=_("Adresse"), max_length=300, required=False, initial=lien.get("url"))
+            self.fields[f"lien_{i}_image"] = forms.ModelChoiceField(
+                ImageMediatheque.objects.all(), label=_("Image"), required=False, empty_label=_("Sans image"), initial=lien.get("image")
+            )
+        for cle in MODELES:
+            a = action(self.instance, cle)
+            self.fields[f"envoi_{cle}"] = forms.BooleanField(label=_("Envoyer cet e-mail"), required=False, initial=a["envoyer"], label_suffix="")
+            if cle in CONFIRMABLES:
+                self.fields[f"confirmation_{cle}"] = forms.BooleanField(
+                    label=_("Demander une confirmation avant l'envoi"), required=False, initial=a["confirmer"], label_suffix="",
+                    help_text=_("Une simple question, sans afficher le courrier."),
+                )
+        for cle, (titre, *_reste) in MODELES.items():
+            self.fields[f"etat_{cle}"] = forms.ChoiceField(
+                label=titre, required=False, choices=[("", _("Couleur d'accent")), (VERT, _("Vert")), (ORANGE, _("Orange")), (ROUGE, _("Rouge")), *COULEURS]
+            )
+            sujet, texte = actuel(cle, self.instance)
+            self.fields[f"sujet_{cle}"] = forms.CharField(label=_("Sujet"), max_length=150, required=False, initial=sujet)
+            self.fields[f"texte_{cle}"] = forms.CharField(
+                label=_("Texte"), max_length=5000, required=False, initial=texte, widget=forms.Textarea(attrs={"rows": 14})
+            )
+
+    @property
+    def etats(self):
+        return [self[f"etat_{cle}"] for cle in MODELES]
+
+    @property
+    def liens(self):
+        return [[self[f"lien_{i}_{c}"] for c in ("libelle", "url", "image")] for i in range(LIENS_MAX)]
+
+    @property
+    def groupes(self):
+        """[(module, [bloc d'un e-mail])] : un groupe replié par module."""
+        return [
+            (module, [
+                {
+                    "cle": cle, "titre": MODELES[cle][0], "variables": permises(cle), "sujet": self[f"sujet_{cle}"], "texte": self[f"texte_{cle}"],
+                    "envoi": self[f"envoi_{cle}"], "confirmation": self[f"confirmation_{cle}"] if cle in CONFIRMABLES else None,
+                }
+                for cle in cles
+            ])
+            for module, cles in GROUPES
+        ]
+
+    @property
+    def envoi(self):
+        return bool(settings.EMAIL_HOST)
+
+    def clean(self):
+        donnees = super().clean()
+        self.modifies = {}
+        liens = []
+        for i in range(LIENS_MAX):
+            libelle, url, image = (donnees.get(f"lien_{i}_{c}") for c in ("libelle", "url", "image"))
+            if not (libelle or url or image):
+                continue
+            if not libelle:
+                self.add_error(f"lien_{i}_libelle", _("Indiquez le libellé du lien."))
+            elif not lien_valide(url):
+                self.add_error(f"lien_{i}_url", _("Adresse attendue : https://…, http://… ou mailto:…"))
+            else:
+                liens.append({"libelle": libelle, "url": url, "image": image.pk if image else None})
+        self.actions = {}
+        for cle in MODELES:
+            reglage = {"envoyer": False} if not donnees.get(f"envoi_{cle}") else {}
+            if cle in CONFIRMABLES and donnees.get(f"confirmation_{cle}"):
+                reglage["confirmer"] = True
+            if reglage:
+                self.actions[cle] = reglage
+        visuel = {k: donnees.get(k, ORIGINE[k]) for k in ORIGINE if k not in ("liens", "etats")} | {"liens": liens}
+        visuel["etats"] = {c: v for c in MODELES if (v := donnees.get(f"etat_{c}", "")) != ETATS.get(c, "")}
+        if "html" in self.fields:  # le champ est retiré sans le droit : le HTML enregistré reste alors tel quel
+            visuel["html"] = (donnees.get("html") or "").replace("\r\n", "\n").strip()
+            for erreur in verifier_html(visuel["html"]) if visuel["html"] else []:
+                self.add_error("html", erreur)
+        else:
+            visuel["html"] = self.instance.mise_en_page.get("html", "")
+        visuel["pied"] = visuel["pied"].replace("\r\n", "\n").strip()
+        self.mise_en_page = {k: v for k, v in visuel.items() if v != ORIGINE[k]}
+        for cle, (_titre, sujet, texte, _v) in MODELES.items():
+            for champ, origine in (("sujet", str(sujet)), ("texte", str(texte))):
+                valeur = (donnees.get(f"{champ}_{cle}") or "").replace("\r\n", "\n").strip()
+                if not valeur or valeur == origine.strip():
+                    continue
+                if inconnues := variables_inconnues(cle, valeur):
+                    self.add_error(f"{champ}_{cle}", _("Variable inconnue ou non permise ici : %s.") % ", ".join("{%s}" % n for n in inconnues))
+                self.modifies.setdefault(cle, {})[champ] = valeur
+        return donnees
+
+    def save(self, commit=True):
+        self.instance.emails = self.modifies
+        self.instance.mise_en_page = self.mise_en_page
+        self.instance.actions_email = self.actions
+        return super().save(commit)
+
+
+class ImageForm(forms.ModelForm):
+    """Image de la médiathèque : le contenu fait foi (ni SVG, ni faux PNG), réécrite en PNG réduit."""
+
+    MAX, COTE, REDUITE = 2 * 1024 * 1024, 4000, 600  # octets, pixels, pixels
+
+    class Meta:
+        model = ImageMediatheque
+        fields = ["nom", "fichier", "alt"]
+        widgets = {"fichier": forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/gif"})}
+        help_texts = {"fichier": gettext_lazy("PNG, JPEG ou GIF, 2 Mo au plus, 4000 pixels au plus. Elle est réduite à 600 pixels.")}
+
+    def clean_fichier(self):
+        fichier = self.cleaned_data["fichier"]
+        if fichier.size > self.MAX:
+            raise ValidationError(_("Cette image dépasse 2 Mo. Réduisez-la puis recommencez."))
+        sortie, trop = BytesIO(), False
+        try:
+            with Image.open(fichier, formats=["PNG", "JPEG", "GIF"]) as image:
+                trop = max(image.size) > self.COTE
+                if not trop:
+                    image = image.convert("RGBA")
+                    image.thumbnail((self.REDUITE, self.REDUITE))
+                    image.save(sortie, "PNG", optimize=True)  # rien d'autre que les pixels n'est gardé
+        except Exception:  # Pillow laisse passer des erreurs de toutes sortes sur un fichier abîmé ou piégé
+            raise ValidationError(_("Ce format n'est pas accepté. Choisissez une image PNG, JPEG ou GIF."))
+        if trop:
+            raise ValidationError(_("Cette image dépasse %d pixels. Réduisez-la puis recommencez.") % self.COTE)
+        return ContentFile(sortie.getvalue(), f"image-{get_random_string(8)}.png")
+
+
+class DonneesForm(forms.ModelForm):
+    """Une durée en mois par règle déclarée dans `socle.donnees` : un lot qui en ajoute une la voit ici sans rien d'autre."""
+
+    class Meta:
+        model = Instance
+        fields = ["alertes_donnees", "dpo_contact", "accord_public", "accord_comptes", "mentions_texte", "donnees_texte", "cookies_texte"]
+        widgets = {c: forms.Textarea(attrs={"rows": 8}) for c in ("mentions_texte", "donnees_texte", "cookies_texte")}
+        help_texts = {c: gettext_lazy("Mise en forme Markdown (aide-mémoire ci-dessus). Vide : texte par défaut. Dans la page « Données personnelles », les durées de conservation sont toujours ajoutées d'après les durées ci-dessus.") for c in ("mentions_texte", "donnees_texte", "cookies_texte")}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["alertes_donnees"].label_suffix = ""
+        donnees.charger()
+        # Les anciens offices en tête : c'est la durée que l'on veut le plus souvent allonger.
+        for cle, (libelle, defaut) in sorted(donnees.REGLES.items(), key=lambda r: r[0] != "office_ancien"):
+            self.fields[f"duree_{cle}"] = forms.IntegerField(
+                label=gettext_lazy(libelle), min_value=0, max_value=120, initial=donnees.mois(self.instance, cle),
+                help_text=gettext_lazy("En mois ; 0 : ne jamais effacer. Proposé : %(n)s.") % {"n": defaut},
+            )
+
+    def save(self, commit=True):
+        durees = {c: self.cleaned_data[f"duree_{c}"] for c in donnees.REGLES}
+        if durees != {c: donnees.mois(self.instance, c) for c in donnees.REGLES}:
+            self.instance.apercu_valide_le = None  # de nouvelles durées demandent un nouvel aperçu
+        self.instance.durees_donnees = durees
+        return super().save(commit)
+
+
+# Rubriques des réglages : titre, droit, formulaire.
+RUBRIQUES = {
+    "identite": (gettext_lazy("Identité"), "socle.regler_identite", IdentiteForm),
+    "general": (gettext_lazy("Général"), "socle.modifier_instance", GeneralForm),
+    "planning": (gettext_lazy("Planning"), "socle.regler_planning", PlanningForm),
+    "repertoire": (gettext_lazy("Répertoire"), "socle.regler_repertoire", RepertoireForm),
+    "orgues": (gettext_lazy("Orgues"), "socle.regler_orgues", OrguesForm),
+    "emails": (gettext_lazy("E-mails"), "socle.modifier_instance", EmailsForm),
+    "donnees": (gettext_lazy("Données personnelles"), "socle.modifier_instance", DonneesForm),
+}
+
+
+# Dans les deux formulaires suivants, un champ `disabled` garde sa valeur en base quoi que le
+# navigateur envoie : c'est ce qui empêche de donner ou de retirer un droit qu'on n'a pas.
+
+
+class ModeleForm(forms.ModelForm):
+    class Meta:
+        model = Group
+        fields = ["name"]
+        labels = {"name": gettext_lazy("Nom")}
+
+    def __init__(self, *args, acteur, **kwargs):
+        super().__init__(*args, **kwargs)
+        miens = acteur.get_all_permissions()
+        actuels = set(self.instance.permissions.all()) if self.instance.pk else set()
+        self.permissions = {f"droit_{p.pk}": p for p in catalogue()}
+        for nom, permission in self.permissions.items():
+            self.fields[nom] = forms.BooleanField(
+                label=_(permission.name),
+                label_suffix="",
+                required=False,
+                initial=permission in actuels,
+                disabled=code(permission) not in miens,
+            )
+        # Le module des fonctions est chargé à la demande : le socle ne dépend pas de lui au démarrage.
+        from planning.forms import CompetencesInput
+
+        self.fields["fonctions"] = forms.ModelMultipleChoiceField(
+            apps.get_model("planning", "Fonction").objects.all(),
+            label=_("Fonctions données"),
+            help_text=_("Les comptes qui ont ce modèle ont aussi ces fonctions, sans quoi ils ne peuvent pas se proposer."),
+            required=False,
+            widget=CompetencesInput,
+            initial=self.instance.fonctions.all() if self.instance.pk else [],
+        )
+
+    def categories(self):
+        return par_categorie((p, self[nom]) for nom, p in self.permissions.items())
+
+    def _save_m2m(self):
+        super()._save_m2m()
+        self.instance.fonctions.set(self.cleaned_data["fonctions"])
+        self.instance.permissions.set([p for nom, p in self.permissions.items() if self.cleaned_data[nom]])
+
+    def detail(self):
+        return ", ".join(
+            f"{'+' if self.cleaned_data[nom] else '−'} {self.fields[nom].label}"
+            for nom in self.changed_data
+            if nom in self.permissions
+        ) + (_(" ; fonctions : %s") % ", ".join(map(str, self.cleaned_data["fonctions"])) if "fonctions" in self.changed_data else "")
+
+
+class DroitsForm(forms.Form):
+    def __init__(self, *args, cible, acteur, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.cible = cible
+        miens = acteur.get_all_permissions()
+        self.fields["administrateur"] = forms.BooleanField(
+            label=_("Administrateur : tous les droits"),
+            required=False,
+            initial=cible.is_superuser,
+            disabled=not acteur.is_superuser,  # désactivé : la valeur postée est ignorée
+            help_text=_("Seul un administrateur peut en nommer un autre. Les droits ci-dessous ne comptent plus pour lui."),
+        )
+        groupes = set(cible.groups.all())
+        propres = set(cible.user_permissions.all())
+        self.modeles, self.permissions = {}, {}
+        for groupe in Group.objects.order_by("name").prefetch_related("permissions__content_type"):
+            nom = f"modele_{groupe.pk}"
+            self.modeles[nom] = groupe
+            self.fields[nom] = forms.BooleanField(
+                label=groupe.name,
+                required=False,
+                initial=groupe in groupes,
+                disabled=not {code(p) for p in groupe.permissions.all()} <= miens,
+            )
+        for permission in catalogue():
+            nom = f"droit_{permission.pk}"
+            self.permissions[nom] = permission
+            self.fields[nom] = forms.BooleanField(
+                label=_(permission.name), required=False, initial=permission in propres, disabled=code(permission) not in miens
+            )
+
+    def clean(self):
+        if "administrateur" in self.changed_data and not self.cleaned_data["administrateur"] and dernier_administrateur(self.cible):
+            raise ValidationError(_("Il faut au moins un administrateur actif : nommez-en un autre avant de retirer celui-ci."))
+        return super().clean()
+
+    def champs_modeles(self):
+        return [(self[nom], groupe.pk) for nom, groupe in self.modeles.items()]
+
+    def categories(self):
+        """Chaque droit avec les modèles qui le donnent, pour cocher ses droits en choisissant un modèle."""
+        donnes = {g.pk: set(g.permissions.all()) for g in self.modeles.values()}
+        return par_categorie(
+            (p, {"champ": self[nom], "modeles": " ".join(str(pk) for pk, permissions in donnes.items() if p in permissions)})
+            for nom, p in self.permissions.items()
+        )
+
+    def save(self):
+        valeurs = self.cleaned_data
+        if "administrateur" in self.changed_data:
+            self.cible.is_superuser = valeurs["administrateur"]
+            self.cible.save(update_fields=["is_superuser"])
+        self.cible.groups.set([g for nom, g in self.modeles.items() if valeurs[nom]])
+        self.cible.user_permissions.set([p for nom, p in self.permissions.items() if valeurs[nom]])  # après les modèles, qui copient les leurs
+
+    def detail(self):
+        textes = {True: _("oui"), False: _("non")}
+        return ", ".join(f"{self.fields[nom].label} : {textes[self.cleaned_data[nom]]}" for nom in self.changed_data)

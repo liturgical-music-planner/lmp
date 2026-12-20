@@ -1,0 +1,17 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{% translate "Extérieurs" %}{% endblock %}
+{% block h1 %}{% translate "Extérieurs" %}{% endblock %}
+{% block actions %}<a class="b plein" href="{% url 'exterieur_creer' %}">{% translate "Nouvel extérieur" %}</a>{% endblock %}
+{% block contenu %}{% include "socle/_onglets_personnes.html" with ici="exterieurs" %}
+<p>{% translate "Personnes sans compte que vous pouvez affecter à un office." %}</p>
+<ul class="fiches">{% for e in exterieurs %}<li><div class="t"><strong><a class="p" style="{{ e.style }}" href="{% url 'exterieur_modifier' e.pk %}" title="{% translate 'Modifier' %}">{{ e }}</a></strong><span>{% if e.email %}<a href="mailto:{{ e.email }}">{{ e.email }}</a>{% endif %}{% if e.email and e.telephone %} · {% endif %}{{ e.telephone }}</span>
+{% if e.competences.all %}<span>{% translate "Fonctions :" %} {{ e.competences.all|join:", " }}</span>{% endif %}
+{% for l in e.lien_set.all %}<span>{% if l.expire_passe %}{% translate "Lien d'accès expiré." %}{% else %}{% blocktranslate with date=l.expire|date:"j F Y" %}Lien d'accès valable jusqu'au {{ date }}.{% endblocktranslate %}{% endif %}</span>{% endfor %}</div>
+<div class="actions"><form method="post" action="{% url 'exterieur_lien' e.pk %}" {% if e.lien_set.all %}{% confirmer "lien" _("Remplacer ce lien ? L'ancien cessera de marcher.") %}{% endif %}>{% csrf_token %}<button class="b">{% if e.lien_set.all %}{% translate "Remplacer le lien d'accès" %}{% else %}{% translate "Créer un lien d'accès" %}{% endif %}</button></form>
+{% if e.lien_set.all %}<form method="post" action="{% url 'exterieur_revoquer' e.pk %}" {% confirmer "lien" _("Révoquer ce lien ? Il cessera de marcher.") %}>{% csrf_token %}<button class="b">{% translate "Révoquer" %}</button></form>{% endif %}
+{% if perms.socle.exporter_donnees %}<form method="post" action="{% url 'export_exterieur' e.pk %}">{% csrf_token %}<button class="b">{% translate "Exporter les données" %}</button></form>{% endif %}
+{% if e.mineur and perms.planning.gerer_autorisation_mineur %}<a class="b" href="{% url 'autorisation_exterieur' e.pk %}">{% translate "Autorisation" %}</a>{% endif %}
+{% if perms.socle.effacer_donnees_personne %}<a class="b" href="{% url 'depart_exterieur' e.pk %}">{% translate "Anonymiser (départ définitif)" %}</a>{% endif %}
+<a class="b" href="{% url 'exterieur_modifier' e.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'exterieur_supprimer' e.pk as adresse %}{% bouton_supprimer adresse %}</div></li>
+{% empty %}<li class="doux">{% translate "Aucun extérieur pour le moment." %}</li>{% endfor %}</ul>
+{% endblock %}

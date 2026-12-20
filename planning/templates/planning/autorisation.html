@@ -1,0 +1,18 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Autorisation d'un mineur" %}{% endblock %}
+{% block h1 %}{% blocktranslate %}Autorisation de {{ cible }}{% endblocktranslate %}{% endblock %}
+{% block contenu %}
+<p>{% blocktranslate with date=cible.majeur_le|date:"j F Y" %}Mineur jusqu'au {{ date }}. Sans autorisation valable, cette personne ne peut être ni affectée, ni se proposer, ni réserver un orgue.{% endblocktranslate %}</p>
+{% if autorisation %}
+<p>{% if autorisation.retiree_le %}<strong>{% blocktranslate with date=autorisation.retiree_le|date:"j F Y" %}Autorisation retirée le {{ date }}.{% endblocktranslate %}</strong>
+{% else %}<strong>{% translate "Autorisation valable." %}</strong>{% endif %}
+{% blocktranslate with nom=autorisation.responsable contact=autorisation.contact date=autorisation.signee_le|date:"j F Y" %}Responsable : {{ nom }} ({{ contact }}), signée le {{ date }}.{% endblocktranslate %}</p>
+<div class="actions">
+{% if perms.planning.voir_autorisation_mineur and autorisation.fichier %}<a class="b" href="{% url 'autorisation_ouvrir' autorisation.pk %}" target="_blank" rel="noopener">{% translate "Ouvrir le document (inscrit au journal)" %}</a>{% endif %}
+{% if not autorisation.retiree_le %}<form method="post" action="{{ retirer }}">{% csrf_token %}<button class="b">{% translate "Retirer l'accord" %}</button></form>{% endif %}
+</div>
+{% else %}<p>{% translate "Aucune autorisation déposée." %}</p>{% endif %}
+<h2>{% if autorisation %}{% translate "Remplacer le document" %}{% else %}{% translate "Déposer le document signé" %}{% endif %}</h2>
+<form class="carte champs" method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_div }}
+<div class="actions"><button class="b plein">{% translate "Enregistrer" %}</button> <a class="b" href="{% url 'autorisation_modele' %}" target="_blank" rel="noopener">{% translate "Modèle à imprimer" %}</a></div></form>
+{% endblock %}

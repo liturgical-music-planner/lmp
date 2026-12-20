@@ -1,0 +1,45 @@
+{% load i18n static %}{% static 'socle/icones.svg' as icones %}<!doctype html>
+<html lang="fr" style="--marque:{{ instance.couleur }};--sur-marque:{{ instance.texte }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titre %}{{ titre }}{% endblock %} – {{ instance.intitule }}</title>
+{% include "socle/_tete.html" %}<link rel="stylesheet" href="{% static 'socle/style.css' %}">
+<script src="{% static 'socle/socle.js' %}" defer></script>
+<script src="{% static 'socle/htmx-2.0.11.min.js' %}" defer></script>
+</head>
+<body class="{% if not user.is_authenticated %}visiteur{% elif request.COOKIES.menu == 'replie' %}replie{% endif %}">
+<a class="cache" href="#content">{% translate "Aller au contenu" %}</a>
+<header class="barre{% if instance.menu_colore %} coloree{% endif %}">
+<div class="maison entete-{% if user.is_authenticated %}{{ instance.entete }}{% if instance.entete_centre %} centre{% endif %}{% else %}{{ instance.entete_visiteur }}{% if instance.centre_visiteur %} centre{% endif %}{% endif %}"><a href="{% url 'accueil' %}">{% if instance.logo %}<img src="{% url 'logo' %}?{{ instance.logo.name }}" alt=""{% if instance.logo_fond %} class="fond"{% endif %}>{% else %}<svg aria-hidden="true"><use href="{{ icones }}#lmp"/></svg>{% endif %}<span>{{ instance.intitule }}</span></a>
+{% if user.is_authenticated %}<button class="plier" aria-controls="menu" aria-expanded="{% if request.COOKIES.menu == 'replie' %}false{% else %}true{% endif %}" aria-label="{% translate 'Menu complet' %}" title="{% translate 'Réduire ou agrandir le menu' %}" data-menu><svg aria-hidden="true"><use href="{{ icones }}#plier"/></svg></button>{% endif %}</div>
+{% if user.is_authenticated %}
+{# Sur téléphone, ce menu est un volet ouvert par le bouton « Menu » de la barre du bas. #}
+<nav class="nav menu" id="menu" popover aria-label="{% translate 'Menu principal' %}">
+{% for titre, groupe in menu %}{% if titre %}<h2 class="rubrique">{{ titre }}</h2>{% endif %}
+{% for e in groupe %}<a href="{% url e.nom %}{% if e.nom == "planning" %}?view=month{% endif %}" title="{{ e.titre }}"{% if e.ici %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="{{ icones }}#{{ e.nom }}"/></svg><span>{{ e.titre }}</span>{% if e.nom == "notifications" and non_lues %}<b class="n al">{{ non_lues }}</b>{% endif %}</a>
+{% endfor %}{% endfor %}
+<div class="moi"><a href="{% url 'profil' %}" title="{% translate 'Mon profil' %}"><b class="rond" style="{{ user.style }}" aria-hidden="true">{{ user.prenom|slice:":1" }}{{ user.nom|slice:":1" }}</b><span>{{ user }}<small>{% translate "Mon profil" %}</small></span></a>
+<form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button class="plier" aria-label="{% translate 'Se déconnecter' %}" title="{% translate 'Se déconnecter' %}"><svg aria-hidden="true"><use href="{{ icones }}#sortie"/></svg></button></form></div>
+</nav>
+{% endif %}
+</header>
+<main id="content" tabindex="-1">
+{% block tete %}<div class="outil">{% if retour %}{% include "socle/_retour.html" %}{% endif %}<h1>{% block h1 %}{{ titre }}{% endblock %}</h1><div class="actions">{% block actions %}{% endblock %}</div></div>{% endblock %}
+{% if request.double_auth_limite %}<p class="message warning" role="status">{% blocktranslate with date=request.double_auth_limite|date:"j F Y" %}La double authentification sera obligatoire à partir du {{ date }}.{% endblocktranslate %} <a href="{% url 'double_auth_activer' %}">{% translate "Activer maintenant" %}</a></p>{% endif %}
+{% if user.is_authenticated %}<p id="nouvelle-notification" class="message success" role="status" aria-live="polite" hidden data-url="{% url 'notifications_nouvelles' %}" data-derniere="{{ derniere_notification }}" data-modele="{% translate 'Nouvelle notification :' %}"></p>{% endif %}
+{% if user.is_superuser and alerte_sauvegarde %}<p class="message warning" role="status">{{ alerte_sauvegarde }} <a href="{% url 'reglages_sauvegardes' %}">{% translate "Voir les sauvegardes" %}</a></p>{% endif %}
+<div id="messages">{% for message in messages %}<p class="message {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}</div>
+{% block contenu %}{% endblock %}
+</main>
+<footer class="pied"><a href="{% url 'page_mentions' %}">{% translate "Mentions légales" %}</a> · <a href="{% url 'page_donnees' %}">{% translate "Données personnelles" %}</a> · <a href="{% url 'page_cookies' %}">{% translate "Cookies" %}</a></footer>
+<div id="attente" role="status" data-range="{% translate 'Ordre enregistré.' %}" data-texte="{% translate 'Chargement…' %}" data-envoi="{% translate 'Envoi du fichier…' %}" data-examen="{% translate 'Fichier reçu, vérification en cours…' %}" data-trop="{% translate '« NOM » dépasse MAX Mo. L’administrateur peut relever cette limite : Réglages, Répertoire.' %}" data-echec="{% translate 'L’envoi a échoué. Vérifiez la connexion, puis réessayez.' %}"></div>
+<dialog class="fenetre" id="confirmation" aria-labelledby="confirmation-titre" data-oui="{% translate 'Confirmer' %}" data-non="{% translate 'Annuler' %}" data-quitter="{% translate 'Modifications non enregistrées' %}" data-perdre="{% translate 'Si vous quittez cette page maintenant, vos changements seront perdus.' %}" data-rester="{% translate 'Rester sur la page' %}" data-partir="{% translate 'Quitter sans enregistrer' %}" data-enregistrer="{% translate 'Enregistrer' %}" data-prevenir="{% translate 'À prévenir vous-même' %}" data-note="{% translate 'C’est noté' %}"><h2 id="confirmation-titre"></h2><div></div></dialog>
+{% if user.is_authenticated %}
+<nav class="nav bas" aria-label="{% translate 'Menu rapide' %}">
+{% for e in menu.0.1|slice:":3" %}<a href="{% url e.nom %}"{% if e.ici %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="{{ icones }}#{{ e.nom }}"/></svg>{{ e.titre }}</a>
+{% endfor %}<button popovertarget="menu"><svg aria-hidden="true"><use href="{{ icones }}#menu"/></svg>{% translate "Menu" %}{% if non_lues %}<b class="n al">{{ non_lues }}</b>{% endif %}</button>
+</nav>
+{% endif %}
+</body>
+</html>

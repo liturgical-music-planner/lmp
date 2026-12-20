@@ -1,0 +1,3 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block contenu %}<section class="carte"><p>{% translate "Vous avez saisi le lien de la fiche de l'Inventaire national des orgues. Elle remplit le facteur, la composition, les caractéristiques et l'historique ; vous pourrez les corriger ensuite." %}</p>
+<form method="post" action="{% url 'orgue_importer' orgue.pk %}">{% csrf_token %}<input type="hidden" name="remplacer" value="1"><div class="actions"><button class="b plein">{% translate "Oui, importer" %}</button> <a class="b" href="{% url 'orgue' orgue.pk %}">{% translate "Non, plus tard" %}</a></div></form></section>{% endblock %}

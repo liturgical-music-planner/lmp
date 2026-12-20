@@ -1,0 +1,14 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Vos offices" %}{% endblock %}
+{% block h1 %}{% blocktranslate %}Offices de {{ exterieur }}{% endblocktranslate %}{% endblock %}
+{% block contenu %}
+<ul class="fiches">{% for o in offices %}<li><div class="t"><strong>{% if o.annule %}<s>{% endif %}{{ o.debut|date:"l j F Y"|capfirst }}, {{ o.debut|time:"H:i" }} – {{ o.fin|time:"H:i" }} : {{ o }}{% if o.annule %}</s> <b class="e al">{% translate "Annulé" %}</b>{% endif %}</strong>
+<span>{{ o.fonctions|join:", " }}{% if o.lieu %} · {{ o.lieu }}{% if o.lieu.adresse %}, {{ o.lieu.adresse }}{% endif %}{% endif %}</span>
+{% include "planning/_jour_liturgique.html" with j=o.liturgie avec_annee=True %}
+{% if o.equipe %}<p>{% translate "Avec vous :" %} {% for p in o.equipe %}{{ p.titulaire }} <span class="doux">({{ p.fonction }}{% if not p.confirme %}, {% translate "à confirmer" %}{% endif %})</span>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% if o.note %}{{ o.note|linebreaks }}{% endif %}{% for c in o.complements %}{{ c }}{% endfor %}</div></li>
+{% empty %}<li class="doux">{% translate "Aucun office prévu pour le moment." %}</li>{% endfor %}</ul>
+{% if ouverts %}<section class="carte"><h2>{% translate "Postes à pourvoir" %}</h2><ul>{% for p in ouverts %}<li><form class="avec" method="post" action="{% url 'acces_proposer' jeton p.pk %}">{% csrf_token %}<span>{{ p.fonction }}, {{ p.office.debut|date:"j F"}} à {{ p.office.debut|time:"H:i" }} : {{ p.office }}</span>{% if p.propose %}<button class="b" name="propose" value="0">{% translate "Me retirer" %}</button>{% else %}<button class="b" name="propose" value="1">{% translate "Me proposer" %}</button>{% endif %}</form></li>{% endfor %}</ul></section>{% endif %}
+{% for a in ajouts %}{{ a }}{% endfor %}
+<p>{% blocktranslate with date=lien.expire|date:"j F Y" %}Ce lien vous est personnel : ne le transmettez pas. Il est valable jusqu'au {{ date }}.{% endblocktranslate %}</p>
+{% endblock %}

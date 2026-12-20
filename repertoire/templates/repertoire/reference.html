@@ -1,0 +1,8 @@
+{% load i18n %}{# Une ligne de sommaire : numéro, référence ou célébration, puis les deux pages côte à côte (voir `ReferenceForm`). #}
+{{ form.non_field_errors }}<div>{{ form.nature.as_field_group }}</div>
+<div class="par-numero">{{ form.numero.as_field_group }}</div>
+<div class="par-reference">{{ form.reference.as_field_group }}</div>
+<div class="par-celebration">{{ form.celebration.as_field_group }}</div>
+{% if form.premiere %}<div><label for="{{ form.premiere.id_for_label }}">{% translate "Pages" %} :</label>{{ form.premiere.errors }}{{ form.derniere.errors }}
+<div class="de-a">{{ form.premiere }}<span aria-hidden="true">–</span>{{ form.derniere }}</div>
+<div class="helptext">{% translate "De la page, à la page : comptées dans le PDF, pas celles imprimées. Une seule page : laissez la seconde vide. Pas de partition : laissez les deux vides." %}</div></div>{% endif %}

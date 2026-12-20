@@ -1,0 +1,81 @@
+name: lmp
+
+services:
+  base:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lmp
+      POSTGRES_USER: lmp
+      POSTGRES_PASSWORD: ${BASE_MDP:?manque dans .env}
+    volumes:
+      - base:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "lmp"]
+      interval: 5s
+      retries: 20
+
+  app:
+    image: ghcr.io/liturgical-music-planner/lmp:0.1.0-beta
+    restart: unless-stopped
+    depends_on:
+      base:
+        condition: service_healthy
+    environment:
+      CLE_SECRETE: ${CLE_SECRETE:?manque dans .env}
+      BASE_MDP: ${BASE_MDP}
+      URL_PUBLIQUE: ${URL_PUBLIQUE:-http://localhost:8000}
+      FUSEAU: ${FUSEAU:-Europe/Paris}
+      HSTS: ${HSTS:-}
+      REDIRIGER_HTTPS: ${REDIRIGER_HTTPS:-}
+      CSP: ${CSP:-}
+      PROXYS_DE_CONFIANCE: ${PROXYS_DE_CONFIANCE:-}
+      SMTP_HOTE: ${SMTP_HOTE:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_UTILISATEUR: ${SMTP_UTILISATEUR:-}
+      SMTP_MDP: ${SMTP_MDP:-}
+      SMTP_EXPEDITEUR: ${SMTP_EXPEDITEUR:-}
+    ports:
+      - "${ECOUTE:-127.0.0.1:8000}:8000"
+    volumes:
+      - fichiers:/fichiers
+      - sauvegardes:/sauvegardes
+
+  # HTTPS automatique, activé par COMPOSE_PROFILES=https dans .env.
+  https:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [app]
+    configs:
+      - source: caddy
+        target: /etc/caddy/Caddyfile
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certificats:/data
+
+volumes:
+  base:
+  fichiers:
+  sauvegardes:
+  certificats:
+
+configs:
+  # Réglage du proxy HTTPS, avec la page affichée quand l'application redémarre ou est arrêtée.
+  caddy:
+    content: |
+      ${DOMAINE:-localhost} {
+        reverse_proxy app:8000
+        handle_errors {
+          header Content-Type "text/html; charset=utf-8"
+          respond <<HTML
+            <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta http-equiv="refresh" content="15"><title>Indisponible</title>
+            <body style="font-family: sans-serif; max-width: 34rem; margin: 15vh auto; padding: 0 1rem">
+            <h1>Indisponible un instant</h1>
+            <p>L'application redémarre ou est en maintenance. La page se rechargera toute seule.</p>
+            HTML {err.status_code}
+        }
+      }

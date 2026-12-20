@@ -1,0 +1,27 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Mon profil" %}{% endblock %}
+{% block h1 %}{% translate "Mon profil" %}{% endblock %}
+{% block actions %}<a class="b" href="{% url 'abonnement' %}">{% translate "Voir le planning dans mon agenda" %}</a><a class="b" href="{% url 'password_change' %}">{% translate "Changer de mot de passe" %}</a><a class="b" href="{% url 'double_auth' %}">{% translate "Double authentification" %}</a>{% endblock %}
+{% block contenu %}
+<div class="tableau"><div class="col"><form class="blocs" method="post">{% csrf_token %}{{ form.non_field_errors }}
+<section class="carte champs"><h2>{% translate "Coordonnées" %}</h2>
+<div>{{ form.prenom.as_field_group }}</div><div>{{ form.nom.as_field_group }}</div><div>{{ form.telephone.as_field_group }}</div><div>{{ form.telephone_pro.as_field_group }}</div></section>
+<section class="carte champs"><h2>{% translate "Préférences" %}</h2>
+<div>{{ form.debut_semaine.as_field_group }}</div></section>
+<section class="carte champs" data-lot><h2>{% translate "Notifications" %}</h2>
+<div>{{ form.notifications.as_field_group }}</div>{% include "socle/_tout.html" %}
+<div>{{ form.urgentes.as_field_group }}</div></section>
+<div class="actions"><button class="b plein">{% translate "Enregistrer" %}</button></div></form></div>
+<div class="col"><section class="carte"><h2>{% translate "Mon compte" %}</h2>
+<dl class="infos"><dt>{% translate "Nom affiché" %}</dt><dd><span class="p" style="{{ user.style }}">{{ user }}</span></dd>
+<dt>{% translate "Email de connexion" %}</dt><dd>{{ user.email }}</dd>
+{% if user.cree_le %}<dt>{% translate "Compte créé le" %}</dt><dd>{{ user.cree_le|date:"j F Y" }}</dd>{% endif %}
+<dt>{% translate "Fonctions" %}</dt><dd>{{ user.competences.all|join:", "|default:"–" }}</dd>
+{% if user.is_superuser %}<dt>{% translate "Statut" %}</dt><dd><b class="e oui">{% translate "Administrateur" %}</b></dd>{% endif %}
+<dt>{% translate "Modèles de droits" %}</dt><dd>{% for g in user.groups.all %}{{ g.name }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</dd></dl>
+<p class="doux">{% translate "Pour changer votre email, vos fonctions, vos droits ou votre couleur, demandez à un responsable." %}</p></section>
+{% if user.accord_donnees_le %}<section class="carte"><h2>{% translate "Mes données" %}</h2><p>{% blocktranslate with le=user.accord_donnees_le|date:"j F Y" %}Accord donné le {{ le }}.{% endblocktranslate %} <a href="{% url 'page_donnees' %}">{% translate "Voir comment elles sont utilisées" %}</a></p>
+<form method="post" action="{% url 'accord_retirer' %}">{% csrf_token %}<button class="b">{% translate "Retirer mon accord" %}</button></form></section>{% endif %}
+<section class="carte"><h2>{% translate "Exporter mes données" %}</h2><form method="post" action="{% url 'export_profil' %}">{% csrf_token %}<button class="b">{% translate "Télécharger mes données" %}</button></form></section>
+<details class="carte"><summary><h2>{% translate "Ce que je peux faire" %}</h2></summary>{% for titre, noms in droits %}<h3>{{ titre }}</h3><ul>{% for nom in noms %}<li>{{ nom }}</li>{% endfor %}</ul>{% empty %}<p class="doux">{% translate "Aucun droit particulier : vous voyez les offices où l'on vous attend." %}</p>{% endfor %}</details></div></div>
+{% endblock %}

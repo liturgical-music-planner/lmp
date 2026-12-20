@@ -1,0 +1,6 @@
+{% load i18n socle %}{% if texte %}{{ texte|markdown }}{% else %}
+<p>{% translate "L'organisation qui gère ce site utilise vos informations pour organiser le service de la musique liturgique, vous répondre et vous joindre. Les informations demandées sont celles qui sont nécessaires ; les autres sont facultatives." %}</p>
+<p>{% translate "Elles sont lues par les personnes autorisées par l'organisation, pas par des tiers, sauf nos prestataires d'hébergement et d'e-mails." %}</p>
+<p>{% translate "Vous pouvez demander l'accès à vos données, leur correction, leur effacement ou la limitation de leur usage et, selon le cas, vous y opposer. Vous pouvez aussi adresser une réclamation à la CNIL (cnil.fr)." %}</p>{% endif %}
+{% if durees %}<h2>{% translate "Durées de conservation" %}</h2><ul>{% for libelle, duree in durees %}<li>{{ libelle }} : {{ duree }}</li>{% endfor %}</ul>{% endif %}
+<p>{% if instance.dpo_contact %}{% translate "Délégué à la protection des données :" %} {{ instance.dpo_contact }}{% else %}{% translate "Pour exercer vos droits, adressez-vous à l'organisation." %}{% endif %}</p>

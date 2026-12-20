@@ -1,0 +1,8 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Kit de sécurité" %}{% endblock %}
+{% block h1 %}{% translate "Kit de sécurité" %}{% endblock %}
+{% block actions %}<button class="b" data-copier="#codes" data-fait="{% translate 'Codes copiés.' %}" data-echec="{% translate 'La copie a échoué : sélectionnez les codes à la main.' %}">{% translate "Copier" %}</button><button class="b" data-imprimer>{% translate "Imprimer" %}</button><a class="b plein" href="{{ retour }}">{% translate "Terminé" %}</a>{% endblock %}
+{% block contenu %}
+<section class="carte kit"><p>{% blocktranslate with nom=user %}Codes de secours de {{ nom }}. Chacun ne sert qu'une fois, si vous n'avez plus votre téléphone ou votre messagerie. Ils ne seront plus affichés : copiez-les ou imprimez-les, et gardez-les en lieu sûr.{% endblocktranslate %}</p>
+<ul id="codes" class="sans-puce">{% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}</ul><p id="copie" role="status"></p></section>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Activer la double authentification" %}{% endblock %}
+{% block h1 %}{% translate "Activer la double authentification" %}{% endblock %}
+{% block contenu %}
+<form class="carte champs" method="post">{% csrf_token %}
+{% if moyen == "application" %}<p>{% translate "Scannez ce code avec votre application génératrice de codes, ou recopiez la clé, puis saisissez le code affiché." %}</p>
+<div class="qr">{{ qr }}</div><p><code>{{ secret }}</code></p>
+{% else %}<p>{% translate "Un code à 6 chiffres vient d'être envoyé à votre adresse e-mail. Saisissez-le pour terminer." %}</p>{% endif %}
+{{ form.as_div }}
+<div class="actions"><button class="b plein">{% translate "Activer" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

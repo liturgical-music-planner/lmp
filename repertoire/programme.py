@@ -1,0 +1,241 @@
+"""Programme d'un office : qui peut le voir et le composer, formulaire, enregistrement.
+
+On y accède connecté, ou par le lien d'un extérieur : les adresses existent en double, la seconde avec le jeton.
+"""
+
+from dataclasses import dataclass
+from datetime import timedelta
+from functools import wraps
+
+from django.contrib.auth.decorators import login_not_required
+from django.contrib.auth.views import redirect_to_login
+from django.http import Http404
+from django.template.loader import render_to_string
+from django.urls import reverse
+from django.utils.timezone import localdate, now
+from django.utils.translation import gettext as _
+
+from planning.acces import trouver
+from planning.avis import avertir
+from planning.liturgie import ANTICIPEE, calendrier, choix, saison
+from planning.models import Exterieur, Office, Poste
+from socle.droits import journaliser
+from socle.models import Journal, Notification, Utilisateur
+
+from .models import Chant, Lectures, Ligne, Moment, Partition, Programme, ProgrammeType, Temps
+
+LIGNES_MAX = 200
+LIBRE = "custom"  # moment « Personnalisé » : son nom se tape à la main
+
+
+@dataclass
+class Acces:
+    """Une personne, compte ou extérieur, devant un office qu'elle a le droit de voir."""
+
+    office: Office
+    titulaire: Utilisateur | Exterieur
+    jeton: str = ""
+
+    def __post_init__(self):
+        champ = "exterieur" if isinstance(self.titulaire, Exterieur) else "personne"
+        postes = Poste.objects.filter(office=self.office, **{champ: self.titulaire}).select_related("fonction")
+        self.fonctions = [p.fonction for p in postes]
+        self.compose = any(f.compose for f in self.fonctions) or (
+            champ == "personne" and self.titulaire.has_perm("repertoire.composer_programmes")
+        )
+        self.programme = Programme.objects.filter(office=self.office).first()
+
+    @property
+    def visible(self):
+        return bool(self.programme and (self.programme.publie or self.compose))
+
+    @property
+    def telechargeable(self):
+        """Les partitions : à qui est attendu, à qui compose, à qui voit tout le répertoire."""
+        voit = not self.jeton and self.titulaire.has_perm("repertoire.voir_partitions")
+        return self.visible and bool(self.fonctions or self.compose or voit)
+
+    def adresse(self, nom):
+        return reverse(f"{nom}_lien", args=[self.jeton, self.office.pk]) if self.jeton else reverse(nom, args=[self.office.pk])
+
+    @property
+    def adresses(self):
+        return {nom: self.adresse(f"programme_{nom}") for nom in ("composer", "ligne", "chercher", "publier", "depublier", "pdf", "lectures")}
+
+    @property
+    def retour(self):
+        if self.jeton:
+            return f"{reverse('acces', args=[self.jeton])}#program-{self.office.pk}"
+        return reverse("office", args=[self.office.pk])
+
+
+def avec_acces(vue):
+    """Trouve l'office demandé ; 404 si la personne, connectée ou venue par un lien, n'y a pas accès."""
+
+    @login_not_required
+    @wraps(vue)
+    def controlee(request, pk, jeton=""):
+        if jeton:
+            lien = trouver(jeton)
+            if not lien or not lien.exterieur:
+                raise Http404
+            offices = Office.objects.filter(
+                publie=True, fin__gte=now(), pk__in=Poste.objects.filter(exterieur=lien.exterieur).values("office")
+            )
+            titulaire = lien.exterieur
+        elif request.user.is_authenticated:
+            offices, titulaire = Office.objects.visibles(request.user), request.user
+        else:
+            return redirect_to_login(request.get_full_path())
+        office = offices.select_related("type", "lieu").filter(pk=pk).first()
+        if not office:
+            raise Http404
+        return vue(request, Acces(office, titulaire, jeton))
+
+    return controlee
+
+
+def section(request, office, exterieur, jeton):
+    """Programme affiché sur la page d'un office (voir `planning.complements`)."""
+    acces = Acces(office, exterieur or request.user, jeton)
+    if not acces.compose and not acces.visible:
+        # Un extérieur n'a que cette page : lui dire que le programme viendra, sans rien en montrer.
+        return render_to_string("repertoire/_non_publie.html", {"office": office}) if jeton else ""
+    # Un seul lecteur de PDF par page, même quand elle montre plusieurs offices.
+    poser, request.lecteur_pose = not getattr(request, "lecteur_pose", False), True
+    donnees = contexte(acces) | contexte_lectures(acces) | {"poser_lecteur": poser}
+    return render_to_string("repertoire/_programme.html", donnees, request)
+
+
+def contexte_lectures(acces):
+    lectures = Lectures.objects.filter(office=acces.office).first()
+    utiles = lectures or ProgrammeType.objects.filter(type=acces.office.type, lectures=True).exists()
+    return {
+        "acces": acces,
+        "office": acces.office,
+        "lectures": lectures,
+        "montrer_lectures": bool(utiles and (acces.compose or lectures and lectures.texte)),
+    }
+
+
+def contexte(acces):
+    lignes = []
+    if acces.programme:
+        lignes = acces.programme.ligne_set.select_related("moment", "chant", "partition__reference__recueil")
+        lignes = [x for x in lignes if acces.compose or x.chant or x.texte]
+        ouverts = set()
+        if not acces.jeton:
+            ouverts = set(Chant.objects.visibles(acces.titulaire).filter(ligne__in=lignes).values_list("pk", flat=True))
+        for avant, x in zip([None, *lignes], lignes):
+            x.lien = x.chant_id in ouverts
+            x.suite = bool(avant and x.nom_moment and avant.nom_moment == x.nom_moment)  # le moment n'est pas répété
+    return {"acces": acces, "office": acces.office, "programme": acces.programme, "lignes": lignes}
+
+
+# Composition : une ligne en cours de saisie est une `Ligne` sans identifiant.
+
+
+def depart(acces, copier=None):
+    """Lignes à afficher : celles du programme copié, du programme enregistré, ou du programme type."""
+    source = copier or acces.programme
+    if source:
+        return list(source.ligne_set.select_related("moment", "chant", "partition"))
+    modele = ProgrammeType.objects.filter(type=acces.office.type).first()
+    return [Ligne(moment=m) for m in modele.moments.all()] if modele else [Ligne()]
+
+
+def partition_commune(chant):
+    """Partition choisie par défaut : la première qui n'est réservée à aucune fonction."""
+    return chant.partition_set.filter(etat=Partition.Etat.PUBLIEE, fonctions=None).first()
+
+
+def lues(donnees):
+    """Lignes envoyées par le formulaire, dans l'ordre. Un identifiant inconnu compte comme vide."""
+    colonnes = [donnees.getlist(nom) for nom in ("moment", "song", "score", "text", "custom")]
+    n = len(colonnes[0])
+    if n > LIGNES_MAX or any(len(c) != n for c in colonnes):
+        raise ValueError
+    moments, chants, partitions = (
+        {str(o.pk): o for o in modele.filter(pk__in=[v for v in valeurs if v.isdecimal() and len(v) < 10])}
+        for modele, valeurs in zip(
+            (Moment.objects, Chant.objects, Partition.objects.filter(etat=Partition.Etat.PUBLIEE)), colonnes
+        )
+    )
+    lignes = []
+    for moment, chant, partition, texte, libre in zip(*colonnes):
+        x = Ligne(moment=moments.get(moment), chant=chants.get(chant), texte=texte.strip()[:300])
+        x.libre = libre.strip()[:100] if moment == LIBRE else ""
+        partition = partitions.get(partition)
+        x.partition = partition if partition and x.chant and partition.chant_id == x.chant.pk else None
+        if x.nom_moment or x.chant or x.texte:
+            lignes.append(x)
+    return lignes
+
+
+def valeurs(lignes):
+    return [(x.moment_id, x.libre, x.chant_id, x.partition_id, x.texte) for x in lignes]
+
+
+def ecrire(lignes):
+    return ", ".join(f"{x.nom_moment} {x.chant or x.texte}".strip() for x in lignes) or "–"
+
+
+def enregistrer(acces, acteur, lignes, version, publier):
+    """Remplace tout le programme. Renvoie False, sans rien écrire, si quelqu'un l'a changé entre-temps."""
+    programme, _nouveau = Programme.objects.select_for_update().get_or_create(office=acces.office)
+    if str(programme.version) != version:
+        return False
+    anciennes = list(programme.ligne_set.select_related("moment", "chant"))
+    change = valeurs(lignes) != valeurs(anciennes)
+    if change:
+        niveau = Journal.Niveau.WARNING if programme.est_passe else Journal.Niveau.DEBUG
+        detail = _("Avant : %(avant)s. Après : %(apres)s.") % {"avant": ecrire(anciennes), "apres": ecrire(lignes)}
+        journaliser(acces.titulaire, _("Modification : programme"), acces.office.resume(), detail, niveau, "repertoire")
+        programme.ligne_set.all().delete()
+        for n, x in enumerate(lignes):
+            x.programme, x.ordre = programme, n
+        Ligne.objects.bulk_create(lignes)
+    deja = programme.publie
+    programme.publie = deja or publier
+    programme.version += 1
+    programme.save()
+    if programme.publie and not deja:
+        journaliser(acces.titulaire, _("Publication : programme"), acces.office.resume(), module="repertoire")
+    if programme.publie and (change or not deja):
+        prevenir(acteur, acces.office, _("Programme des chants modifié : %s") if deja else _("Programme des chants publié : %s"))
+    return True
+
+
+def prevenir(acteur, office, texte):
+    postes = office.poste_set.exclude(personne=None).select_related("personne")
+    avertir(acteur, {(p.personne, office) for p in postes}, texte, genre=Notification.Genre.REPERTOIRE)
+
+
+def copiables(acces):
+    """Programmes récents d'offices que la personne voit : même type d'abord."""
+    if acces.jeton:
+        offices = Office.objects.filter(publie=True, pk__in=Poste.objects.filter(exterieur=acces.titulaire).values("office"))
+    else:
+        offices = Office.objects.visibles(acces.titulaire)
+    programmes = Programme.objects.filter(office__in=offices).exclude(office=acces.office)
+    if acces.jeton or not acces.titulaire.has_perm("repertoire.composer_programmes"):
+        programmes = programmes.filter(publie=True)
+    programmes = programmes.select_related("office__type").order_by("-office__debut")
+    meme = list(programmes.filter(office__type=acces.office.type)[:20])
+    return meme + list(programmes.exclude(office__type=acces.office.type)[:10])
+
+
+def jour_liturgique(office):
+    """Jour célébré à cet office ; pour une messe anticipée, celui du lendemain."""
+    jour = localdate(office.debut)
+    demain = jour + timedelta(days=1)
+    jours = calendrier(jour, demain)
+    if office.celebration == ANTICIPEE:
+        return jours[demain]
+    return choix(jours[jour], jours[demain]).get(office.celebration, jours[jour])
+
+
+def temps_du_jour(office):
+    """Une messe anticipée suit le temps du lendemain."""
+    jour = localdate(office.debut) + timedelta(days=office.celebration == ANTICIPEE)
+    return Temps.objects.filter(saison=saison(jour))

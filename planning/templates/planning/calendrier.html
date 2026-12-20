@@ -1,0 +1,13 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{% translate "Calendrier liturgique" %}{% endblock %}
+{% block h1 %}{% if vue == "annee" %}{{ debut.year }}{% elif vue == "mois" %}{{ debut|date:"F Y"|capfirst }}{% else %}{% blocktranslate with du=debut|date:"j F" au=fin|date:"j F Y" %}Semaine du {{ du }} au {{ au }}{% endblocktranslate %}{% endif %}{% endblock %}
+{% block actions %}{% periode vue debut fin precedent suivant %}
+<a class="b plein" href="{% url 'celebration_creer' %}">{% translate "Nouvelle célébration" %}</a>{% endblock %}
+{% block contenu %}
+{% include "planning/_vues_calendrier.html" %}
+{% if vue == "semaine" %}<div class="cal sem7">{% for j, l in jours %}{% include "planning/_case_calendrier.html" with dedans=True nom_jour=True complet=True %}{% endfor %}</div>
+{% elif vue == "mois" %}{% for m, semaines in mois %}<div class="cal"><div class="noms" aria-hidden="true">{% for j in semaine %}<span>{{ j|date:"l"|capfirst }}</span>{% endfor %}</div>{% for s in semaines %}{% for j, l, dedans in s %}{% include "planning/_case_calendrier.html" %}{% endfor %}{% endfor %}</div>{% endfor %}
+{% else %}<div class="annee">{% for m, semaines in mois %}<section class="carte"><h2><a href="?date={{ m|date:'Y-m-d' }}">{{ m|date:"F"|capfirst }}</a></h2>
+<div class="mini"><span class="noms" aria-hidden="true">{% for j in semaine %}<span>{{ j|date:"D"|slice:":1"|upper }}</span>{% endfor %}</span>{% for s in semaines %}{% for j, l, dedans in s %}{% if dedans %}<a class="{{ l.couleur }}{% if l.preseance <= 7 %} fete{% endif %}{% if j == aujourdhui %} auj{% endif %}" href="?view=week&amp;date={{ j|date:'Y-m-d' }}" title="{{ j|date:'l j F' }} : {{ l.nom }} ({{ l.get_couleur_display }})" aria-label="{{ j|date:'j F' }} : {{ l.nom }}, {{ l.get_couleur_display }}">{{ j.day }}</a>{% else %}<span></span>{% endif %}{% endfor %}{% endfor %}</div></section>{% endfor %}</div>
+<p class="doux">{% translate "Le trait sous chaque jour est la couleur liturgique ; en gras, les solennités et les fêtes du Seigneur. Cliquer sur un jour ouvre sa semaine." %}</p>{% endif %}
+{% endblock %}

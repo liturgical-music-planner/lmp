@@ -1,0 +1,8 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Mot de passe oublié" %}{% endblock %}
+{% block h1 %}{% translate "Mot de passe oublié" %}{% endblock %}
+{% block contenu %}
+{% if smtp %}<form class="carte champs" method="post">{% csrf_token %}{{ form.as_div }}<div class="actions"><button class="b plein">{% translate "Recevoir un lien" %}</button></div></form>
+{% else %}<p>{% translate "Demandez un nouveau lien d'accès à un responsable." %}</p>{% endif %}
+<p><a class="b" href="{% url 'connexion' %}">{% translate "Retour" %}</a></p>
+{% endblock %}

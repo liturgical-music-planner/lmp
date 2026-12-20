@@ -1,0 +1,8 @@
+{% extends "socle/base.html" %}{% load i18n static %}
+{% block titre %}{% translate "Recueils" %}{% endblock %}
+{% block h1 %}{% translate "Répertoire" %}{% endblock %}
+{% block actions %}{% if perms.repertoire.gerer_repertoire %}<a class="b plein" href="{% url 'recueil_creer' %}">{% translate "Nouveau recueil" %}</a>{% endif %}{% endblock %}
+{% block contenu %}{% include "repertoire/_onglets.html" with ici="recueils" %}
+<ul class="fiches">{% for r in recueils %}<li><a class="rang" href="{% url 'recueil' r.pk %}"><span class="t"><b>{{ r }}</b><span>{{ r.sigle }} · {% blocktranslate count n=r.nombre %}{{ n }} chant{% plural %}{{ n }} chants{% endblocktranslate %}</span></span>{% if r.fichier %}<span class="e">{% translate "Scanné" %}</span>{% endif %}<svg aria-hidden="true"><use href="{% static 'socle/icones.svg' %}#fleche"/></svg></a></li>
+{% empty %}<li class="doux">{% translate "Aucun recueil pour le moment." %}</li>{% endfor %}</ul>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{% translate "Notifications" %}{% endblock %}
+{% block h1 %}{% translate "Notifications" %}{% endblock %}
+{% block actions %}{% if derniere %}{% if non_lues %}<form method="post" action="{% url 'notifications_tout' %}">{% csrf_token %}<input type="hidden" name="jusqua" value="{{ derniere.pk }}"><button class="b" name="geste" value="lue">{% translate "Tout marquer comme lu" %}</button></form>{% endif %}
+<form method="post" action="{% url 'notifications_tout' %}" {% confirmer "vider_notifications" _("Supprimer toutes vos notifications, même non lues ?") %}>{% csrf_token %}<input type="hidden" name="jusqua" value="{{ derniere.pk }}"><button class="b al" name="geste" value="supprimer">{% translate "Tout supprimer" %}</button></form>{% endif %}{% endblock %}
+{% block contenu %}
+<nav class="onglets" aria-label="{% translate 'Notifications affichées' %}"><a href="?"{% if not seulement_non_lues %} aria-current="page"{% endif %}>{% translate "Toutes" %}</a><a href="?view=unread"{% if seulement_non_lues %} aria-current="page"{% endif %}>{% translate "Non lues" %}{% if non_lues %} ({{ non_lues }}){% endif %}</a></nav>
+<ul class="fiches avis">{% for n in page %}<li class="{{ n.lue|yesno:'lue,nouvelle' }}"><div class="t">{% if n.lien %}<a href="{% url 'notification_ouvrir' n.pk %}">{{ n.texte|linebreaksbr }}</a>{% else %}{{ n.texte|linebreaksbr }}{% endif %}
+<span>{% if not n.lue %}<b class="e oui">{% translate "Non lue" %}</b> {% endif %}{% with e=n.etat %}{% if e %}<b class="e {{ e.0 }}">{{ e.1 }}</b> {% endif %}{% endwith %}{{ n.date|date:"j F Y, H:i" }}</span></div>
+<form class="actions" method="post" action="{% url 'notification_agir' n.pk %}">{% csrf_token %}{% if n.lue %}<button class="b" name="geste" value="non_lue">{% translate "Marquer non lue" %}</button>{% else %}<button class="b" name="geste" value="lue">{% translate "Marquer lue" %}</button>{% endif %}<button class="b al" name="geste" value="supprimer">{% translate "Supprimer" %}</button></form></li>
+{% empty %}<li class="doux">{% if seulement_non_lues %}{% translate "Aucune notification non lue." %}{% else %}{% translate "Aucune notification." %}{% endif %}</li>{% endfor %}</ul>
+<p class="actions">{% if page.has_previous %}<a class="b" href="?{% if seulement_non_lues %}view=unread&amp;{% endif %}page={{ page.previous_page_number }}">{% translate "Plus récent" %}</a>{% endif %}
+{% if page.has_next %}<a class="b" href="?{% if seulement_non_lues %}view=unread&amp;{% endif %}page={{ page.next_page_number }}">{% translate "Plus ancien" %}</a>{% endif %}</p>
+{% endblock %}

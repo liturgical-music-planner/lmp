@@ -1,0 +1,20 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Annuaire" %}{% endblock %}
+{% block h1 %}{% translate "Annuaire" %}{% endblock %}
+{% block contenu %}
+<form class="ligne" data-annuaire>
+<input type="search" name="q" value="{{ q }}" data-filtre-liste placeholder="{% translate 'Nom, e-mail, téléphone…' %}" aria-label="{% translate 'Rechercher' %}">
+<div class="choix"><label class="pilule"><input type="checkbox" data-tous{% if not types %} checked{% endif %}>{% translate "Tous" %}</label>{% for cle, libelle in disponibles %}<label class="pilule"><input type="checkbox" name="types" value="{{ cle }}"{% if cle in types %} checked{% endif %}>{{ libelle }}</label>{% endfor %}</div>
+<button class="b">{% translate "Filtrer" %}</button>
+</form>
+<ul class="fiches" data-liste>
+{% for f in fiches %}
+<li><div class="t">
+<strong>{{ f.nom }}</strong>{% if f.doublon %} <b class="e" title="{% translate 'Probablement la même personne' %}">{% translate "doublon probable" %}</b>{% endif %}
+<span>{% for libelle, url in f.liens %}{% if url %}<a class="e" href="{{ url }}">{{ libelle }}</a>{% else %}<b class="e">{{ libelle }}</b>{% endif %} {% endfor %}</span>
+<span>{% for e in f.emails %}<a href="mailto:{{ e }}">{{ e }}</a> {% endfor %}{% for t in f.telephones %}<a href="tel:{{ t|cut:' ' }}">{{ t }}</a> {% endfor %}</span>
+</div></li>
+{% empty %}<li class="doux">{% translate "Aucun résultat." %}</li>
+{% endfor %}
+</ul>
+{% endblock %}

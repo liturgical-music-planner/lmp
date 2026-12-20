@@ -1,0 +1,654 @@
+from datetime import date, datetime, time, timedelta
+from uuid import uuid4
+
+from django import forms
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.forms.utils import from_current_timezone
+from django.utils.timezone import localtime, now
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy, ngettext
+
+from socle.forms import ChampLangues as ChampLanguesSocle
+from socle.forms import NomsUrl, PastilleUnique, Pastilles
+from socle.models import Instance, Utilisateur, trier
+
+from .liturgie import ANTICIPEE, anticipee_par_defaut, calendrier
+from .models import DUREE, LANGUES, Absence, Candidature, Exterieur, Fonction, Office, Poste, TypeOffice
+
+JOUR_MIN, JOUR_MAX = date(1900, 1, 1), date(2200, 12, 31)
+
+
+def rang(jour):
+    return (jour.day - 1) // 7
+
+
+PERSONNALISEE = "personnalisee"
+UNITES = [("jour", gettext_lazy("jours")), ("semaine", gettext_lazy("semaines")), ("mois", gettext_lazy("mois"))]
+
+
+def regle_personnalisee(debut, jour, n, unite, jours, mensuel):
+    """Le jour fait-il partie d'une série « tous les n jours, semaines ou mois » qui commence le jour `debut` ?"""
+    if jour < debut:
+        return False
+    if unite == "jour":
+        return (jour - debut).days % n == 0
+    if unite == "semaine":
+        semaines = ((jour - timedelta(days=jour.weekday())) - (debut - timedelta(days=debut.weekday()))).days // 7
+        return semaines % n == 0 and jour.weekday() in (jours or {debut.weekday()})
+    if ((jour.year - debut.year) * 12 + jour.month - debut.month) % n:
+        return False
+    if mensuel == "date":
+        return jour.day == debut.day
+    if jour.weekday() != debut.weekday():
+        return False
+    if mensuel == "dernier":
+        return (jour + timedelta(days=7)).month != jour.month
+    return rang(jour) == rang(debut)
+
+
+# Pour chaque répétition : le jour `j` fait-il partie de la série qui commence le jour `d` ?
+REPETITIONS = {
+    "jour": (gettext_lazy("Tous les jours"), lambda d, j: True),
+    "sauf_dimanche": (gettext_lazy("Du lundi au samedi"), lambda d, j: j.weekday() != 6),
+    "semaine": (gettext_lazy("Chaque semaine, le même jour"), lambda d, j: (j - d).days % 7 == 0),
+    "quinzaine": (gettext_lazy("Une semaine sur deux, le même jour"), lambda d, j: (j - d).days % 14 == 0),
+    "rang": (
+        gettext_lazy("Chaque mois, au même rang (ex. 1er dimanche)"),
+        lambda d, j: j.weekday() == d.weekday() and rang(j) == rang(d),
+    ),
+    "dernier": (
+        gettext_lazy("Chaque mois, le dernier (ex. dernier dimanche)"),
+        lambda d, j: j.weekday() == d.weekday() and (j + timedelta(days=7)).month != j.month,
+    ),
+}
+
+
+def champ_date(label, **options):
+    return forms.DateField(
+        label=label,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        validators=[MinValueValidator(JOUR_MIN), MaxValueValidator(JOUR_MAX)],
+        **options,
+    )
+
+
+def champ_heure(label, **options):
+    return forms.TimeField(
+        label=label, widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"), **options
+    )
+
+
+class BesoinsForm(forms.ModelForm):
+    """Ajoute un nombre de personnes par fonction."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        actuels = self.instance.besoins() if self.instance.pk else {}
+        self.fonctions = {f"besoin_{f.pk}": f for f in Fonction.objects.all()}
+        for nom, fonction in self.fonctions.items():
+            self.fields[nom] = forms.IntegerField(
+                label=fonction.nom, min_value=0, max_value=50, initial=actuels.get(fonction, 0)
+            )
+
+    def principaux(self):
+        return [c for c in self.visible_fields() if c.name not in self.fonctions and c.name != "suivants"]
+
+    def equipe(self):
+        return [self[nom] for nom in self.fonctions]
+
+    def besoins_changes(self):
+        return {f: self.cleaned_data[nom] for nom, f in self.fonctions.items() if nom in self.changed_data}
+
+
+class ChampLangues(ChampLanguesSocle):
+    def __init__(self, **options):
+        super().__init__(LANGUES.items(), principales=6, **options)
+
+
+def si_vide(valeur=None):
+    """Le même texte sous chaque champ qui, laissé vide, reprend celui du type."""
+    return _("Si vide : celui du type") if valeur is None else _("Si vide : celui du type (%s)") % valeur
+
+
+def heritage(t):
+    """{champ d'un office: texte d'aide} pour ce type."""
+    besoins = {f"besoin_{f.pk}": n for f, n in t.besoins().items()}
+    return {
+        "titre": si_vide(t),
+        "duree": si_vide(t.duree),
+        "lieu": si_vide(t.lieu or _("aucun")),
+        "langues": si_vide(", ".join(str(LANGUES.get(c, c)) for c in t.langues.split()) or _("aucune")),
+    } | {f"besoin_{f.pk}": si_vide(besoins.get(f"besoin_{f.pk}", 0)) for f in Fonction.objects.all()}
+
+
+class TypeForm(BesoinsForm):
+    langues = ChampLangues()
+
+    class Meta:
+        model = TypeOffice
+        fields = ["nom", "pluriel", "groupe", "affichage", "duree", "lieu", "langues", "choix_celebration"]
+        widgets = {"affichage": PastilleUnique}
+
+    def save(self):
+        type_office = super().save()
+        type_office.regler_besoins(self.besoins_changes())
+        return type_office
+
+
+class TransfertForm(forms.Form):
+    """Fait passer tous les offices d'un type à un autre."""
+
+    vers = forms.ModelChoiceField(TypeOffice.objects, label=gettext_lazy("Nouveau type"))
+    garder_nom = forms.BooleanField(label_suffix="", required=False, initial=True)
+    confirmer = forms.BooleanField(label_suffix="")
+
+    def __init__(self, *args, type_office, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.type = type_office
+        self.offices = Office.objects.filter(type=type_office)
+        n = self.offices.count()
+        self.fields["vers"].queryset = TypeOffice.objects.exclude(pk=type_office.pk)
+        self.fields["garder_nom"].label = _("Garder « %s » comme titre des offices qui n'en ont pas") % type_office
+        self.fields["confirmer"].label = (
+            ngettext("Je confirme le transfert de %d office", "Je confirme le transfert de %d offices", n) % n
+        )
+
+    def save(self):
+        """Renvoie le nombre d'offices transférés. Les équipes, horaires et lieux restent ceux de chaque office."""
+        if self.cleaned_data["garder_nom"]:
+            self.offices.filter(titre="").update(titre=self.type.nom)
+        return self.offices.update(type=self.cleaned_data["vers"])
+
+
+class FusionForm(forms.Form):
+    """Fait passer à une autre fonction tout ce qui dépend de celle-ci."""
+
+    vers = forms.ModelChoiceField(Fonction.objects, label=gettext_lazy("Nouvelle fonction"))
+    supprimer = forms.BooleanField(label_suffix="", required=False, initial=True)
+    confirmer = forms.BooleanField(label_suffix="")
+
+    def __init__(self, *args, fonction, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fonction = fonction
+        self.fields["vers"].queryset = Fonction.objects.exclude(pk=fonction.pk)
+        self.fields["supprimer"].label = _("Supprimer ensuite « %s »") % fonction
+        nombres = {
+            "postes": fonction.poste_set.count(),
+            "types": fonction.besointype_set.count(),
+            "personnes": fonction.personnes.count() + fonction.exterieurs.count(),
+        }
+        self.fields["confirmer"].label = (
+            _("Je confirme le transfert : %(personnes)d personne(s), %(postes)d poste(s) d'offices, %(types)d type(s) d'office")
+            % nombres
+        )
+
+    def save(self):
+        ancienne, nouvelle = self.fonction, self.cleaned_data["vers"]
+        nouvelle.personnes.add(*ancienne.personnes.all())
+        nouvelle.exterieurs.add(*ancienne.exterieurs.all())
+        ancienne.personnes.clear()
+        ancienne.exterieurs.clear()
+        ancienne.poste_set.update(fonction=nouvelle)
+        for besoin in ancienne.besointype_set.select_related("type"):
+            besoin.type.regler_besoins({ancienne: 0, nouvelle: besoin.nombre + besoin.type.besoins().get(nouvelle, 0)})
+        deja = Candidature.objects.filter(fonction=nouvelle)
+        for c in ancienne.candidature_set.all():
+            if deja.filter(office=c.office_id, personne=c.personne_id, exterieur=c.exterieur_id).exists():
+                c.delete()
+            else:
+                c.fonction = nouvelle
+                c.save()
+        nouvelle.inclut.add(*ancienne.inclut.exclude(pk=nouvelle.pk))
+        for f in ancienne.incluse_dans.exclude(pk=nouvelle.pk):
+            f.inclut.add(nouvelle)
+        for relation in Fonction._meta.related_objects:  # ce que d'autres modules relient à une fonction
+            if relation.many_to_many and relation.related_model._meta.app_label != "planning":
+                for objet in getattr(ancienne, relation.get_accessor_name()).all():
+                    getattr(objet, relation.field.name).add(nouvelle)
+                    getattr(objet, relation.field.name).remove(ancienne)
+        if self.cleaned_data["supprimer"]:
+            ancienne.delete()
+
+
+class OfficeCreationForm(BesoinsForm):
+    date = champ_date(gettext_lazy("Date"))
+    heure = champ_heure(gettext_lazy("Heure"))
+    duree = forms.IntegerField(
+        label=gettext_lazy("Durée en minutes"),
+        required=False,
+        validators=DUREE,
+    )
+    langues = ChampLangues()
+    repetition = forms.ChoiceField(
+        label=gettext_lazy("Répéter"),
+        required=False,
+        choices=[
+            ("", gettext_lazy("Ne pas répéter")),
+            *((cle, texte) for cle, (texte, _r) in REPETITIONS.items()),
+            (PERSONNALISEE, gettext_lazy("Personnalisé (réglages plus bas)")),
+        ],
+    )
+    jusqu_au = champ_date(
+        gettext_lazy("Jusqu'au"), required=False, help_text=gettext_lazy("Un an au plus après la date.")
+    )
+    occurrences = forms.IntegerField(
+        label=gettext_lazy("Ou après"),
+        required=False,
+        min_value=1,
+        max_value=366,
+        help_text=gettext_lazy("offices. La série s'arrête à la première des deux limites."),
+    )
+    intervalle = forms.IntegerField(
+        label=gettext_lazy("Tous les"),
+        required=False,
+        min_value=1,
+        max_value=99,
+        help_text=gettext_lazy("Répétition personnalisée."),
+    )
+    unite = forms.ChoiceField(
+        label=gettext_lazy("Tous les (unité)"), required=False, choices=UNITES, widget=PastilleUnique
+    )
+    jours_semaine = forms.MultipleChoiceField(
+        label=gettext_lazy("Jours de la semaine"),
+        required=False,
+        choices=enumerate(
+            [gettext_lazy(j) for j in ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")]  # noqa: F821
+        ),
+        widget=Pastilles,
+        help_text=gettext_lazy("Aucun : le jour de la première date."),
+    )
+    mensuel = forms.ChoiceField(
+        label=gettext_lazy("Chaque mois"),
+        required=False,
+        choices=[
+            ("date", gettext_lazy("Le même jour du mois (ex. le 12)")),
+            ("rang", gettext_lazy("Le même jour de la semaine (ex. le 2e dimanche)")),
+            ("dernier", gettext_lazy("Le dernier (ex. le dernier dimanche)")),
+        ],
+        widget=PastilleUnique,
+    )
+    moments = forms.ModelMultipleChoiceField(
+        None,
+        label=gettext_lazy("Programme"),
+        required=False,
+    )
+
+    anticipee = forms.BooleanField(
+        label=gettext_lazy("Messe anticipée"),
+        label_suffix="",
+        required=False,
+        help_text=gettext_lazy(
+            "Le samedi soir et les veilles de solennité, célébrer la messe du lendemain. Sans effet les autres jours."
+        ),
+    )
+
+    class Meta:
+        model = Office
+        fields = ["type", "date", "heure", "duree", "lieu", "titre", "langues", "note", "anticipee", "repetition", "jusqu_au"]
+
+    def __init__(self, *args, **kwargs):
+        from repertoire.models import Moment  # le planning ne dépend du répertoire que pour ce choix
+
+        super().__init__(*args, **kwargs)
+        self.fields["moments"].queryset = Moment.objects.all()
+        for champ in self.fonctions:  # vide : le besoin du type
+            self.fields[champ].required, self.fields[champ].initial = False, None
+        choisi = str(self["type"].value() or "")
+        type_office = TypeOffice.objects.filter(pk=choisi).first() if choisi.isdecimal() else None
+        aides = heritage(type_office) if type_office else {}
+        for champ in ("titre", "duree", "lieu", "langues", *self.fonctions):
+            self.fields[champ].help_text = aides.get(champ) or si_vide()
+        self.aide_programme = self.defauts()[type_office.pk]["aides"]["moments"] if type_office else si_vide()
+
+    def moments_choisis(self):
+        """Dans l'ordre envoyé par le formulaire ; `creation.js` remplit la liste avec celui du type."""
+        envoyes = self.data.getlist("moments") if self.is_bound else []
+        connus = {str(m.pk): m for m in self.fields["moments"].queryset}
+        return [connus[pk] for pk in envoyes if pk in connus]
+
+    def moments_groupes(self):
+        return self.fields["moments"].queryset.model.par_etiquette()
+
+    def moments_tous(self):
+        return self.fields["moments"].queryset.all()
+
+    REPETITION = ("repetition", "jusqu_au", "occurrences", "intervalle", "unite", "jours_semaine", "mensuel")
+
+    def principaux(self):
+        return [c for c in super().principaux() if c.name not in (*self.REPETITION, "moments")]
+
+    def repetition_ouverte(self):
+        """Les réglages personnalisés restent dépliés quand ils servent."""
+        return self["repetition"].value() == PERSONNALISEE
+
+    def defauts(self):
+        """Pour chaque type, les textes d'aide et l'ordre du programme, que `creation.js` suit selon le type choisi."""
+        from repertoire.models import ProgrammeType
+
+        programmes = {p.type_id: list(p.moments) for p in ProgrammeType.objects.all()}
+        return {
+            t.pk: {
+                "aides": heritage(t)
+                | {"moments": si_vide(", ".join(m.nom for m in programmes.get(t.pk, [])) or _("aucun"))},
+                "programme": [m.pk for m in programmes.get(t.pk, [])],
+            }
+            for t in TypeOffice.objects.all()
+        }
+
+    def clean(self):
+        d = super().clean()
+        if self.errors:
+            return d
+        dates = [d["date"]]
+        if d["repetition"]:
+            dates = self.dates(d["date"], d["jusqu_au"], d["occurrences"], self.regle(d), d["repetition"] != PERSONNALISEE)
+        serie = uuid4() if len(dates) > 1 else None
+        liturgie = calendrier(dates[0], dates[-1] + timedelta(days=1)) if d["anticipee"] and d["type"].choix_celebration else {}
+        d["moments"] = self.ordre_propre(d["type"], d["moments"])
+        self.offices = []
+        for jour in dates:
+            office = Office(
+                type=d["type"],
+                titre=d["titre"],
+                lieu=d["lieu"] or d["type"].lieu,
+                langues=d["langues"] or d["type"].langues,
+                note=d["note"],
+                serie=serie,
+            )
+            office.placer(jour, d["heure"], d["duree"] or d["type"].duree)
+            if liturgie and anticipee_par_defaut(liturgie[jour], liturgie[jour + timedelta(days=1)]):
+                office.celebration = ANTICIPEE
+            self.offices.append(office)
+        return d
+
+    def ordre_propre(self, type_office, moments):
+        """L'ordre choisi ; rien s'il est celui du type, que le programme suivra à son ouverture."""
+        from repertoire.models import ProgrammeType
+
+        envoyes = self.data.getlist("moments")
+        moments = sorted(moments, key=lambda m: envoyes.index(str(m.pk)))
+        modele = ProgrammeType.objects.filter(type=type_office).first()
+        return [] if modele and moments == list(modele.moments) else moments
+
+    def regle(self, d):
+        if d["repetition"] != PERSONNALISEE:
+            return REPETITIONS[d["repetition"]][1]
+        n, unite = d["intervalle"] or 1, d["unite"] or "semaine"
+        jours = {int(j) for j in d["jours_semaine"]}
+        mois = d["mensuel"] or "date"
+        return lambda debut, j: regle_personnalisee(debut, j, n, unite, jours, mois)
+
+    def dates(self, debut, fin, occurrences, retenu, strict):
+        if not (fin or occurrences):
+            raise ValidationError({"jusqu_au": _("Indiquez la fin de la répétition.")})
+        limite = debut + timedelta(days=366)
+        if fin and not debut <= fin <= limite:
+            raise ValidationError({"jusqu_au": _("Cette date doit suivre la première, d'un an au maximum.")})
+        # Personnalisée : la série commence à la première date retenue, qui peut suivre celle saisie.
+        if strict and not retenu(debut, debut):
+            raise ValidationError({"date": _("La première date ne correspond pas à la répétition choisie.")})
+        jours = (debut + timedelta(days=n) for n in range(((fin or limite) - debut).days + 1))
+        retenues = [jour for jour in jours if retenu(debut, jour)]
+        return retenues[:occurrences] if occurrences else retenues
+
+    def save(self):
+        from repertoire.models import Ligne, Programme
+
+        Office.objects.bulk_create(self.offices)
+        d = self.cleaned_data
+        besoins = d["type"].besoins() | {f: d[nom] for nom, f in self.fonctions.items() if d[nom] is not None}
+        Poste.objects.bulk_create(
+            Poste(office=office, fonction=fonction)
+            for office in self.offices
+            for fonction, nombre in besoins.items()
+            for _i in range(nombre)
+        )
+        if d["moments"]:  # sinon le programme se crée à l'ouverture, depuis le programme type
+            programmes = Programme.objects.bulk_create(Programme(office=office) for office in self.offices)
+            Ligne.objects.bulk_create(
+                Ligne(programme=p, ordre=n, moment=m) for p in programmes for n, m in enumerate(d["moments"], 1)
+            )
+        return self.offices
+
+
+class OfficeForm(BesoinsForm):
+    date = champ_date(gettext_lazy("Date"))
+    heure = champ_heure(gettext_lazy("Heure"))
+    duree = forms.IntegerField(label=gettext_lazy("Durée en minutes"), validators=DUREE)
+    langues = ChampLangues()
+
+    class Meta:
+        model = Office
+        fields = ["type", "date", "heure", "duree", "lieu", "titre", "langues", "note"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["titre"].help_text = si_vide(self.instance.type)
+        debut = localtime(self.instance.debut)
+        self.initial |= {"date": debut.date(), "heure": debut.time(), "duree": self.instance.duree}
+        if self.instance.serie:
+            self.fields["suivants"] = champ_suivants(gettext_lazy("Reporter ces changements sur les suivants de la série"))
+
+    def defauts(self):
+        return {t.pk: {"aides": {"titre": si_vide(t)}} for t in TypeOffice.objects.all()}
+
+    def clean(self):
+        # À lire avant que l'office ne change de date.
+        self.suivants = list(self.instance.suivants()) if self.data.get("suivants") else []
+        d = super().clean()
+        if self.errors:
+            return d
+        self.instance.placer(d["date"], d["heure"], d["duree"])
+        # Seul ce qui change est reporté : les autres particularités de chaque office restent.
+        changes = set(self.changed_data)
+        for office in self.suivants:
+            for nom in changes & {"type", "titre", "lieu", "langues", "note"}:
+                setattr(office, nom, d[nom])
+            if changes & {"date", "heure", "duree"}:
+                debut = localtime(office.debut)
+                office.placer(
+                    debut.date() + (d["date"] - self.initial["date"]),
+                    d["heure"] if "heure" in changes else debut.time(),
+                    d["duree"] if "duree" in changes else office.duree,
+                )
+        return d
+
+    def save(self):
+        besoins = self.besoins_changes()
+        self.offices = [super().save(), *self.suivants]
+        self.retires = []
+        for office in self.offices:
+            office.save()
+            self.retires += office.regler_besoins(besoins)
+        if {"date", "heure"} & set(self.changed_data) and Instance.objects.get().mode_affectation != Instance.Mode.OFFICE:
+            # La date a changé : chacun doit confirmer à nouveau.
+            Poste.objects.filter(office__in=self.offices).exclude(personne=None).update(confirme=False)
+        return self.instance
+
+
+def champ_suivants(label):
+    return forms.BooleanField(label=label, label_suffix="", required=False)
+
+
+class SuppressionForm(forms.Form):
+    """Pour un office d'une série : une date, la suite, ou tout. Plusieurs dates demandent une seconde vérification."""
+
+    UN, SUIVANTS, TOUS = "un", "suivants", "tous"
+
+    portee = forms.ChoiceField(label=gettext_lazy("Supprimer"), widget=PastilleUnique, initial=UN)
+    confirmer = forms.BooleanField(
+        label=gettext_lazy("Je confirme la suppression de plusieurs offices"), label_suffix="", required=False
+    )
+
+    def __init__(self, *args, office, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.lots = {
+            self.UN: [office],
+            self.SUIVANTS: [office, *office.suivants()],
+            self.TOUS: list(Office.objects.filter(serie=office.serie, fin__gt=now())),  # le passé reste
+        }
+        textes = {self.UN: _("Cet office"), self.SUIVANTS: _("Lui et les suivants (%d)"), self.TOUS: _("Toute la série à venir (%d)")}
+        self.fields["portee"].choices = [
+            (cle, textes[cle] % len(lot) if "%" in textes[cle] else textes[cle]) for cle, lot in self.lots.items()
+        ]
+
+    def clean(self):
+        d = super().clean()
+        if not self.errors and len(self.lots[d["portee"]]) > 1 and not d["confirmer"]:
+            raise ValidationError({"confirmer": _("Cochez cette case pour supprimer plusieurs offices.")})
+        return d
+
+    def offices(self):
+        return self.lots[self.cleaned_data["portee"]]
+
+
+class ConfirmationForm(forms.Form):
+    confirmer = forms.BooleanField(label_suffix="")
+
+    def __init__(self, *args, texte, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["confirmer"].label = texte
+
+
+class ChoixPersonne(forms.Select):
+    """Liste déroulante où chaque personne garde sa couleur."""
+
+    VACANT = "--p:#c0271f;--t:#ffffff"
+
+    def __init__(self):
+        super().__init__({"class": "personne", "data-teinte": ""})
+        self.styles = {}
+
+    def get_context(self, name, value, attrs):
+        return super().get_context(name, value, {**(attrs or {}), "style": self.styles.get(value, self.VACANT)})
+
+    def create_option(self, name, value, *args, **kwargs):
+        option = super().create_option(name, value, *args, **kwargs)
+        option["attrs"]["style"] = self.styles.get(value, self.VACANT)
+        return option
+
+
+class AffectationForm(forms.Form):
+    """Choisir qui tient un poste : volontaires d'abord, puis comptes actifs et extérieurs."""
+
+    # La valeur affichée est renvoyée aussi : un poste resté tel quel n'efface pas ce qu'un autre responsable a changé.
+    titulaire = forms.ChoiceField(required=False, widget=ChoixPersonne, show_hidden_initial=True)
+
+    def __init__(self, *args, poste, bloquants, alertes, equipe=False, **kwargs):
+        """`equipe` : toute l'équipe est réglée en même temps, les doublons se contrôlent alors sur l'ensemble."""
+        super().__init__(*args, auto_id=f"poste_{poste.pk}_%s", prefix=f"poste{poste.pk}" if equipe else None, **kwargs)
+        self.poste = poste
+        if equipe:
+            self.fields["titulaire"].widget.attrs |= {"form": "equipe", "data-fonction": poste.fonction_id}
+        autres = Poste.objects.none() if equipe else Poste.objects.filter(office=poste.office_id).exclude(pk=poste.pk)
+        if Instance.objects.get().double_poste:  # mais jamais deux fois le même
+            autres = autres.filter(fonction=poste.fonction_id)
+        volontaires = [c.personne for c in poste.candidatures().exclude(personne=None).select_related("personne")]
+        # La personne en place reste proposée, même si elle a perdu la fonction ou son compte.
+        personnes = poste.fonction.competents(Utilisateur).filter(is_active=True)
+        personnes = personnes | Utilisateur.objects.filter(pk=poste.personne_id)
+        personnes = personnes.exclude(pk__in=autres.exclude(personne=None).values("personne"))
+        exterieurs = poste.fonction.competents(Exterieur) | Exterieur.objects.filter(pk=poste.exterieur_id)
+        exterieurs = exterieurs.exclude(pk__in=autres.exclude(exterieur=None).values("exterieur"))
+        self.titulaires = {f"u{p.pk}": p for p in trier(personnes)} | {f"e{e.pk}": e for e in trier(exterieurs)}
+        actuel = poste.titulaire
+        self.indisponibles = [
+            f"{t} ({', '.join(bloquants[t])})" for t in self.titulaires.values() if t in bloquants and t != actuel
+        ]
+        self.titulaires = {cle: t for cle, t in self.titulaires.items() if t not in bloquants or t == actuel}
+        groupes = {_("Volontaires"): [], _("Utilisateurs"): [], _("Extérieurs"): []}
+        for cle, titulaire in self.titulaires.items():
+            groupe = (
+                _("Volontaires") if titulaire in volontaires else _("Utilisateurs") if cle[0] == "u" else _("Extérieurs")
+            )
+            groupes[groupe].append((cle, " – ".join([str(titulaire), *alertes.get(titulaire, [])])))
+        self.fields["titulaire"].choices = [("", _("À pourvoir")), *((g, c) for g, c in groupes.items() if c)]
+        self.fields["titulaire"].widget.styles = {cle: t.style for cle, t in self.titulaires.items()}
+        self.fields["titulaire"].label = poste.fonction.nom
+        self.alertes = bloquants.get(actuel, []) + alertes.get(actuel, [])
+        self.initial["titulaire"] = next((cle for cle, t in self.titulaires.items() if t == actuel), "")
+
+    def champ(self):
+        return self["titulaire"].as_widget() + self["titulaire"].as_hidden({"form": "equipe"}, only_initial=True)
+
+    def choisi(self):
+        return self.titulaires.get(self.cleaned_data["titulaire"])
+
+
+class CompetencesInput(Pastilles):
+    template_name = "planning/competences.html"
+
+    def optgroups(self, *args):
+        self.inclusions = {f.pk: [i.pk for i in f.inclut.all()] for f in Fonction.objects.prefetch_related("inclut")}
+        return super().optgroups(*args)
+
+    def create_option(self, name, value, *args, **kwargs):
+        option = super().create_option(name, value, *args, **kwargs)
+        option["attrs"]["data-inclut"] = " ".join(map(str, self.inclusions.get(value.value, [])))
+        return option
+
+
+class CompetencesForm(NomsUrl, forms.Form):
+    noms_url = {"competences": "roles"}
+    competences = forms.ModelMultipleChoiceField(
+        Fonction.objects.all(),
+        label=gettext_lazy("Fonctions"),
+        required=False,
+        widget=CompetencesInput,
+    )
+
+
+class PublicationForm(NomsUrl, forms.Form):
+    noms_url = {"du": "from", "au": "to"}
+    du = champ_date(gettext_lazy("Du"))
+    au = champ_date(gettext_lazy("Au"))
+
+    def clean(self):
+        d = super().clean()
+        if not self.errors and d["au"] < d["du"]:
+            raise ValidationError({"au": _("Cette date doit suivre la première.")})
+        return d
+
+
+class SuppressionPeriodeForm(PublicationForm):
+    type = forms.ModelMultipleChoiceField(TypeOffice.objects, label=gettext_lazy("Types d'office"), widget=Pastilles)
+    field_order = ["type"]
+
+
+class AbsenceForm(forms.ModelForm):
+    du = champ_date(gettext_lazy("Du"))
+    heure_debut = champ_heure(
+        gettext_lazy("À partir de"), required=False, help_text=gettext_lazy("Vide : dès le début de la journée.")
+    )
+    au = champ_date(gettext_lazy("Au"), required=False, help_text=gettext_lazy("Vide : le même jour."))
+    heure_fin = champ_heure(
+        gettext_lazy("Jusqu'à"), required=False, help_text=gettext_lazy("Vide : jusqu'à la fin de la journée.")
+    )
+
+    class Meta:
+        model = Absence
+        fields = ["personne", "du", "heure_debut", "au", "heure_fin", "motif"]
+
+    def __init__(self, *args, pour_autrui, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["personne"].queryset = actifs = Utilisateur.objects.filter(is_active=True)
+        self.fields["personne"].choices = [(p.pk, p) for p in trier(actifs)]
+        if not pour_autrui:
+            del self.fields["personne"]
+
+    def clean(self):
+        d = super().clean()
+        if self.errors:
+            return d
+        du, au = d["du"], d["au"] or d["du"]
+        # Comparer à None : minuit est une heure valable.
+        debut = datetime.combine(du, time.min if d["heure_debut"] is None else d["heure_debut"])
+        if d["heure_fin"] is None:
+            fin = datetime.combine(au + timedelta(days=1), time.min)
+        else:
+            fin = datetime.combine(au, d["heure_fin"])
+        if fin <= debut:
+            raise ValidationError(_("La fin doit suivre le début."))
+        self.instance.debut, self.instance.fin = from_current_timezone(debut), from_current_timezone(fin)
+        return d

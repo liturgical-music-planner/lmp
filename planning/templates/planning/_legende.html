@@ -1,0 +1,11 @@
+{% load i18n %}<ul class="legende" aria-label="{% translate 'Légende' %}">
+<li><span class="p vide">{% translate "À pourvoir" %}</span></li>
+<li><span class="p att exemple">{% translate "Prénom" %}</span> {% translate "pas encore confirmé" %}</li>
+{% if perms.planning.affecter %}<li><span class="p exemple charge">{% translate "Prénom" %}</span> {% translate "charge à vérifier" %}</li>
+{% endif %}<li><span class="p exemple brouillon">{% translate "Prénom" %}</span> {% translate "brouillon" %}</li>
+{% if en_mois %}<li><span class="plus">+2</span> {% translate "le reste de l'équipe" %}</li>
+<li><a class="autre chg">15:00</a> {% translate "horaire inhabituel" %}</li>
+<li><span class="carre"></span> {% translate "aucun poste prévu" %}</li>{% endif %}
+<li><span class="carre auj"></span> {% translate "aujourd'hui" %}</li>
+<li><span class="p exemple passe">{% translate "Prénom" %}</span> {% translate "passé" %}</li>
+</ul>

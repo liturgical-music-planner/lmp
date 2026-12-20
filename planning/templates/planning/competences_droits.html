@@ -1,0 +1,10 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{{ titre }}{% endblock %}
+{% block h1 %}{{ titre }}{% endblock %}
+{% block contenu %}
+<form class="carte champs" method="post">{% csrf_token %}
+{% for c in form.cleaned_data.competences %}<input type="hidden" name="roles" value="{{ c.pk }}">{% endfor %}
+{% if octroyer %}<p>{% blocktranslate %}Ces fonctions portent des droits que {{ personne }} n'a pas encore :{% endblocktranslate %}</p><ul>{% for p in octroyer %}<li>{{ p.name }}</li>{% endfor %}</ul>{% endif %}
+{% if retirer %}<p>{% blocktranslate %}Ces droits venaient des fonctions retirées et aucune fonction restante ne les porte :{% endblocktranslate %}</p><ul>{% for p in retirer %}<li>{{ p.name }}</li>{% endfor %}</ul>{% endif %}
+<div class="actions"><button class="b" name="droits" value="oui">{% translate "Enregistrer les fonctions et ajuster les droits" %}</button> <button class="b" name="droits" value="non">{% translate "Enregistrer les fonctions seulement" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

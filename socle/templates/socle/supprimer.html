@@ -1,0 +1,6 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Supprimer" %}{% endblock %}
+{% block h1 %}{% if titre %}{{ titre }}{% else %}{% blocktranslate %}Supprimer « {{ objet }} » ?{% endblocktranslate %}{% endif %}{% endblock %}
+{% block contenu %}{% if detail %}<p>{{ detail }}</p>{% endif %}
+<form class="carte champs" method="post">{% csrf_token %}{{ form.as_div }}<div class="actions"><button class="b danger">{{ bouton|default:_("Supprimer") }}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

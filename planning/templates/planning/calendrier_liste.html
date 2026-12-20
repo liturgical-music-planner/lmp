@@ -1,0 +1,14 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{% translate "Calendrier liturgique" %}{% endblock %}
+{% block h1 %}{% blocktranslate %}Célébrations {{ annee }}{% endblocktranslate %}{% endblock %}
+{% block actions %}<div class="groupe"><a class="b" href="?year={{ annee|add:-1 }}">← {{ annee|add:-1 }}</a><a class="b" href="?year={{ annee|add:1 }}">{{ annee|add:1 }} →</a></div><a class="b plein" href="{% url 'celebration_creer' %}">{% translate "Nouvelle célébration" %}</a>{% endblock %}
+{% block contenu %}
+{% include "planning/_vues_calendrier.html" with vue="liste" %}
+<p>{% translate "Les dimanches, les temps liturgiques et la Semaine sainte sont calculés. Les solennités, fêtes et mémoires ci-dessous sont à vous : modifiez, supprimez ou ajoutez librement." %}</p>
+<form class="ligne" method="post" action="{% url 'calendrier_importer' %}">{% csrf_token %}<button class="b">{% translate "Importer le calendrier de base" %}</button>
+<span class="doux t">{% translate "Calendrier romain général et propre de France. L'import ajoute ce qui manque, y compris ce que vous avez supprimé, et ne change pas vos modifications." %}</span></form>
+<ul class="fiches">{% for normale, retenue, c in lignes %}<li><span class="signet {{ c.couleur }}" aria-hidden="true"></span><div class="t"><strong>{{ c }}</strong>
+<span>{{ c.get_rang_court }} · {{ c.get_couleur_display }} · {% if retenue %}{{ retenue|date:"l j F" }}{% if retenue != normale %} ({% blocktranslate with d=normale|date:"j F" %}reportée du {{ d }}{% endblocktranslate %}){% endif %}{% else %}{% if normale %}{{ normale|date:"l j F" }}, {% endif %}{% translate "omise cette année" %}{% endif %}</span></div>
+<div class="actions"><a class="b" href="{% url 'celebration_modifier' c.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'celebration_supprimer' c.pk as adresse %}{% bouton_supprimer adresse %}</div></li>
+{% empty %}<li class="doux">{% translate "Aucune célébration : importez le calendrier de base pour commencer." %}</li>{% endfor %}</ul>
+{% endblock %}

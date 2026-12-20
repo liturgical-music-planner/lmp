@@ -1,0 +1,1 @@
+{% include "django/forms/widgets/input.html" %}{% if widget.attrs.id %}<datalist id="{{ widget.attrs.id }}_liste">{% for s in widget.suggestions %}<option value="{{ s }}">{% endfor %}</datalist>{% endif %}

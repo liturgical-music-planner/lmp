@@ -1,0 +1,198 @@
+"""PDF d'un programme pour une personne : page de garde avec sommaire, puis ses partitions dans l'ordre."""
+
+import logging
+from io import BytesIO
+
+from django.utils.formats import date_format
+from django.utils.timezone import localdate, localtime
+from django.utils.translation import gettext as _
+from fpdf import FPDF
+from pypdf import PdfReader, PdfWriter, Transformation
+
+from planning.liturgie import calendrier, choix
+from socle.feuille import GRIS, POLICES, Feuille
+from socle.models import Instance, Utilisateur
+
+from .models import Partition
+from .pdf import assembler, pages
+
+
+def partitions(acces, lignes):
+    """Pour chaque chant : la sienne, sinon celle de sa fonction dans cet office, sinon celle du programme."""
+    chants = [x.chant_id for x in lignes if x.chant_id]
+    toutes = Partition.objects.filter(chant__in=chants).select_related("reference__recueil")
+    miennes, reservees = {}, {}
+    if isinstance(acces.titulaire, Utilisateur):
+        miennes = {p.chant_id: p for p in toutes.filter(proprietaire=acces.titulaire).order_by("pk")}  # la plus récente
+    for p in toutes.filter(etat=Partition.Etat.PUBLIEE, fonctions__in=acces.fonctions).order_by("-pk"):
+        reservees[p.chant_id] = p
+    return [x.chant_id and (miennes.get(x.chant_id) or reservees.get(x.chant_id) or x.partition) for x in lignes]
+
+
+def feuilles(partition):
+    """Un fichier perdu ou abîmé ne prive pas des autres partitions : la page de garde le signale."""
+    if not partition:
+        return []
+    try:
+        return list(PdfReader(assembler(pages(partition))).pages)  # l'erreur éventuelle survient ici, à la copie
+    except Exception:  # pypdf laisse passer des erreurs de toutes sortes
+        logging.getLogger(__name__).exception("Partition %s illisible", partition.pk)
+        return []
+
+
+def lignes_du_programme(acces):
+    lignes = acces.programme.ligne_set.select_related("moment", "chant", "partition__reference__recueil").prefetch_related("chant__reference_set__recueil")
+    return [x for x in lignes if x.chant or x.texte]
+
+
+def references(chant):
+    """« Sigle numéro » dans chaque recueil où le chant figure."""
+    return ", ".join(str(r) for r in chant.reference_set.all())
+
+
+def disposer(contenus, avant, aere):
+    """Pour chaque partition : (pages blanches à mettre avant, numéro de sa première page).
+
+    `aere` : une partition de deux pages ou plus commence sur une page paire, à gauche d'une double page,
+    pour qu'on la lise face à face ; sans cela, aucune page blanche n'est ajoutée.
+    """
+    numero, sortie = avant + 1, []
+    for contenu in contenus:
+        blanche = int(aere and len(contenu) > 1 and numero % 2 == 1)
+        numero += blanche
+        sortie.append((blanche, numero))
+        numero += len(contenu)
+    return sortie
+
+
+def livret(acces, mode="simple"):
+    """`mode` : « livret » (doubles pages face à face, pages blanches permises), « simple » ou « garde » (programme seul)."""
+    lignes = lignes_du_programme(acces)
+    contenus = [[] if mode == "garde" else feuilles(p) for p in partitions(acces, lignes)]
+
+    def garde_pour(avant):
+        debuts = None if mode == "garde" else [d if c else None for (_b, d), c in zip(disposer(contenus, avant, mode == "livret"), contenus)]
+        return PdfReader(page_de_garde(acces, lignes, debuts, avant))
+
+    garde = garde_pour(1)
+    if len(garde.pages) > 1:  # le sommaire déborde : les numéros se décalent
+        garde = garde_pour(len(garde.pages))
+    ecrit, sortie, blanches = PdfWriter(), BytesIO(), set()
+    for page in garde.pages:
+        ecrit.add_page(page)
+    for x, contenu, (blanche, _debut) in zip(lignes, contenus, disposer(contenus, len(garde.pages), mode == "livret")):
+        if contenu:
+            for _i in range(blanche):
+                blanches.add(len(ecrit.pages))
+                ecrit.add_blank_page(contenu[0].mediabox.width, contenu[0].mediabox.height)
+            debut = len(ecrit.pages)
+            for page in contenu:
+                ecrit.add_page(page)
+            ecrit.add_outline_item(f"{x.nom_moment} – {x.chant}" if x.nom_moment else str(x.chant), debut)
+    numeroter(ecrit, len(garde.pages), blanches)
+    ecrit.write(sortie)
+    sortie.seek(0)
+    return sortie
+
+
+PASTILLE = 34, 18  # points
+
+
+def numeroter(ecrit, avant, blanches=()):
+    """Numéro de chaque page de partition, celui du sommaire, dans une pastille en haut à droite."""
+    feuilles = ecrit.pages[avant:]
+    if not feuilles:
+        return
+    largeur, hauteur = PASTILLE
+    pdf = FPDF(unit="pt", format=PASTILLE)
+    pdf.add_font("Figtree", "B", POLICES / "Figtree-Bold.ttf")
+    pdf.set_margin(0)
+    pdf.set_auto_page_break(False)
+    pdf.set_font("Figtree", "B", 11)
+    for numero in range(avant + 1, avant + 1 + len(feuilles)):
+        pdf.add_page()
+        with pdf.local_context(fill_opacity=0.65):
+            pdf.set_fill_color(40)
+            # À la moitié juste de la hauteur, fpdf2 n'arrondit plus.
+            pdf.rect(0, 0, largeur, hauteur, style="F", round_corners=True, corner_radius=hauteur * 0.49)
+        pdf.set_text_color(255)
+        pdf.cell(largeur, hauteur, str(numero), align="C")
+    for n, (feuille, pastille) in enumerate(zip(feuilles, PdfReader(BytesIO(bytes(pdf.output()))).pages), avant):
+        if n in blanches:
+            continue
+        try:
+            feuille.merge_transformed_page(pastille, coin(feuille))
+        except Exception:  # pypdf laisse passer des erreurs de toutes sortes : mieux vaut une page sans numéro
+            logging.getLogger(__name__).exception("Page impossible à numéroter")
+
+
+def coin(feuille):
+    """Place la pastille en haut à droite de la page telle qu'on la voit : recadrée, tournée, à toute échelle."""
+    cadre, tour = feuille.cropbox, feuille.rotation % 360
+    l, h = float(cadre.width), float(cadre.height)  # noqa: E741
+    vue_l, vue_h = (h, l) if tour in (90, 270) else (l, h)
+    echelle = min(vue_l, vue_h) / 595  # taille constante par rapport à une page A4
+    marge = 12 * echelle
+    place = Transformation().scale(echelle)
+    place = place.translate(vue_l - marge - PASTILLE[0] * echelle, vue_h - marge - PASTILLE[1] * echelle)
+    decale = {90: (l, 0), 180: (l, h), 270: (0, h)}.get(tour, (0, 0))
+    return place.rotate(tour).translate(*decale).translate(float(cadre.left), float(cadre.bottom))
+
+
+def page_de_garde(acces, lignes, debuts, avant):
+    """`avant` : nombre de pages de la garde elle-même. `debuts` : première page de chaque partition (None : pas de partition) ; None pour un programme seul."""
+    instance, office = Instance.objects.get(), acces.office
+    montre = lambda element: element not in instance.garde_sans  # noqa: E731
+    pdf = Feuille(str(office))
+    if montre("logo"):
+        pdf.logo(instance)
+    if montre("organisation"):
+        pdf.ecrire(instance.intitule, 11, gris=GRIS)
+    pdf.ecrire(str(office), 24, "B")
+    debut = localtime(office.debut)
+    pdf.ecrire(date_format(debut, "l j F Y, H:i").capitalize(), 13)
+    if montre("lieu") and office.lieu:
+        pdf.ecrire(str(office.lieu), 11, gris=GRIS)
+    if montre("celebration"):
+        jour = localdate(office.debut)
+        demain = jour.fromordinal(jour.toordinal() + 1)
+        jours = calendrier(jour, demain)
+        possibles = choix(jours[jour], jours[demain])
+        pdf.ecrire(possibles.get(office.celebration, possibles[""]).nom, 11, gris=GRIS)
+    if montre("personne") and acces.fonctions:
+        pdf.ecrire(f"{acces.titulaire}, {', '.join(str(f) for f in acces.fonctions)}", 11, gris=GRIS)
+    pdf.ln(7)
+
+    for n, x in enumerate(lignes):
+        debut = debuts and debuts[n]
+        if pdf.get_y() > pdf.h - 36:  # une ligne ne se coupe pas entre deux pages
+            pdf.add_page()
+        pdf.set_draw_color(215)
+        pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
+        pdf.ln(2)
+        haut = pdf.get_y()
+        pdf.set_font("Figtree", "", 10)
+        pdf.set_text_color(GRIS)
+        pdf.multi_cell(42, 5.2, x.nom_moment, align="L", new_x="LMARGIN", new_y="NEXT")
+        bas = pdf.get_y()
+        if x.chant and debuts is not None:
+            pdf.set_xy(pdf.w - pdf.r_margin - 16, haut)
+            pdf.set_text_color(0)
+            pdf.set_font("Figtree", "B", 11)
+            pdf.cell(16, 5.2, str(debut) if debut else "–", align="R")
+        textes = [(str(x.chant or x.texte), 11, "B" if x.chant else "", 0)]
+        if x.chant:
+            textes.append((x.chant.signature if montre("auteurs") else "", 9, "", GRIS))
+            textes.append((references(x.chant), 9, "", GRIS))
+            textes.append((x.texte, 10, "", 0))
+            textes.append(("" if debut or debuts is None else _("Pas de partition dans ce fichier."), 9, "", GRIS))
+        pdf.set_y(haut)
+        for texte, taille, style, gris in textes:
+            if texte:
+                pdf.set_x(pdf.l_margin + 46)
+                pdf.set_font("Figtree", style, taille)
+                pdf.set_text_color(gris)
+                largeur = pdf.w - pdf.r_margin - 20 - pdf.get_x()
+                pdf.multi_cell(largeur, taille * 0.47, texte, align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_y(max(bas, pdf.get_y()) + 2)
+    return BytesIO(bytes(pdf.output()))

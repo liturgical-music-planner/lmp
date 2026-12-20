@@ -1,0 +1,1 @@
+{% load i18n %}<th scope="row"{% if date < aujourdhui %} class="passe"{% endif %} rowspan="{{ hauteur }}" title="{{ liturgie.nom }}"><span>{% include "planning/_signet.html" with l=liturgie %}<span>{{ date|date:"D j"|capfirst }}{% if fete %}<small>{{ liturgie.nom }}</small>{% endif %}</span></span></th>

@@ -1,0 +1,13 @@
+# Seul ce qui sert à l'application entre dans l'image.
+*
+!config
+!socle
+!planning
+!repertoire
+!orgues
+!manage.py
+!requirements.txt
+!compose.yaml
+!LICENSE
+**/__pycache__
+setup

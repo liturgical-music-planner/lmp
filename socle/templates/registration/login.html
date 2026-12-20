@@ -1,0 +1,7 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Connexion" %}{% endblock %}
+{% block h1 %}{% translate "Connexion" %}{% endblock %}
+{% block contenu %}
+<form class="carte champs" method="post">{% csrf_token %}{{ form.as_div }}<input type="hidden" name="next" value="{{ next }}">
+<div class="actions"><button class="b plein">{% translate "Se connecter" %}</button> <a class="b" href="{% url 'password_reset' %}">{% translate "Mot de passe oublié ?" %}</a></div></form>
+{% endblock %}

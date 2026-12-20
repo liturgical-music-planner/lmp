@@ -1,0 +1,40 @@
+{% extends "socle/base.html" %}{% load i18n static socle %}{% static 'socle/icones.svg' as icones %}
+{% block titre %}{% translate "Accueil" %}{% endblock %}
+{% block tete %}<div class="tete"><span class="signet {{ liturgie.couleur }}" role="img" aria-label="{{ liturgie.get_couleur_display }}"></span>
+<div><h1>{{ aujourdhui|date:"l j F"|capfirst }}</h1>{# Du 17 au 24 décembre, le nom liturgique est la date elle-même. #}{% with titre=aujourdhui|date:"l j F"|capfirst %}{% if liturgie.nom != titre %}<p>{{ liturgie.nom }}</p>{% endif %}{% endwith %}</div>
+<div class="actions"><a class="b" href="{% url 'abonnement' %}">{% translate "Voir le planning dans mon agenda" %}</a></div></div>{% endblock %}
+{% block contenu %}
+<div class="tableau"><div class="col">
+{% recap_semaine %}
+<section class="carte"><h2>{% translate "Votre réponse est attendue" %} <b class="n{% if attendus %} at{% endif %}">{{ attendus|length }}</b></h2>
+{% if attendus %}<ul>{% for p in attendus %}<li class="rang rep">{% include "planning/_date.html" with d=p.office.debut %}
+<a class="t" href="{% url 'office' p.office_id %}"><b>{% blocktranslate with office=p.office heure=p.office.debut|time:"H:i" %}{{ office }} à {{ heure }}{% endblocktranslate %}</b><span>{{ p.fonction }}</span></a>{% if p.urgent %}<b class="e al">{{ p.urgent }}</b>{% endif %}
+<form class="actions" method="post" action="{% url 'poste_repondre' p.pk %}" aria-label="{{ p.office }}, {{ p.office.debut|date:'l j F' }}, {{ p.fonction }}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'accueil' %}"><button class="b oui" name="reponse" value="oui">{% translate "Je viens" %}</button><button class="b" name="reponse" value="non">{% translate "Pas disponible" %}</button></form></li>
+{% endfor %}</ul>{% else %}<p class="doux">{% translate "Aucune réponse en attente." %}</p>{% endif %}</section>
+<section class="carte"><h2>{% translate "Vos sept prochains jours" %}</h2>
+<div class="sept">{% for jour, l, postes in semaine %}<div><header title="{{ l.nom }}">{% include "planning/_signet.html" %}{{ jour|date:"D j"|capfirst }}</header>
+<p>{% for p in postes %}<a class="puce{% if not p.confirme and not p.office.annule %} at{% endif %}" href="{% url 'office' p.office_id %}" title="{{ p.fonction }}"><b>{{ p.office.debut|time:"H:i" }}</b>{% if p.office.annule %}<s>{{ p.office }}</s> {% translate "Annulé" %}{% else %}{{ p.office }}{% if not p.confirme %} <span aria-hidden="true">?</span><span class="cache">{% translate "à confirmer" %}</span>{% endif %}{% endif %}</a>
+{% empty %}<span class="doux">{% translate "Libre" %}</span>{% endfor %}</p></div>{% endfor %}</div></section>
+{% if suivants %}<section class="carte"><h2>{% translate "Vos offices suivants" %}</h2>
+<ul>{% for p in suivants %}<li><a class="rang" href="{% url 'office' p.office_id %}">{% include "planning/_date.html" with d=p.office.debut %}<span class="t"><b>{{ p.office }}</b><span>{{ p.office.debut|date:"j F, H:i" }} · {{ p.fonction }}</span></span>{% if p.office.annule %}<b class="e al">{% translate "Annulé" %}</b>{% endif %}<svg aria-hidden="true"><use href="{{ icones }}#fleche"/></svg></a></li>{% endfor %}</ul></section>{% endif %}
+</div><div class="col">
+{% if prochain %}{% with o=prochain.office %}<a class="carte suite" href="{% url 'office' o.pk %}"><h2>{% translate "Votre prochain service" %}</h2>
+<p class="gros">{% if semaine.0.0 == prochain.jour %}{% translate "Aujourd'hui" %}{% elif semaine.1.0 == prochain.jour %}{% translate "Demain" %}{% else %}{{ o.debut|date:"l j F"|capfirst }}{% endif %} {% blocktranslate with heure=o.debut|time:"H:i" %}à {{ heure }}{% endblocktranslate %}</p>
+<p>{{ o }}{% if o.lieu %}, {{ o.lieu }}{% endif %}. {% translate "Votre poste :" %} {{ prochain.fonction|lower }}.</p>
+{% if equipe %}<p class="avec">{% for p in equipe %}<span>{{ p.fonction }} {% if p.titulaire %}<span class="p{% if not p.confirme %} att{% endif %}" style="{{ p.titulaire.style }}">{{ p.titulaire }}</span>{% else %}<span class="p vide">{% translate "À pourvoir" %}</span>{% endif %}</span>{% endfor %}</p>{% endif %}</a>{% endwith %}{% endif %}
+{% if montrer_vacants %}<section class="carte"><h2>{% translate "Postes à pourvoir" %} <b class="n{% if urgents %} al{% elif vacants %} at{% endif %}">{{ vacants|length }}</b></h2>
+{% if vacants %}<ul>{% for p in vacants|slice:":4" %}<li><a class="rang" href="{% url 'office' p.office_id %}">{% include "planning/_date.html" with d=p.office.debut %}<span class="t"><b>{{ p.fonction }}</b><span>{% blocktranslate with office=p.office heure=p.office.debut|time:"H:i" %}{{ office }} à {{ heure }}{% endblocktranslate %}</span></span>{% if p.urgent %}<b class="e al">{{ p.urgent }}</b>{% endif %}<svg aria-hidden="true"><use href="{{ icones }}#fleche"/></svg></a></li>{% endfor %}</ul>
+{% if vacants|length > 4 %}<a class="b" href="{% url 'planning' %}?view=month&amp;date={{ vacants.0.office.debut|date:'Y-m-d' }}">{% blocktranslate with n=vacants|length mois=vacants.0.office.debut|date:"F" %}Voir les {{ n }} en {{ mois }}{% endblocktranslate %}</a>{% endif %}
+{% else %}<p class="doux">{% translate "Aucun poste à pourvoir." %}</p>{% endif %}</section>{% endif %}
+{% if brouillons %}<section class="carte"><h2>{% translate "Brouillons à publier" %} <b class="n al">{{ brouillons|length }}</b></h2>
+<ul>{% for o in brouillons|slice:":4" %}<li><a class="rang" href="{% url 'office' o.pk %}">{% include "planning/_date.html" with d=o.debut %}<span class="t"><b>{{ o }}</b><span>{{ o.debut|date:"H:i" }}</span></span><b class="e al">{{ o.dans }}</b><svg aria-hidden="true"><use href="{{ icones }}#fleche"/></svg></a></li>{% endfor %}</ul>
+<a class="b" href="{% url 'publier' %}?from={{ aujourdhui|date:'Y-m-d' }}&amp;to={{ fin_brouillons|date:'Y-m-d' }}">{% blocktranslate count n=brouillons|length %}Vérifier et publier{% plural %}Vérifier et publier les {{ n }}{% endblocktranslate %}</a></section>{% endif %}
+{% if perms.planning.affecter and propositions %}<section class="carte"><h2>{% translate "Propositions en attente" %} <b class="n al">{{ propositions|length }}</b></h2>
+<ul>{% for c in propositions|slice:":4" %}<li><form class="rang" method="post" action="{% url 'candidature_traiter' c.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'accueil' %}"><span class="t"><b>{{ c.titulaire }} ({{ c.fonction }})</b><a href="{% url 'office' c.office_id %}">{% blocktranslate with office=c.office date=c.office.debut|date:"j F" heure=c.office.debut|time:"H:i" %}{{ office }}, {{ date }} à {{ heure }}{% endblocktranslate %}</a></span><button class="b plein" name="reponse" value="oui">{% translate "Accepter" %}</button><button class="b" name="reponse" value="non">{% translate "Refuser" %}</button></form></li>{% endfor %}</ul>
+{% if propositions|length > 4 %}<p class="doux">{% blocktranslate with n=propositions|length|add:"-4" %}Et {{ n }} autres, sur la page de leurs offices.{% endblocktranslate %}</p>{% endif %}</section>{% endif %}
+{% if perms.planning.valider_absences %}<section class="carte"><h2>{% translate "Absences à valider" %} <b class="n{% if demandes %} al{% endif %}">{{ demandes|length }}</b></h2>
+{% if demandes %}<ul>{% for a in demandes|slice:":4" %}<li><a class="rang" href="{% url 'absences' %}"><span class="t"><b>{{ a.personne }}</b><span>{{ a|capfirst }}</span></span><svg aria-hidden="true"><use href="{{ icones }}#fleche"/></svg></a></li>{% endfor %}</ul>
+{% if demandes|length > 4 %}<a class="b" href="{% url 'absences' %}">{% translate "Voir toutes les demandes" %}</a>{% endif %}
+{% else %}<p class="doux">{% translate "Aucune demande." %}</p>{% endif %}</section>{% endif %}
+</div></div>
+{% endblock %}

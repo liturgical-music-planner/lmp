@@ -1,0 +1,26 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{{ u }}{% endblock %}
+{% block h1 %}{{ u }}{% endblock %}
+{% block actions %}<a class="b" href="{% url 'utilisateurs' %}">{% translate "Utilisateurs" %}</a>{% endblock %}
+{% block contenu %}
+<div class="carte">
+<p><span class="p" style="{{ u.style }}">{{ u }}</span>{% if u.is_superuser %} <b class="e oui">{% translate "Administrateur" %}</b>{% endif %}{% if not u.is_active %} <b class="e">{% translate "désactivé" %}</b>{% endif %}{% if u.salarie %} <b class="e">{% translate "salarié" %}</b>{% endif %}{% if u.mineur_actuel %} <b class="e">{% translate "mineur" %}</b>{% endif %}</p>
+<p><a href="mailto:{{ u.email }}">{{ u.email }}</a>{% if u.telephone %} · {{ u.telephone }}{% endif %}{% if u.telephone_pro %} · {{ u.telephone_pro }}{% endif %}</p>
+<p>{% for g in u.groups.all %}{{ g.name }}{% if not forloop.last %}, {% endif %}{% empty %}{% translate "Aucun modèle de droits" %}{% endfor %}</p>
+{% if u.competences.all %}<p>{% translate "Fonctions :" %} {{ u.competences.all|join:", " }}</p>{% endif %}
+</div>
+<div class="actions">
+{% if perms.socle.modifier_utilisateur %}<a class="b oui" href="{% url 'utilisateur_modifier' u.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% endif %}
+{% if perms.planning.gerer_competences %}<a class="b" href="{% url 'competences' u.pk %}">{% translate "Fonctions" %}</a>{% endif %}
+{% if perms.socle.attribuer_droits and user.is_superuser or perms.socle.attribuer_droits and not u.is_superuser %}<a class="b" href="{% url 'utilisateur_droits' u.pk %}">{% translate "Droits" %}</a>{% endif %}
+{% if perms.socle.generer_lien and u.is_active %}<form method="post" action="{% url 'utilisateur_lien' u.pk %}">{% csrf_token %}<button class="b">{% translate "Lien d'accès" %}</button></form>{% endif %}
+{% if perms.socle.exporter_donnees %}<form method="post" action="{% url 'export_compte' u.pk %}">{% csrf_token %}<button class="b">{% translate "Exporter les données" %}</button></form>{% endif %}
+{% if u.mineur and perms.planning.gerer_autorisation_mineur %}<a class="b" href="{% url 'autorisation_compte' u.pk %}">{% translate "Autorisation" %}</a>{% endif %}
+{% if perms.socle.attribuer_droits and u.second_facteur and u != user %}<form method="post" action="{% url 'double_auth_retirer' u.pk %}" {% blocktranslate asvar texte %}Retirer la double authentification de {{ u }} ?{% endblocktranslate %}{% confirmer "retirer_double_auth" texte %}>{% csrf_token %}<button class="b">{% translate "Retirer la double authentification" %}</button></form>{% endif %}
+{% if perms.socle.desactiver_utilisateur and u != user %}{% include "socle/_activer.html" with voir=True %}{% endif %}
+</div>
+{% if perms.socle.effacer_donnees_personne and u != user %}
+<p>{% translate "Désactiver bloque la connexion et se défait. Anonymiser efface définitivement les données personnelles." %}</p>
+<div class="actions"><a class="b al" href="{% url 'depart_compte' u.pk %}">{% translate "Anonymiser (départ définitif)" %}</a></div>
+{% endif %}
+{% endblock %}

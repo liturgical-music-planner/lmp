@@ -1,0 +1,19 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Double authentification" %}{% endblock %}
+{% block h1 %}{% translate "Double authentification" %}{% endblock %}
+{% block contenu %}
+<div class="blocs"><section class="carte blocs"><h2>{% translate "État" %}</h2>
+<p>{% if sf %}{% translate "Active. Un seul des codes suffit à la connexion." %} {% blocktranslate count n=restants %}Il vous reste {{ n }} code de secours.{% plural %}Il vous reste {{ n }} codes de secours.{% endblocktranslate %}{% else %}{% translate "Non activée. Une fois votre mot de passe saisi, un code vous sera demandé à chaque connexion." %}{% endif %}
+{% if obligatoire %} {% translate "Elle est obligatoire pour votre compte." %}{% if administrateur %} {% translate "En tant qu'administrateur, vous devez avoir l'application ; l'e-mail peut s'y ajouter." %}{% endif %}{% endif %}</p>
+</section>
+<ul class="fiches">
+<li><div class="t"><strong>{% translate "Application génératrice de codes" %} <b class="e{% if sf.application %} ok{% endif %}">{% if sf.application %}{% translate "active" %}{% else %}{% translate "inactive" %}{% endif %}</b></strong>{% if sf.application %}{% if sf.application_nom %}<span>{{ sf.application_nom }}</span>{% endif %}{% if sf.application_depuis %}<span>{% blocktranslate with d=sf.application_depuis|date:"j F Y" %}activé depuis le {{ d }}{% endblocktranslate %}</span>{% endif %}<details><summary>{% if sf.application_nom %}{% translate "Renommer" %}{% else %}{% translate "Donner un nom" %}{% endif %}</summary><form class="nommer" method="post" action="{% url 'double_auth_nom' %}">{% csrf_token %}<input id="nom" name="nom" maxlength="40" aria-label="{% translate 'Nom de l’application' %}" value="{{ sf.application_nom }}" placeholder="{% translate 'Téléphone perso' %}"> <button class="b">{% translate "Enregistrer" %}</button></form></details>{% endif %}</div>
+<div class="actions">{% if sf.application %}<a class="b" href="{% url 'double_auth_activer' %}?method=app">{% translate "Changer de téléphone" %}</a><a class="b al" href="{% url 'double_auth_retirer_application' %}">{% translate "Retirer" %}</a>{% else %}<a class="b plein" href="{% url 'double_auth_activer' %}?method=app">{% translate "Ajouter" %}</a>{% endif %}</div></li>
+{% if email_possible or sf.email %}<li><div class="t"><strong>{% translate "Code envoyé par e-mail" %} <b class="e{% if sf.email %} ok{% endif %}">{% if sf.email %}{% translate "actif" %}{% else %}{% translate "inactif" %}{% endif %}</b></strong>{% if sf.email_depuis %}<span>{% blocktranslate with d=sf.email_depuis|date:"j F Y" %}activé depuis le {{ d }}{% endblocktranslate %}</span>{% endif %}</div>
+<div class="actions">{% if sf.email %}<a class="b al" href="{% url 'double_auth_retirer_email' %}">{% translate "Retirer" %}</a>{% else %}<a class="b plein" href="{% url 'double_auth_activer' %}?method=email">{% translate "Ajouter" %}</a>{% endif %}</div></li>{% endif %}
+{% if sf %}<li><div class="t"><strong>{% translate "Codes de secours" %}</strong></div>
+<div class="actions"><a class="b" href="{% url 'double_auth_codes' %}">{% translate "Nouveaux codes de secours" %}</a></div></li>
+<li><div class="t"><strong>{% translate "Appareils" %}</strong><span>{% translate "Ferme aussi vos autres sessions ouvertes." %}</span></div>
+<div class="actions"><form method="post" action="{% url 'double_auth_oublier' %}">{% csrf_token %}<button class="b al">{% translate "Oublier mes appareils" %}</button></form></div></li>{% endif %}
+</ul></div>
+{% endblock %}

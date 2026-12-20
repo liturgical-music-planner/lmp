@@ -1,0 +1,19 @@
+{% load i18n %}<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
+<style>
+@media (prefers-color-scheme: dark) {
+  .fond { background: #1b1f1f !important; } .carte { background: #262b2b !important; } .texte, .texte a { color: #e8ecec !important; }
+  .cadre { background: #1b1f1f !important; }{% if bouton and r.bouton == 'contour' %} .contour { border-color: #e8ecec !important; }{% endif %} .doux { color: #a9b2b2 !important; } .logo { background: #fff !important; }
+}
+</style></head>
+<body style="margin:0;padding:0;background:{{ r.fond }}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="fond" style="background:{{ r.fond }}"><tr><td align="center" style="padding:16px 8px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="carte" style="max-width:{{ r.largeur }}px;background:#ffffff;border-radius:8px;border-top:4px solid {{ couleur }}">
+<tr><td class="texte" style="padding:20px 24px 12px;font-family:Arial,Helvetica,sans-serif;color:#1c2424{% if r.logo == 'centre' %};text-align:center{% endif %}">
+{% if logo %}<img class="logo" src="{{ logo }}" alt="" height="{{ r.logo_taille }}" style="height:{{ r.logo_taille }}px;max-width:160px;vertical-align:middle;margin-right:12px;border-radius:4px">{% endif %}<span style="font-size:18px;font-weight:bold;vertical-align:middle">{{ organisation }}</span>
+</td></tr>
+<tr><td class="texte" style="padding:8px 24px 20px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1c2424">
+{% include "socle/_email_contenu.html" %}
+</td></tr>{% if r.pied or liens %}
+<tr><td class="texte doux" style="padding:12px 24px 20px;border-top:1px solid #dfe4e4;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#5d6868">{% if r.pied %}<p style="margin:0 0 8px;white-space:pre-line">{{ r.pied }}</p>{% endif %}{% if liens %}<p style="margin:0">{% for libelle, url, src in liens %}<a href="{{ url }}" style="display:inline-block;margin:0 12px 4px 0;color:inherit">{% if src %}<img src="{{ src }}" alt="{{ libelle }}" height="24" style="height:24px;border:0;vertical-align:middle">{% else %}{{ libelle }}{% endif %}</a>{% endfor %}</p>{% endif %}</td></tr>{% endif %}
+</table></td></tr></table></body></html>

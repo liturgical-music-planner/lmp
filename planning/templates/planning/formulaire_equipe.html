@@ -1,0 +1,19 @@
+{% extends "socle/base.html" %}{% load i18n static socle %}
+{% block contenu %}
+{% if form.instance.pk and form.instance.est_passe %}{% confirmer "modifier_passe" _("Vous modifiez quelque chose de passé : l'action sera enregistrée.") as passe %}{% endif %}
+<form class="blocs" {{ passe }} method="post">{% csrf_token %}{{ form.non_field_errors }}
+<section class="carte champs">{% for champ in form.principaux %}<div>{{ champ.as_field_group }}</div>{% endfor %}</section>
+{% if form.REPETITION %}<section class="carte" style="max-inline-size:48rem"><h2>{% translate "Répétition" %}</h2><div class="champs"><div>{{ form.repetition.as_field_group }}</div></div>
+<div class="rangee"><div>{{ form.jusqu_au.as_field_group }}</div><div>{{ form.occurrences.as_field_group }}</div></div>
+<details{% if form.repetition_ouverte %} open{% endif %}><summary class="b">{% translate "Réglages personnalisés" %}</summary><div class="rangee"><div>{{ form.intervalle.as_field_group }}</div><div>{{ form.unite.as_field_group }}</div><div>{{ form.jours_semaine.as_field_group }}</div><div>{{ form.mensuel.as_field_group }}</div></div></details></section>{% endif %}
+{% if form.equipe %}<section class="carte champs"><h2>{% translate "Équipe" %}</h2><p class="doux">{% translate "Nombre de personnes attendues pour chaque fonction." %}</p>
+{% for champ in form.equipe %}<div>{{ champ.as_field_group }}</div>{% endfor %}</section>{% endif %}
+{% if form.aide_programme %}<section style="max-inline-size:48rem"><div class="outil"><h2>{% translate "Programme" %}</h2></div>
+<div class="helptext" id="id_moments_helptext">{{ form.aide_programme }}</div>{{ form.moments.errors }}
+<ul class="fiches" data-ranger="" data-programme>{% for m in form.moments_choisis %}{% include "repertoire/_ligne_programme.html" with id=m.pk nom=m.nom %}{% endfor %}</ul>
+<h3>{% translate "Ajouter un moment" %}</h3>{% include "repertoire/_ajout_moments.html" with groupes=form.moments_groupes client=True %}
+{% for m in form.moments_tous %}<template data-moment="{{ m.pk }}">{% include "repertoire/_ligne_programme.html" with id=m.pk nom=m.nom %}</template>{% endfor %}</section>{% endif %}
+{% if form.suivants %}<section class="carte champs"><div>{{ form.suivants.as_field_group }}</div></section>{% endif %}
+<div class="actions"><button class="b plein">{% translate "Enregistrer" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% if form.defauts %}{{ form.defauts|json_script:"defauts" }}<script src="{% static 'planning/creation.js' %}"></script>{% endif %}
+{% endblock %}

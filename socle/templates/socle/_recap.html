@@ -1,0 +1,2 @@
+{% load i18n %}{% if recap %}<section class="carte"><h2>{% translate "Changements de la semaine" %}</h2>
+<p>{{ recap.texte|linebreaksbr }}</p><p><a href="{% url 'notifications' %}">{% translate "Ouvrir mes notifications" %}</a></p></section>{% endif %}

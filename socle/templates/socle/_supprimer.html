@@ -1,0 +1,1 @@
+{% load socle %}{% if demander %}<a class="b al" href="{{ url }}" data-fenetre{% if cible %} data-cible="{{ cible }}"{% endif %}>{% avec_icone icone texte %}</a>{% else %}<form method="post" action="{{ url }}">{% csrf_token %}<button class="b al">{% avec_icone icone texte %}</button></form>{% endif %}

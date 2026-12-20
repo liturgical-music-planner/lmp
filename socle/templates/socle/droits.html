@@ -1,0 +1,18 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Droits" %}{% endblock %}
+{% block h1 %}{% blocktranslate %}Droits de {{ cible }}{% endblocktranslate %}{% endblock %}
+{% block contenu %}
+<form class="blocs" method="post">{% csrf_token %}{{ form.non_field_errors }}
+<section class="carte"><h2>{% translate "Administrateur" %}</h2>
+<p class="doux">{{ cible.email }}</p>
+<div class="choix"><label class="pilule">{{ form.administrateur }}{{ form.administrateur.label }}</label></div>
+<p class="doux">{{ form.administrateur.help_text }}</p></section>
+<section class="carte"><h2>{% translate "Modèles" %}</h2>
+<p class="doux">{% translate "Choisir un modèle coche les droits qu'il donne : ils sont copiés sur la personne, qui les garde si le modèle change plus tard." %}</p>
+<div class="choix">{% for champ, pk in form.champs_modeles %}<label class="pilule" data-modele="{{ pk }}">{{ champ }}{{ champ.label }}</label>{% endfor %}</div></section>
+<section class="carte" data-lot data-ajoute="{% translate "ajouté" %}" data-retire="{% translate "retiré" %}"><div class="outil"><h2>{% translate "Droits actuels" %}</h2>{% include "socle/_tout.html" %}</div>
+<p class="doux">{% translate "Les droits cochés sont ceux de la personne. « Ajouté » et « retiré » signalent un écart avec ses modèles. Les droits grisés sont ceux que vous n'avez pas." %}</p>
+{% for titre, droits in form.categories %}<fieldset class="categorie" data-lot><legend>{{ titre }}</legend>{% include "socle/_tout.html" %}
+<div class="choix">{% for d in droits %}<span class="droit"><label class="pilule" data-modeles="{{ d.modeles }}">{{ d.champ }}{{ d.champ.label }}<small></small></label>{{ d.champ.errors }}</span>{% endfor %}</div></fieldset>{% endfor %}</section>
+<div class="actions"><button class="b plein">{% translate "Enregistrer" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

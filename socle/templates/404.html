@@ -1,0 +1,4 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Page introuvable" %}{% endblock %}
+{% block h1 %}{% translate "Page introuvable" %}{% endblock %}
+{% block contenu %}<p>{% translate "Cette page n'existe pas ou n'existe plus." %}</p><p><a class="b" href="{% url 'accueil' %}">{% translate "Retour à l'accueil" %}</a></p>{% endblock %}

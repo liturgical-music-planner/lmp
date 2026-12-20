@@ -1,0 +1,73 @@
+"""Lecture, contrôle et assemblage des PDF."""
+
+from io import BytesIO
+from tempfile import TemporaryFile
+
+from django.core.exceptions import ValidationError
+from django.utils.translation import gettext as _
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import ArrayObject, NameObject
+
+from socle.models import Instance
+
+
+def controler(fichier):
+    """Nombre de pages d'un PDF envoyé ; refuse (ValidationError) ce qu'on ne saurait pas assembler ensuite."""
+    maximum = Instance.objects.get().taille_pdf
+    if fichier.size > maximum * 1024 * 1024:
+        texte = _("« %(nom)s » dépasse %(max)d Mo. L'administrateur peut relever cette limite : Réglages, Répertoire.")
+        raise ValidationError(texte % {"nom": fichier.name, "max": maximum})
+    protege = False
+    try:
+        # Le contenu fait foi, pas le nom ni le type annoncés.
+        if not fichier.read(1024).lstrip().startswith(b"%PDF-"):
+            raise ValueError
+        lecteur = PdfReader(fichier)
+        protege = lecteur.is_encrypted
+        pages = len(lecteur.pages)
+        with TemporaryFile() as essai:  # sur le disque : un recueil scanné peut peser des centaines de Mo
+            assembler(lecteur.pages, essai)  # une page abîmée au milieu ne se voit qu'ainsi
+    except Exception:  # pypdf laisse passer des erreurs de toutes sortes sur un fichier abîmé
+        if protege:
+            raise ValidationError(_("« %s » est protégé : enregistrez-en une copie sans mot de passe.") % fichier.name)
+        raise ValidationError(_("« %s » n'est pas un PDF lisible.") % fichier.name)
+    finally:
+        fichier.seek(0)
+    if protege:
+        raise ValidationError(_("« %s » est protégé : enregistrez-en une copie sans mot de passe.") % fichier.name)
+    return pages
+
+
+def pages(partition):
+    """Pages d'une partition : tout son fichier, ou un extrait du recueil."""
+    r = partition.reference
+    toutes = PdfReader((r.recueil if r else partition).fichier.open()).pages
+    return [sans_liens(p) for p in toutes[r.premiere - 1 : r.derniere]] if r else list(toutes)
+
+
+def feuille(pdf, n):
+    """La page `n` seule, en PDF."""
+    with pdf.open() as contenu:
+        return assembler([sans_liens(PdfReader(contenu).pages[n - 1])])
+
+
+def sans_liens(page):
+    """Copier un lien interne emporterait la page visée, et de proche en proche tout le recueil.
+
+    Limite : des images partagées par toutes les pages suivraient encore ; à trier si un recueil est fait ainsi.
+    """
+    page.pop("/B", None)  # fil de lecture, d'une page à l'autre
+    if "/Annots" in page:  # les notes manuscrites restent
+        mene = lambda a: a.get("/Subtype") in ("/Link", "/Widget") or {"/A", "/AA", "/Dest"} & a.keys()  # noqa: E731
+        gardees = [a for a in page["/Annots"].get_object() if not mene(a.get_object())]
+        page[NameObject("/Annots")] = ArrayObject(gardees)
+    return page
+
+
+def assembler(feuilles, contenu=None):
+    ecrit, contenu = PdfWriter(), contenu or BytesIO()
+    for feuille in feuilles:
+        ecrit.add_page(feuille)
+    ecrit.write(contenu)
+    contenu.seek(0)
+    return contenu

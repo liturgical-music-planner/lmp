@@ -1,0 +1,55 @@
+from django.urls import path
+
+from . import views
+
+# Connecté, puis par le lien d'un extérieur (voir `programme.avec_acces`).
+PROGRAMME = [
+    route
+    for nom, mot in (("composer", "edit"), ("ligne", "line"), ("chercher", "search"), ("publier", "publish"), ("depublier", "unpublish"), ("pdf", "pdf"), ("lectures", "readings"))
+    for vue in [getattr(views, f"programme_{nom}")]
+    for route in (
+        path(f"services/<int:pk>/{mot}/", vue, name=f"programme_{nom}"),
+        path(f"access/<str:jeton>/services/<int:pk>/{mot}/", vue, name=f"programme_{nom}_lien"),
+    )
+]
+
+urlpatterns = [
+    *PROGRAMME,
+    path("", views.chants, name="chants"),
+    path("new/", views.chant_creer, name="chant_creer"),
+    path("<int:pk>/", views.chant, name="chant"),
+    path("<int:pk>/edit/", views.chant_modifier, name="chant_modifier"),
+    path("<int:pk>/archive/", views.chant_archiver, name="chant_archiver"),
+    path("<int:pk>/merge/", views.chant_fusionner, name="chant_fusionner"),
+    path("<int:pk>/delete/", views.chant_supprimer, name="chant_supprimer"),
+    path("<int:pk>/scores/new/", views.partition_creer, name="chant_partition"),
+    path("scores/<int:pk>/", views.partition, name="partition"),
+    path("scores/<int:pk>/edit/", views.partition_modifier, name="partition_modifier"),
+    path("scores/<int:pk>/delete/", views.partition_supprimer, name="partition_supprimer"),
+    path("scores/<int:pk>/submit/", views.partition_proposer, name="partition_proposer"),
+    path("scores/<int:pk>/review/", views.partition_traiter, name="partition_traiter"),
+    path("search/", views.chants_chercher, name="chants_chercher"),
+    path("pick/", views.chant_choisir, name="chant_choisir"),
+    path("books/", views.recueils, name="recueils"),
+    path("books/new/", views.recueil_editer, name="recueil_creer"),
+    path("books/<int:pk>/", views.recueil, name="recueil"),
+    path("books/<int:pk>/edit/", views.recueil_editer, name="recueil_modifier"),
+    path("books/<int:pk>/delete/", views.recueil_supprimer, name="recueil_supprimer"),
+    path("books/<int:pk>/pdf/", views.recueil_fichier, name="recueil_fichier"),
+    path("references/<int:pk>/", views.reference_modifier, name="reference_modifier"),
+    path("references/<int:pk>/delete/", views.reference_supprimer, name="reference_supprimer"),
+    path("uploads/", views.depots, name="depots"),
+    path("uploads/assign/", views.depots_ranger, name="depots_ranger"),
+    path("requests/", views.demandes, name="demandes"),
+    path("categories/", views.classement, name="classement"),
+    path("program-templates/<int:pk>/", views.programme_type, name="type_programme"),
+    path("program-templates/<int:pk>/reorder/", views.programme_type_ranger, name="type_programme_ranger"),
+    path("moments/reorder/", views.moments_ranger, name="moments_ranger"),
+    path("seasons/reorder/", views.temps_ranger, name="temps_ranger"),
+    path("moments/new/", views.moment_editer, name="moment_creer"),
+    path("moments/<int:pk>/", views.moment_editer, name="moment_modifier"),
+    path("moments/<int:pk>/delete/", views.moment_supprimer, name="moment_supprimer"),
+    path("seasons/new/", views.temps_editer, name="temps_creer"),
+    path("seasons/<int:pk>/", views.temps_editer, name="temps_modifier"),
+    path("seasons/<int:pk>/delete/", views.temps_supprimer, name="temps_supprimer"),
+]

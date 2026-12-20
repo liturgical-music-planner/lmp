@@ -1,0 +1,5 @@
+{% load i18n %}<nav class="onglets" aria-label="{% translate 'Vues du calendrier' %}">{% url 'calendrier' as adresse %}
+<a href="{{ adresse }}?view=week{% if jour %}&amp;date={{ jour|date:'Y-m-d' }}{% endif %}"{% if vue == "semaine" %} aria-current="page"{% endif %}>{% translate "Semaine" %}</a>
+<a href="{{ adresse }}{% if jour %}?date={{ jour|date:'Y-m-d' }}{% endif %}"{% if vue == "mois" %} aria-current="page"{% endif %}>{% translate "Mois" %}</a>
+<a href="{{ adresse }}?view=year{% if jour %}&amp;date={{ jour|date:'Y-m-d' }}{% endif %}"{% if vue == "annee" %} aria-current="page"{% endif %}>{% translate "Année" %}</a>
+<a href="{% url 'calendrier_liste' %}{% if jour %}?year={{ jour.year }}{% endif %}"{% if vue == "liste" %} aria-current="page"{% endif %}>{% translate "Célébrations à régler" %}</a></nav>

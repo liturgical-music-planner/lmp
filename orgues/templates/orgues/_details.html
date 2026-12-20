@@ -1,0 +1,4 @@
+{% load i18n %}{# Précisions et photos d'un signalement. #}
+{% if s.accord_le %}<p class="doux">{% translate "Accord sur les données donné le" %} {{ s.accord_le|date:"j F Y, H:i" }}</p>{% endif %}
+{% if s.precisions %}<dl class="infos">{% for titre, texte in s.precisions %}<dt>{{ titre }}</dt><dd>{{ texte }}</dd>{% endfor %}</dl>{% endif %}
+{% if s.photo_set.all %}<div class="photos">{% for p in s.photo_set.all %}<a href="{% url 'photo' p.pk %}" target="_blank" rel="noopener"><img src="{% url 'photo' p.pk %}" alt="{% blocktranslate with n=forloop.counter %}Photo {{ n }}{% endblocktranslate %}" loading="lazy"></a>{% endfor %}</div>{% endif %}

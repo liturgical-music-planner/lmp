@@ -1,0 +1,1 @@
+<div class="choix"{% if widget.attrs.id %} id="{{ widget.attrs.id }}"{% endif %}>{% for groupe, options, _i in widget.optgroups %}{% if groupe %}<span class="doux">{{ groupe }}</span>{% endif %}{% for o in options %}<label class="pilule">{% include "django/forms/widgets/input.html" with widget=o %}{{ o.label }}</label>{% endfor %}{% endfor %}</div>

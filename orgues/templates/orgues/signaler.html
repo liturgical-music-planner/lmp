@@ -1,0 +1,6 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block contenu %}
+<form class="carte champs" method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_div }}
+{% include "orgues/_precisions.html" %}
+<div class="actions"><button class="b plein">{% translate "Envoyer" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

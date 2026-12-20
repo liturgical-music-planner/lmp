@@ -1,0 +1,24 @@
+{% extends "socle/base.html" %}{% load i18n static socle %}
+{% block titre %}{% translate "Planning" %}{% endblock %}
+{% block h1 %}{% if mois %}{{ debut|date:"F Y"|capfirst }}{% else %}{% blocktranslate with du=debut|date:"j F" au=fin|date:"j F Y" %}Semaine du {{ du }} au {{ au }}{% endblocktranslate %}{% endif %}{% endblock %}
+{% block actions %}
+<span id="a-pourvoir">{% if a_pourvoir %}<button type="button" class="b al" data-qui="vide" aria-pressed="false">{% blocktranslate count n=a_pourvoir %}{{ n }} poste à pourvoir{% plural %}{{ n }} postes à pourvoir{% endblocktranslate %}</button>{% endif %}
+{% if avertissements %}<button type="button" class="b at" data-qui="charge" aria-pressed="false">{% blocktranslate count n=avertissements %}{{ n }} avertissement de charge{% plural %}{{ n }} avertissements de charge{% endblocktranslate %}</button>{% endif %}</span>
+<div class="groupe"><a class="b" href="?view=month&amp;{{ filtre }}&amp;date={{ jour|date:'Y-m-d' }}"{% if mois %} aria-current="page"{% endif %}>{% translate "Mois" %}</a><a class="b" href="?{{ filtre }}&amp;date={{ jour|date:'Y-m-d' }}"{% if not mois %} aria-current="page"{% endif %}>{% translate "Semaine" %}</a></div>
+{% if mois %}{% periode "mois" debut fin precedent suivant %}{% else %}{% periode "semaine" debut fin precedent suivant %}{% endif %}
+{% if perms.planning.publier_planning %}<a class="b" href="{% url 'publier' %}?from={{ debut|date:'Y-m-d' }}&amp;to={{ fin|date:'Y-m-d' }}">{% avec_icone "oeil" _("Publier") %}</a>{% endif %}
+{% if perms.planning.supprimer_office %}<a class="b al" href="{% url 'offices_supprimer' %}?from={% if debut < aujourdhui and fin >= aujourdhui %}{{ aujourdhui|date:'Y-m-d' }}{% else %}{{ debut|date:'Y-m-d' }}{% endif %}&amp;to={{ fin|date:'Y-m-d' }}{% if type_choisi %}&amp;type={{ type_choisi.pk }}{% endif %}">{% avec_icone "corbeille" _("Supprimer") %}</a>{% endif %}
+{% if perms.planning.creer_office %}<a class="b plein" href="{% url 'office_creer' %}?date={{ jour|date:'Y-m-d' }}{% if type_choisi %}&amp;type={{ type_choisi.pk }}{% endif %}">{% avec_icone "plus" _("Nouvel office") %}</a>{% endif %}
+{% endblock %}
+{% block contenu %}
+{% if onglets %}<nav class="onglets" aria-label="{% translate 'Offices affichés' %}"><a href="?{% if mois %}view=month&amp;{% endif %}date={{ jour|date:'Y-m-d' }}"{% if not filtre %} aria-current="page"{% endif %}>{% translate "Tous les offices" %}</a>{% for cle, nom, ici in onglets %}<a href="?{% if mois %}view=month&amp;{% endif %}{{ cle }}&amp;date={{ jour|date:'Y-m-d' }}"{% if ici %} aria-current="page"{% endif %}>{{ nom }}</a>{% endfor %}</nav>{% endif %}
+{% if sous_onglets %}<nav class="sous" aria-label="{{ groupe }}"><a href="?{% if mois %}view=month&amp;{% endif %}group={{ groupe.pk }}&amp;date={{ jour|date:'Y-m-d' }}"{% if not type_choisi %} aria-current="page"{% endif %}>{% translate "Tout le groupe" %}</a>{% for cle, nom, ici in sous_onglets %}<a href="?{% if mois %}view=month&amp;{% endif %}{{ cle }}&amp;date={{ jour|date:'Y-m-d' }}"{% if ici %} aria-current="page"{% endif %}>{{ nom }}</a>{% endfor %}</nav>{% endif %}
+{% if debut < aujourdhui %}<input type="checkbox" id="anciens" class="cache"><label class="b" id="voir-anciens" for="anciens">{% translate "Dates passées" %}</label>{% endif %}
+<div id="grille">
+{% if mois %}{% if offices %}{% include "planning/_mois.html" %}{% else %}<p class="carte">{% translate "Aucun office ce mois-ci." %}</p>{% endif %}{% else %}
+{% include "planning/_semaine.html" %}{% endif %}
+</div>
+<div id="bulle" popover="manual"></div>
+<div id="affecter" popover role="dialog" aria-label="{% translate "Changer l'affectation" %}"></div>
+<script src="{% static 'planning/planning.js' %}" data-plus="{% translate 'de plus, voir toute l’équipe' %}" data-vide="{% translate 'dont au moins un poste à pourvoir' %}"></script>
+{% endblock %}

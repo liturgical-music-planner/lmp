@@ -1,0 +1,165 @@
+"""Réglages Django. Tout ce qui dépend de l'instance vient de l'environnement (.env)."""
+
+from os import environ
+from pathlib import Path
+from urllib.parse import urlsplit
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+SECRET_KEY = environ["CLE_SECRETE"]
+DEBUG = environ.get("DEBUG") == "1"
+
+URL_PUBLIQUE = environ.get("URL_PUBLIQUE", "http://localhost:8000").rstrip("/")
+_url = urlsplit(URL_PUBLIQUE)
+ALLOWED_HOSTS = [_url.hostname, "localhost", "127.0.0.1"]
+CSRF_TRUSTED_ORIGINS = [URL_PUBLIQUE]
+if _url.scheme == "https":
+    # Le HTTPS est assuré par le proxy placé devant l'application.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
+    # Éteints par défaut : le proxy s'en charge souvent. HSTS est une durée en secondes, gardée par les navigateurs.
+    SECURE_HSTS_SECONDS = int(environ.get("HSTS") or 0)
+    SECURE_SSL_REDIRECT = environ.get("REDIRIGER_HTTPS") == "1"
+
+# Nombre de proxys placés devant l'application : eux seuls sont crus sur l'adresse du visiteur (X-Forwarded-For).
+# Par défaut : un en HTTPS (celui fourni, ou le vôtre), aucun sinon.
+PROXYS_DE_CONFIANCE = int(environ.get("PROXYS_DE_CONFIANCE") or _url.scheme == "https")
+
+# La politique de contenu bloque par défaut. CSP=signaler la réduit à un signalement (console du navigateur) si un écran est cassé.
+CSP_BLOQUANTE = environ.get("CSP") != "signaler"
+
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.postgres",
+    "socle",
+    "planning",
+    "repertoire",
+    "orgues",
+]
+# Applications dont les permissions sont proposées dans l'écran des droits.
+MODULES = ["socle", "planning", "repertoire", "orgues"]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "socle.entetes.politique_de_contenu",
+    "socle.entetes.pages_d_erreur",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.auth.middleware.LoginRequiredMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "socle.double_auth.ObligationMiddleware",
+    "socle.double_auth.IdentiteMiddleware",
+    "socle.donnees.AccordMiddleware",
+    "socle.journal.ActeurMiddleware",
+    "planning.rappels.RappelsMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "socle.envois.suite_des_envois",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+                "socle.contexte.instance",
+            ],
+        },
+    },
+]
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "HOST": environ.get("BASE_HOTE", "base"),
+        "NAME": environ.get("BASE_NOM", "lmp"),
+        "USER": environ.get("BASE_UTILISATEUR", "lmp"),
+        "PASSWORD": environ.get("BASE_MDP", ""),
+        "ATOMIC_REQUESTS": True,
+    }
+}
+# Compteurs d'essais (connexion, codes) : les 300 entrées par défaut se videraient avec autant d'emails inventés.
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "OPTIONS": {"MAX_ENTRIES": 100_000}}
+}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+AUTH_USER_MODEL = "socle.Utilisateur"
+SESSION_ENGINE = "socle.sessions"
+SILENCED_SYSTEM_CHECKS = ["auth.W004"]  # email unique grâce à la contrainte « email_unique »
+AUTHENTICATION_BACKENDS = ["socle.droits.DroitsBackend"]
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": f"django.contrib.auth.password_validation.{nom}"}
+    for nom in (
+        "UserAttributeSimilarityValidator",
+        "MinimumLengthValidator",
+        "CommonPasswordValidator",
+        "NumericPasswordValidator",
+    )
+]
+AUTH_PASSWORD_VALIDATORS[1]["OPTIONS"] = {"min_length": 10}
+LOGIN_URL = "connexion"
+LOGIN_REDIRECT_URL = "accueil"
+LOGOUT_REDIRECT_URL = "connexion"
+PASSWORD_RESET_TIMEOUT = 3 * 24 * 3600  # liens d'activation et de réinitialisation : 3 jours
+
+LANGUAGE_CODE = "fr"
+TIME_ZONE = environ.get("FUSEAU", "Europe/Paris")
+USE_I18N = True
+USE_TZ = True
+LOCALE_PATHS = [BASE_DIR / "locale"]
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "statiques"
+WHITENOISE_ROOT = BASE_DIR / "socle" / "racine"  # favicon et manifeste : servis à la racine, sans connexion
+DATA_UPLOAD_MAX_NUMBER_FILES = 500  # dépôt en lot des partitions
+# Fichiers envoyés par les utilisateurs : un volume Docker, à sauvegarder avec la base.
+MEDIA_ROOT = environ.get("FICHIERS", "/fichiers")
+# Destination « dossier du serveur » des sauvegardes automatiques : un second volume.
+DOSSIER_SAUVEGARDES = environ.get("SAUVEGARDES", "/sauvegardes")
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
+
+# Email facultatif : sans SMTP_HOTE, un responsable transmet les liens à la main.
+EMAIL_HOST = environ.get("SMTP_HOTE", "")
+EMAIL_PORT = int(environ.get("SMTP_PORT") or 587)
+EMAIL_HOST_USER = environ.get("SMTP_UTILISATEUR", "")
+EMAIL_HOST_PASSWORD = environ.get("SMTP_MDP", "")
+EMAIL_USE_SSL = EMAIL_PORT == 465
+EMAIL_USE_TLS = bool(EMAIL_HOST_USER) and not EMAIL_USE_SSL
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = environ.get("SMTP_EXPEDITEUR") or EMAIL_HOST_USER or "webmaster@localhost"
+
+# Les erreurs vont dans `docker compose logs`, même sans DEBUG.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {"jetons": {"()": "socle.masque.MasquerJetons"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "filters": ["jetons"]}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {
+        "django": {"handlers": []},  # la sortie propre à Django (DEBUG) échapperait au filtre
+        "django.request": {"level": "ERROR"},  # sans les simples accès refusés
+    },
+}
+
+# Photos : plafond de pixels de Pillow (bombes de décompression) ; au-delà, une erreur et non un simple avertissement.
+import warnings
+from PIL import Image
+Image.MAX_IMAGE_PIXELS = 25_000_000
+warnings.simplefilter("error", Image.DecompressionBombWarning)

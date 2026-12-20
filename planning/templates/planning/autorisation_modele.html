@@ -1,0 +1,13 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Modèle d'autorisation" %}{% endblock %}
+{% block h1 %}{% translate "Autorisation des responsables légaux" %}{% endblock %}
+{% block contenu %}
+<div class="carte">
+<p>{% blocktranslate with nom=instance.nom %}Je soussigné(e) ………………………………………, responsable légal de ………………………………………, né(e) le ……………………, autorise cette personne mineure à participer aux activités de musique liturgique organisées par {{ nom }} : offices, répétitions, utilisation des orgues.{% endblocktranslate %}</p>
+<p>{% translate "Coordonnées du responsable légal (téléphone, e-mail) : ……………………………………………………" %}</p>
+<p>{% translate "Je peux retirer cet accord à tout moment, en le signalant aux responsables." %}</p>
+<p>{% translate "Fait à ……………………………, le ……………………" %}</p>
+<p>{% translate "Signature :" %}</p>
+<p><button class="b plein" data-imprimer>{% translate "Imprimer" %}</button></p>
+</div>
+{% endblock %}

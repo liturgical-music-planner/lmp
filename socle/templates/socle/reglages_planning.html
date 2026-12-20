@@ -1,0 +1,27 @@
+{% extends "socle/reglages.html" %}{% load i18n %}
+{% block rubrique %}
+<section class="carte champs"><h2>{% translate "Affectations" %}</h2>
+<div>{{ form.mode_affectation.as_field_group }}</div>
+<div>{{ form.double_poste.as_field_group }}</div>
+</section>
+<section class="carte champs"><h2>{% translate "Charge" %}</h2><p class="doux">{% translate "Avertit sans bloquer : à l'affectation, sur le planning et avant de publier." %}</p>
+<div>{{ form.repos_heures.as_field_group }}</div>
+<div>{{ form.services_jour.as_field_group }}</div>
+<div>{{ form.services_semaine.as_field_group }}</div>
+<div>{{ form.jours_repos.as_field_group }}</div>
+<div>{{ form.charge_exceptions.as_field_group }}</div>
+</section>
+<section class="carte champs"><h2>{% translate "Urgences et rappels" %}</h2><p class="doux">{% translate "À partir de quand signaler en urgent, sur l'accueil :" %}</p>
+<div>{{ form.delai_vacants.as_field_group }}</div>
+<div>{{ form.delai_brouillons.as_field_group }}</div>
+<div>{{ form.delai_reponses.as_field_group }}</div>
+<div>{{ form.rappels.as_field_group }}</div>
+<div>{{ form.recap_jour.as_field_group }}</div>
+</section>
+<section class="carte champs"><h2>{% translate "Extérieurs" %}</h2>
+<div>{{ form.validite_liens.as_field_group }}</div>
+<div>{{ form.exterieurs_se_proposent.as_field_group }}<p class="helptext">{% translate "L'extérieur voit alors, depuis son lien, les offices publiés où un poste de sa fonction est vacant." %}</p></div>
+<div>{{ form.mineurs_nominatifs.as_field_group }}</div>
+<div>{{ form.mineurs_desaffecter.as_field_group }}</div>
+</section>
+{% endblock %}

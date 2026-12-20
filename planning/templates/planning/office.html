@@ -1,0 +1,58 @@
+{% extends "socle/base.html" %}{% load i18n static socle %}
+{% block titre %}{{ office }}{% endblock %}
+{% block tete %}<div class="tete"><span class="signet {{ liturgie.couleur }}" role="img" aria-label="{{ liturgie.get_couleur_display }}"></span>
+<div class="retour">{% include "socle/_retour.html" %}</div>
+<div><h1>{{ office }}</h1><p>{{ office.debut|date:"l j F Y"|capfirst }}, {{ office.debut|time:"H:i" }} – {{ office.fin|time:"H:i" }}{% if office.lieu %} · {{ office.lieu }}{% endif %}{% if office.titre %} · {{ office.type }}{% endif %}{% if office.langues %} · {{ office.noms_langues }}{% endif %}</p>
+<p>{% include "planning/_jour_liturgique.html" with j=liturgie sans_signet=True avec_annee=True %}</p></div>
+<div class="actions">
+{% if perms.planning.publier_planning and not office.publie %}<form method="post" action="{% url 'office_publier' office.pk %}">{% csrf_token %}<button class="b plein">{% translate "Publier" %}</button></form>{% endif %}
+{% if perms.planning.modifier_office %}<a class="b oui" href="{% url 'office_modifier' office.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% endif %}
+{% confirmation_requise "annuler_office" as demander_annulation %}{% if perms.planning.annuler_office %}{% if office.annule %}<form method="post" action="{% url 'office_annuler' office.pk %}">{% csrf_token %}<button class="b oui" name="annule" value="0">{% translate "Rétablir" %}</button></form>
+{% elif not demander_annulation %}<form method="post" action="{% url 'office_annuler' office.pk %}">{% csrf_token %}<button class="b at" name="annule" value="1">{% translate "Annuler l'office" %}</button></form>
+{% else %}<button type="button" class="b at" popovertarget="annulation">{% translate "Annuler l'office" %}</button>
+<form class="fenetre" id="annulation" popover role="dialog" aria-labelledby="annulation-titre" method="post" action="{% url 'office_annuler' office.pk %}">{% csrf_token %}<h2 id="annulation-titre">{% translate "Annuler cet office ?" %}</h2>
+<p>{{ office.resume }}. {% translate "Les personnes affectées seront prévenues. Vous pourrez le rétablir." %}</p>
+<label for="motif">{% translate "Motif (facultatif)" %}</label><input id="motif" name="motif" maxlength="200" autofocus>
+<div class="actions"><button class="b danger" name="annule" value="1">{% translate "Annuler l'office" %}</button><button type="button" class="b" popovertarget="annulation" popovertargetaction="hide">{% translate "Garder l'office" %}</button></div></form>{% endif %}{% endif %}
+{% if perms.planning.supprimer_office and not office.est_passe %}{% url 'office_supprimer' office.pk as adresse %}{% bouton_supprimer adresse "supprimer_office" demander=office.serie %}{% endif %}
+</div></div>{% endblock %}
+{% block contenu %}
+{% if office.est_passe %}{% confirmer "modifier_passe" _("Vous modifiez quelque chose de passé : l'action sera enregistrée.") as passe %}{% endif %}
+{% if office.annule %}<p class="message error">{% translate "Cet office est annulé." %} {{ office.motif_annulation }}</p>{% endif %}
+{% if office.est_passe and perms.planning.modifier_office %}<p class="message">{% translate "Office passé : il ne se supprime plus. Ce que vous corrigez est inscrit au journal." %}</p>{% endif %}
+{% if not office.publie %}<p class="message">{% translate "Brouillon : pas encore visible de tous." %}</p>{% endif %}
+<div class="tableau"><div class="col">
+{# Chaque formulaire marche sans JavaScript ; HTMX évite seulement de recharger le reste de la page. #}
+<section class="carte" id="postes" hx-boost="true" hx-target="#postes" hx-select="#postes" hx-select-oob="#messages" hx-swap="outerHTML show:none" hx-push-url="false">
+<h2>{% translate "Qui fait quoi" %}</h2>
+<ul>
+{% for fonction, b in besoins %}<li class="besoin"><strong>{{ fonction }}</strong><div>
+{% for poste, form in b.postes %}
+<div class="poste">
+{% if form %}<label class="cache" for="{{ form.titulaire.id_for_label }}">{{ fonction }}</label>{{ form.champ }}
+{% elif poste.titulaire %}<span class="p" style="{{ poste.titulaire.style }}">{{ poste.titulaire }}</span>{% else %}<span class="e al">{% translate "À pourvoir" %}</span>{% endif %}
+{% if poste.titulaire %}<span class="e {{ poste.confirme|yesno:'ok,at' }}">{% if poste.confirme %}{% translate "Confirmé" %}{% else %}{% translate "À confirmer" %}{% endif %}</span>{% endif %}
+{% if form.alertes %}<span class="error">{% translate "Attention :" %} {{ form.alertes|join:", " }}</span>{% endif %}
+{% if poste.personne == user and not poste.confirme and office.publie and not office.annule and not office.est_passe %}<form method="post" action="{% url 'poste_repondre' poste.pk %}">{% csrf_token %}<button class="b plein" name="reponse" value="oui">{% translate "Je confirme" %}</button><button class="b" name="reponse" value="non">{% translate "Je ne peux pas" %}</button></form>{% endif %}
+</div>
+{% endfor %}
+{% if b.indisponibles %}<span class="doux">{% translate "Indisponibles :" %} {{ b.indisponibles|join:", " }}</span>{% endif %}
+{% if perms.planning.affecter and not b.choix and not b.indisponibles %}<span class="doux">{% translate "Personne n'a encore cette fonction : indiquez-la dans Utilisateurs ou Extérieurs." %}</span>{% endif %}
+{% if perms.planning.affecter and b.volontaires %}<div class="doux">{% translate "Volontaires :" %}
+{% for c in b.volontaires %}<form class="avec" method="post" action="{% url 'candidature_traiter' c.pk %}">{% csrf_token %}<span class="p" style="{{ c.titulaire.style }}">{{ c.titulaire }}</span><button class="b plein" name="reponse" value="oui">{% translate "Accepter" %}</button><button class="b" name="reponse" value="non">{% translate "Refuser" %}</button></form>{% endfor %}</div>{% endif %}
+{% if b.sans_fonction %}<span class="doux">{% blocktranslate %}Vous avez le droit de vous proposer, mais pas cette fonction : demandez à un responsable de l'ajouter à votre fiche.{% endblocktranslate %}</span>{% endif %}
+{% if b.propose or b.ouvert %}{% with premier=b.postes.0.0 %}<form method="post" action="{% url 'poste_proposer' premier.pk %}">{% csrf_token %}{% if b.propose %}{% translate "Vous vous êtes proposé." %} <button class="b" name="propose" value="0">{% translate "Me retirer" %}</button>{% else %}<button class="b" name="propose" value="1">{% translate "Me proposer" %}</button>{% endif %}</form>{% endwith %}{% endif %}
+</div></li>{% empty %}<li class="doux">{% translate "Aucun besoin." %}</li>{% endfor %}
+</ul>
+{% if perms.planning.affecter and besoins %}<form class="actions pied" id="equipe" {{ passe }} method="post" action="{% url 'office_affecter' office.pk %}" data-double="{{ double|yesno:'1,' }}">{% csrf_token %}<button id="equipe_ok" class="b plein">{% translate "Enregistrer l'équipe" %}</button>
+{% if occupe and not office.est_passe %}<a class="b al" href="{% url 'office_vider' office.pk %}" data-fenetre>{% translate "Vider l'équipe" %}</a>{% endif %}
+<span class="e at" role="status" data-un="{% translate '1 changement non enregistré' %}" data-plusieurs="{% translate '%n changements non enregistrés' %}" hidden></span></form>{% endif %}
+</section>
+{% for c in complements %}{{ c }}{% endfor %}</div>
+<div class="col">
+{% if office.note %}<section class="carte"><h2>{% translate "Note" %}</h2>{{ office.note|linebreaks }}</section>{% endif %}
+{% if choix and perms.planning.modifier_office %}<form class="carte champs" {{ passe }} method="post" action="{% url 'office_celebration' office.pk %}">{% csrf_token %}<h2><label for="celebration">{% translate "Célébration" %}</label></h2><select id="celebration" name="celebration">{% for cle, j in choix %}<option value="{{ cle }}"{% if cle == office.celebration %} selected{% endif %}>{{ j.nom }}</option>{% endfor %}</select><div class="actions"><button class="b">{% translate "Choisir" %}</button></div></form>{% endif %}
+{% if office.serie %}<p class="doux">{% translate "Fait partie d'une série." %}</p>{% endif %}
+</div></div>
+<script src="{% static 'planning/equipe.js' %}" defer></script>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Choisir un mot de passe" %}{% endblock %}
+{% block h1 %}{% translate "Choisir un mot de passe" %}{% endblock %}
+{% block contenu %}
+{% if validlink %}<form class="carte champs" method="post">{% csrf_token %}{{ form.as_div }}<div class="actions"><button class="b plein">{% translate "Enregistrer" %}</button></div></form>
+{% else %}<p>{% translate "Ce lien a expiré ou a déjà servi. Demandez-en un nouveau." %}</p>{% endif %}
+{% endblock %}

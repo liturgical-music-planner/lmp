@@ -1,0 +1,14 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block h1 %}{{ titre }}{% endblock %}
+{% block contenu %}{% if merci %}
+<section class="carte"><p>{% if accuse %}{% translate "Merci : votre demande a été transmise, un accusé de réception vous est envoyé par e-mail. Le créneau n'est pas encore réservé : la gestion des orgues vous répondra par e-mail." %}{% else %}{% translate "Merci : votre demande a été transmise. Le créneau n'est pas encore réservé : la gestion des orgues vous répondra par e-mail, ou par téléphone si vous en avez laissé un." %}{% endif %}</p></section>
+{% else %}
+<style>
+/* La précision ne sert que pour « Autre » ; sans cette règle (anciens navigateurs), elle reste visible. */
+form:has([name=pour]:checked:not([value=autre])) .par-motif { display: none; }
+</style>
+<p>{% translate "Chaque demande est étudiée avant d'être acceptée." %}</p>
+{% if contact %}<p>{% translate "Une question ?" %} <a href="mailto:{{ contact }}">{{ contact }}</a></p>{% endif %}
+<form class="carte champs" method="post">{% csrf_token %}{% include "socle/_piege.html" %}{{ form.non_field_errors }}{% for champ in form %}<div class="par-{{ champ.name }}">{{ champ.as_field_group }}</div>{% endfor %}
+<div class="actions"><button class="b plein">{% translate "Envoyer la demande" %}</button></div></form>
+{% endif %}{% endblock %}

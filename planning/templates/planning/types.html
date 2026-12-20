@@ -1,0 +1,47 @@
+{% extends "socle/base.html" %}{% load i18n static socle %}
+{% block titre %}{% translate "Types d'office" %}{% endblock %}
+{% block h1 %}{% translate "Structure des offices" %}{% endblock %}
+{% block actions %}<a class="b" href="{% url 'groupe_creer' %}">{% translate "Nouveau groupe" %}</a><a class="b plein" href="{% url 'type_creer' %}">{% translate "Nouveau type" %}</a>{% endblock %}
+{% block contenu %}{% include "socle/_onglets_offices.html" with ici="types" %}
+<p>{% translate "Un type donne les valeurs de départ d'un office. Le modifier ne change pas les offices déjà créés. Pour ranger un type dans un groupe, glissez-le ou utilisez le bouton + du groupe." %}</p>
+{% for g, types, ailleurs in groupes %}<section class="depot" data-groupe="{{ g.pk }}"><div class="outil"><h2>{{ g }}</h2>
+<button type="button" class="b oui" popovertarget="ajout-{{ g.pk }}" aria-label="{% blocktranslate %}Ajouter un type à {{ g }}{% endblocktranslate %}" title="{% translate 'Ajouter un type à ce groupe' %}"><svg aria-hidden="true"><use href="{% static 'socle/icones.svg' %}#plus"/></svg></button>
+<a class="b" href="{% url 'groupe_modifier' g.pk %}">{% avec_icone "crayon" _("Renommer") %}</a>{% url 'groupe_supprimer' g.pk as adresse %}{% bouton_supprimer adresse texte=_("Supprimer le groupe") %}</div>
+{% include "planning/_types.html" with vide=_("Ce groupe est vide : ajoutez-y un type avec le bouton +, ou glissez-le ici.") %}
+<form class="fenetre" id="ajout-{{ g.pk }}" popover role="dialog" aria-label="{% blocktranslate %}Ajouter un type à {{ g }}{% endblocktranslate %}" method="post" action="{% url 'types_ranger' %}">{% csrf_token %}<input type="hidden" name="groupe" value="{{ g.pk }}">
+<h2>{% blocktranslate %}Ajouter à « {{ g }} »{% endblocktranslate %}</h2>
+<div class="choix">{% for t in ailleurs %}<label class="pilule" title="{{ t.groupe|default:_("sans groupe") }}"><input type="checkbox" name="types" value="{{ t.pk }}">{{ t }}</label>{% endfor %}</div>
+<a class="b oui" href="{% url 'type_creer' %}?group={{ g.pk }}"><svg aria-hidden="true"><use href="{% static 'socle/icones.svg' %}#plus"/></svg>{% translate "Nouveau type" %}</a>
+<div class="actions">{% if ailleurs %}<button class="b plein">{% translate "Ajouter" %}</button>{% endif %}<button type="button" class="b" popovertarget="ajout-{{ g.pk }}" popovertargetaction="hide">{% translate "Fermer" %}</button></div></form>
+</section>{% endfor %}
+<section class="depot" data-groupe="">{% if groupes %}<div class="outil"><h2>{% translate "Sans groupe" %}</h2></div>{% endif %}
+{% include "planning/_types.html" with types=sans_groupe vide=_("Aucun type sans groupe.") %}</section>
+<form id="ranger" method="post" action="{% url 'types_ranger' %}" hidden>{% csrf_token %}<input name="groupe"><input name="types"></form>
+<script nonce="{{ request.csp_nonce }}">
+{
+// Glisser un type dans un groupe ; le bouton « + » fait la même chose au clavier et au toucher.
+const formulaire = document.getElementById("ranger"), zones = document.querySelectorAll(".depot");
+let glisse;
+document.querySelectorAll("[data-type]").forEach(li => {
+  li.draggable = true;
+  li.addEventListener("dragstart", e => { glisse = li; e.dataTransfer.setData("text/plain", li.dataset.type); e.dataTransfer.effectAllowed = "move"; });
+  li.addEventListener("dragend", () => { glisse = null; zones.forEach(z => z.classList.remove("vise")); });
+});
+zones.forEach(zone => {
+  zone.addEventListener("dragover", e => {
+    if (!glisse || zone.contains(glisse)) return;
+    e.preventDefault();
+    zones.forEach(z => z.classList.toggle("vise", z === zone));
+  });
+  zone.addEventListener("dragleave", e => zone.contains(e.relatedTarget) || zone.classList.remove("vise"));
+  zone.addEventListener("drop", e => {
+    if (!glisse || zone.contains(glisse)) return;
+    e.preventDefault();
+    formulaire.groupe.value = zone.dataset.groupe;
+    formulaire.types.value = glisse.dataset.type;
+    formulaire.requestSubmit();
+  });
+});
+}
+</script>
+{% endblock %}

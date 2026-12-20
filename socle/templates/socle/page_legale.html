@@ -1,0 +1,11 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block contenu %}<section class="carte legale">
+{% if cle == "donnees" %}{% include "socle/_texte_donnees.html" %}
+{% else %}{% if texte %}{{ texte|markdown }}{% elif cle == "mentions" %}
+<p>{% blocktranslate with nom=instance.nom %}Ce site est édité par : {{ nom }}.{% endblocktranslate %}</p>
+<p>{% translate "Il est hébergé par le prestataire choisi par l'organisation." %}</p>
+{% else %}
+<p>{% translate "Ce site n'utilise que des cookies nécessaires à son fonctionnement : connexion, sécurité des formulaires, préférence d'affichage du menu et appareil mémorisé. Il n'utilise ni publicité ni mesure d'audience." %}</p>
+{% endif %}
+<p>{% if instance.dpo_contact %}{% translate "Contact :" %} {{ instance.dpo_contact }}{% endif %}</p>{% endif %}
+</section>{% endblock %}

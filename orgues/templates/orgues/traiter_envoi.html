@@ -1,0 +1,7 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block contenu %}
+<form class="carte champs" method="post" action="{% url 'reservation_traiter' objet.pk %}">{% csrf_token %}
+<p>{% blocktranslate with adresse=objet.email %}Un e-mail de réponse peut être envoyé à {{ adresse }}.{% endblocktranslate %}</p>
+{% for nom, valeur in champs.items %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+<div class="actions"><button class="b plein" name="envoi" value="1">{% translate "Décider et envoyer l'e-mail" %}</button> <button class="b" name="envoi" value="0">{% translate "Décider sans envoyer" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

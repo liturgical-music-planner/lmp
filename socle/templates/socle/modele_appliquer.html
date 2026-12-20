@@ -1,0 +1,8 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Appliquer le modèle" %}{% endblock %}
+{% block h1 %}{% blocktranslate count n=lignes|length %}Appliquer ce modèle à {{ n }} utilisateur ?{% plural %}Appliquer ce modèle à {{ n }} utilisateurs ?{% endblocktranslate %}{% endblock %}
+{% block contenu %}<p>{% translate "Chaque personne a ses droits et ses fonctions propres : la modification vaut pour les prochaines attributions du modèle. Les appliquer aussi aux personnes qui l'ont déjà ne change que ce que la modification touche. Sans application, rien ne change pour elles." %}</p>
+<form class="carte champs" method="post" data-appliquer>{% csrf_token %}{% for nom, valeur in champs %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+<details><summary>{% translate "Voir la liste" %}</summary><ul class="choix">{% for c, ecart, gerable in lignes %}<li><label class="pilule"><input type="checkbox" name="comptes" value="{{ c.pk }}"{% if not gerable %} disabled{% elif not ecart %} checked{% endif %}>{{ c }}{% if not gerable %} <small>{% translate "droits que vous n'avez pas" %}</small>{% elif ecart %} <small>{% translate "droits personnalisés" %}</small>{% endif %}</label></li>{% endfor %}</ul></details>
+<div class="actions"><button class="b plein" name="appliquer" value="1">{% translate "Enregistrer et appliquer aux" %} <span data-n>{{ n }}</span></button> <button class="b" name="appliquer" value="0">{% translate "Enregistrer sans toucher aux utilisateurs" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

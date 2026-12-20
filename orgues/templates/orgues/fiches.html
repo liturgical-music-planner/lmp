@@ -1,0 +1,12 @@
+{% extends "socle/base.html" %}{% load i18n static %}
+{% block titre %}{% translate "Orgues" %}{% endblock %}
+{% block h1 %}{% translate "Orgues" %}{% endblock %}
+{% block actions %}{% if perms.orgues.gerer_orgues %}<a class="b plein" href="{% url 'orgue_creer' %}">{% translate "Nouvel orgue" %}</a>{% endif %}{% endblock %}
+{% block contenu %}{% include "orgues/_onglets.html" with ici="fiches" %}
+<form class="ligne" hx-get="{% url 'orgues_fiches' %}" hx-trigger="input delay:300ms, submit" hx-target="#liste" hx-select="#liste" hx-swap="outerHTML" hx-replace-url="true" hx-sync="this:replace">
+<input type="search" name="q" value="{{ q }}" placeholder="{% translate 'Nom, lieu, facteur…' %}" aria-label="{% translate 'Rechercher' %}">
+<select name="place" aria-label="{% translate 'Lieu' %}"><option value="">{% translate "Tous les lieux" %}</option>{% for x in lieux %}<option value="{{ x.pk }}"{% if x == lieu %} selected{% endif %}>{{ x }}</option>{% endfor %}</select>
+<button class="b">{% translate "Filtrer" %}</button></form>
+<div id="liste"><ul class="fiches">{% for o in orgues %}<li><a class="rang" href="{% url 'orgue' o.pk %}"><span class="t"><b>{{ o.nom }}</b><span>{{ o.lieu }}{% if o.facteur %} · {{ o.facteur }}{% endif %}</span></span>{% if o.archive %}<span class="e">{% translate "Archivé" %}</span>{% endif %}<svg aria-hidden="true"><use href="{% static 'socle/icones.svg' %}#fleche"/></svg></a></li>
+{% empty %}<li class="doux">{% if q or lieu %}{% translate "Aucun orgue ne correspond." %}{% else %}{% translate "Aucun orgue pour le moment." %}{% endif %}</li>{% endfor %}</ul></div>
+{% endblock %}
