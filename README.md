@@ -11,7 +11,7 @@ LMP est en version bêta.
 
 [Documentation](https://docs.liturgicalmusicplanner.org) · [Générateur d'installation](https://setup.liturgicalmusicplanner.org) · [Site](https://www.liturgicalmusicplanner.org)
 
-Dépôts liés : [documentation](https://github.com/liturgical-music-planner/doc) et [site web](https://github.com/liturgical-music-planner/website).
+Dépôts liés : [documentation](https://github.com/liturgical-music-planner/docs) et [site web](https://github.com/liturgical-music-planner/website).
 
 ## Fonctions
 
