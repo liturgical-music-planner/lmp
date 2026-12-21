@@ -8,7 +8,7 @@ trap 'dc down -v >/dev/null 2>&1' EXIT
 dc build -q app
 if [ "${1:-}" = "--couverture" ]; then
   shift
-  dc run --rm app sh -c "export HOME=/tmp && pip install --user -q coverage && python manage.py makemigrations --check --dry-run && python -m coverage run --branch manage.py test $* && python -m coverage report"
+  dc run --rm app sh -c "export HOME=/tmp COVERAGE_FILE=/tmp/.coverage && pip install --user -q coverage && python manage.py makemigrations --check --dry-run && python -m coverage run --branch manage.py test $* && python -m coverage report"
 else
   dc run --rm app sh -c "python manage.py makemigrations --check --dry-run && python manage.py test $*"
 fi
