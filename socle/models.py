@@ -724,6 +724,8 @@ class EmplacementSauvegarde(models.Model):
     echec = models.TextField(blank=True, editable=False)
     # La phrase a changé : tout effacer après la prochaine réussite ici, même si l'envoi avec la nouvelle phrase a d'abord échoué.
     a_vider = models.BooleanField(default=False, editable=False)
+    # Repris d'une sauvegarde restaurée : une autre instance se sert peut-être du même accès, ne jamais le révoquer.
+    acces_partage = models.BooleanField(default=False, editable=False)
 
     class Meta:
         ordering = ["mode"]

@@ -3195,6 +3195,14 @@ class SauvegardeTests(TransactionTestCase):
         sauvegarde.sauvegarder()
         self.assertFalse(vieille.exists())
 
+    def test_etat_d_un_dossier_quitte_ignore(self):
+        webdav = self.ajouter_webdav()
+        EmplacementSauvegarde.objects.filter(pk=webdav.pk).update(url="https://nuage.exemple.org/dav/autre")
+        for etat in ({"a_vider": True}, {"echec": "refus"}):
+            sauvegarde._noter(webdav, **etat)
+        webdav.refresh_from_db()
+        self.assertEqual((webdav.a_vider, webdav.echec), (False, ""))
+
     def test_archive_telechargee_gardee_jusqu_a_la_reussite(self):
         (self.medias / "a.pdf").write_text("sauvegardé")
         nom = sauvegarde.nouvelle_phrase(self.PHRASE)
@@ -3287,6 +3295,7 @@ class SauvegardeTests(TransactionTestCase):
         def verifier():
             self.assertEqual(list(EmplacementSauvegarde.objects.values_list("mode", "conservation_jours")), [("local", 7)])
             self.assertIsNone(ReglageSauvegarde.objects.get().en_cours_depuis)
+            self.assertTrue(EmplacementSauvegarde.objects.get().acces_partage)
             self.assertEqual((self.medias / "a.pdf").read_text(), "sauvegardé")
             with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, "suspendus"):  # ancien schéma compris
                 sauvegarde.sauvegarder()
@@ -3447,7 +3456,7 @@ class EcransSauvegardeTests(BaseSauvegarde):
         champs = {"url": "https://nuage.exemple.org/d", "identifiant": "a", "mot_de_passe_destination": "secret-distant"}
         with mock.patch.object(sauvegarde, "verifier_destination", side_effect=sauvegarde.ErreurSauvegarde("refus")):
             self.assertContains(self.poster("destination", "webdav", **champs), "refus")
-        with mock.patch.object(sauvegarde, "verifier_destination"), mock.patch.object(sauvegarde, "lister", return_value=[]):
+        with mock.patch.object(sauvegarde, "verifier_destination"), mock.patch.object(sauvegarde, "occupe", return_value=False), mock.patch.object(sauvegarde, "marquer"):
             self.poster("destination", "webdav", **champs)
             # Autre adresse : le mot de passe enregistré n'y est pas envoyé.
             autre = champs | {"url": "https://ailleurs.exemple.org/", "mot_de_passe_destination": ""}
@@ -3456,6 +3465,11 @@ class EcransSauvegardeTests(BaseSauvegarde):
             self.poster("destination", "webdav", **champs | {"mot_de_passe_destination": ""})
             webdav = EmplacementSauvegarde.objects.get()
             self.assertEqual((webdav.url, dechiffrer(webdav.mot_de_passe), webdav.a_vider), (champs["url"], "secret-distant", True))
+            # Même dossier, autre identifiant : l'échec est oublié, pas l'ordre de vider.
+            EmplacementSauvegarde.objects.update(echec_le=timezone.now(), echec="refus")
+            self.poster("destination", "webdav", **champs | {"identifiant": "b"})
+            webdav.refresh_from_db()
+            self.assertEqual((webdav.identifiant, webdav.a_vider, webdav.reussie_le is None, webdav.echec_le, webdav.echec), ("b", True, False, None, ""))
             # Nouveau dossier : ni l'état de l'ancien, ni l'ordre de le vider.
             self.poster("destination", "webdav", **champs | {"url": "https://ailleurs.exemple.org/"})
             webdav.refresh_from_db()
@@ -3903,7 +3917,7 @@ class DropboxTests(BaseSauvegarde):
         self.assertContains(fin, "essai réussi")
         e = EmplacementSauvegarde.objects.get()
         self.assertEqual((e.mode, e.url, e.identifiant), ("dropbox", "https://www.dropbox.com/cleapp123456/dbid%3AAA-1/%C3%A9quipe%20a/lmp", FauxDropbox.CLE))
-        self.assertEqual((e.conservation_jours, dechiffrer(e.mot_de_passe), self.service.revoques, self.service.fichiers), (12, "jeton-secret-1", [], {}))
+        self.assertEqual((e.conservation_jours, dechiffrer(e.mot_de_passe), self.service.revoques, list(self.service.fichiers)), (12, "jeton-secret-1", [], [f"/équipe a/lmp/{sauvegarde.marqueur()}"]))
         self.assertNotIn("jeton-secret", fin.content.decode() + str(list(Journal.objects.values())) + e.mot_de_passe + str(dict(self.client.session)))
         self.assertContains(self.valider(code=FauxDropbox.CODE), "Aucune demande de connexion en cours")
 
@@ -3974,6 +3988,46 @@ class DropboxTests(BaseSauvegarde):
                 fin = self.client.post(reverse("reglages_sauvegardes_retirer", args=["dropbox"]), {"mot_de_passe": MDP}, follow=True)
                 self.assertFalse(EmplacementSauvegarde.objects.exists())
                 self.assertEqual(("Applications connectées" in fin.content.decode(), len(self.service.revoques)), (avis, revoques))
+
+    def test_acces_partage_jamais_revoque(self):
+        """Copie restaurée puis « reprise » : l'accès repris est aussi celui de la vraie instance."""
+        self.raccorder()
+        EmplacementSauvegarde.objects.update(acces_partage=True)
+        self.assertContains(self.raccorder(reconnecter="on"), "une autre instance s&#x27;en sert peut-être")
+        self.assertEqual((EmplacementSauvegarde.objects.get().acces_partage, self.service.revoques), (False, []))
+        EmplacementSauvegarde.objects.update(acces_partage=True)
+        fin = self.client.post(reverse("reglages_sauvegardes_retirer", args=["dropbox"]), {"mot_de_passe": MDP}, follow=True)
+        self.assertContains(fin, "une autre instance s&#x27;en sert peut-être")
+        self.assertEqual(self.service.revoques, [])
+
+    def test_pas_de_changement_pendant_une_sauvegarde(self):
+        self.raccorder()
+        self.commencer(reconnecter="on")
+        ReglageSauvegarde.objects.update_or_create(pk=1, defaults={"en_cours_depuis": timezone.now()})
+        for page in (self.commencer(conservation_jours=5), self.valider(code=FauxDropbox.CODE), self.poster("retirer", "dropbox")):
+            self.assertContains(page, "Une sauvegarde est en cours, cet emplacement")
+        e = EmplacementSauvegarde.objects.get()
+        self.assertEqual((e.conservation_jours, len(self.service.jetons)), (30, 1))
+        ReglageSauvegarde.objects.update(en_cours_depuis=None)
+        self.assertContains(self.valider(code=FauxDropbox.CODE), "essai réussi")  # la demande est restée valable
+
+    def test_marqueur_d_une_autre_installation(self):
+        self.service.fichiers["/équipe a/lmp/lmp-instance-autre.txt"] = b"x"
+        self.assertContains(self.raccorder(), "une autre installation")
+        self.assertFalse(EmplacementSauvegarde.objects.exists())
+        # Demande remplacée : l'accès déjà reçu est révoqué.
+        self.commencer()
+        self.assertEqual(self.service.revoques, ["jeton-secret-1"])
+        self.valider(code=FauxDropbox.CODE)
+        self.valider(partager="on")
+        self.assertIn(f"/équipe a/lmp/{sauvegarde.marqueur()}", self.service.fichiers)
+        # Le sien seul ne gêne pas ; aucun n'est purgé.
+        del self.service.fichiers["/équipe a/lmp/lmp-instance-autre.txt"]
+        e = EmplacementSauvegarde.objects.get()
+        self.assertFalse(sauvegarde.occupe(e))
+        e.a_vider = True
+        sauvegarde._purger(e, "")
+        self.assertEqual(list(self.service.fichiers), [f"/équipe a/lmp/{sauvegarde.marqueur()}"])
 
     def test_envois_suspendus_remplacement(self):
         self.raccorder()
@@ -4184,7 +4238,7 @@ class GoogleTests(BaseSauvegarde):
         self.assertContains(fin, "essai réussi")
         e = EmplacementSauvegarde.objects.get()
         self.assertEqual((e.mode, e.url, e.identifiant, e.conservation_jours), ("google", "https://drive.google.com/123456/1111/%C3%A9quipe%20a/lmp", FauxGoogle.CLE, 12))
-        self.assertEqual((self.secrets(), self.service.revoques, self.service.noms()), ([FauxGoogle.SECRET, "jeton-secret-1"], [], []))
+        self.assertEqual((self.secrets(), self.service.revoques, self.service.noms()), ([FauxGoogle.SECRET, "jeton-secret-1"], [], [sauvegarde.marqueur()]))
         visible = fin.content.decode() + str(list(Journal.objects.values())) + e.mot_de_passe + str(dict(self.client.session))
         self.assertNotIn("jeton-secret", visible)
         self.assertNotIn(FauxGoogle.SECRET, visible)
@@ -4274,6 +4328,16 @@ class GoogleTests(BaseSauvegarde):
                 fin = self.client.post(reverse("reglages_sauvegardes_retirer", args=["google"]), {"mot_de_passe": MDP}, follow=True)
                 self.assertFalse(EmplacementSauvegarde.objects.exists())
                 self.assertEqual(("myaccount.google.com" in fin.content.decode(), len(self.service.revoques)), (avis, revoques))
+
+    def test_acces_partage_meme_projet(self):
+        self.raccorder()
+        EmplacementSauvegarde.objects.update(acces_partage=True)
+        self.raccorder(reconnecter="on")  # même projet, même compte : révoquer couperait encore l'autre instance
+        self.assertTrue(EmplacementSauvegarde.objects.get().acces_partage)
+        self.service.compte = "2222"
+        self.raccorder(reconnecter="on")
+        self.assertFalse(EmplacementSauvegarde.objects.get().acces_partage)
+        self.assertEqual(self.service.revoques, [])
 
     def test_envois_suspendus(self):
         """Une copie d'essai partage le projet Google de la vraie instance : même un raccordement raté ne révoque rien."""

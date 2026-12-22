@@ -108,7 +108,8 @@ class Command(BaseCommand):
         try:
             call_command("migrate", interactive=False, verbosity=0)
             ReglageSauvegarde.objects.update(en_cours_depuis=None)  # la sauvegarde a été prise verrou posé
-            EmplacementSauvegarde.objects.update(a_vider=False)  # périmé : des sauvegardes plus récentes seraient effacées
+            # a_vider est périmé : des sauvegardes plus récentes seraient effacées.
+            EmplacementSauvegarde.objects.update(a_vider=False, acces_partage=True)
             call_command("effacer_donnees", stdout=self.stdout)
         except (Exception, KeyboardInterrupt) as e:
             raise CommandError(

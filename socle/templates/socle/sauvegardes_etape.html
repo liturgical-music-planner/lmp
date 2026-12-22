@@ -32,7 +32,7 @@
 </ol>{% endif %}
 {% if connexion %}<p class="doux">{% translate "Un petit fichier d'essai est écrit puis effacé. Rien n'est enregistré si l'essai échoue." %}</p>{% endif %}
 {% if partage %}<p class="message warning" role="status">{{ partage }}</p>
-<p><label><input type="checkbox" name="partager" required> {% translate "Utiliser quand même ce dossier, qui contient déjà des sauvegardes" %}</label></p>{% endif %}
+<p><label><input type="checkbox" name="partager" required> {% translate "Utiliser quand même ce dossier déjà utilisé" %}</label></p>{% endif %}
 {% if form %}{{ form.as_div }}{% endif %}
 <div class="actions">{% if bouton %}<button class="b plein">{{ bouton }}</button> {% endif %}{% if partage %}<button class="b" name="annuler" value="1" formnovalidate>{% translate "Choisir un autre dossier" %}</button>{% else %}<a class="b" href="{% url 'reglages_sauvegardes' %}">{% translate "Annuler" %}</a>{% endif %}</div>
 </form>

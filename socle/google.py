@@ -273,11 +273,11 @@ def recevoir(demande):
 
 
 def raccorder(emplacement, dossier):
-    """Fait l'essai dans ce dossier, créé s'il manque. Vrai si des sauvegardes s'y trouvent déjà."""
+    """Fait l'essai dans ce dossier, créé s'il manque. Vrai s'il est déjà utilisé (`sauvegarde.occupe`)."""
     emplacement.url += f"/{quote(dossier)}"
     with _ou_revoquer(emplacement):
         sauvegarde.verifier_destination(emplacement)
-        return bool(sauvegarde.lister(emplacement))
+        return sauvegarde.occupe(emplacement)
 
 
 def revoquer(emplacement):

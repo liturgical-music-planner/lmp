@@ -34,7 +34,7 @@ SERVICES = {"nextcloud": nextcloud, "dropbox": dropbox, "google": google}  # ceu
 
 
 def partage():
-    return _("Ce dossier contient déjà des sauvegardes. Si une autre installation de l'application s'en sert, chacune effacera les sauvegardes de l'autre : choisissez alors un autre dossier. S'il s'agit des vôtres (réinstallation, par exemple), cochez la case et validez de nouveau.")
+    return _("Ce dossier contient déjà des sauvegardes, ou une autre installation de l'application l'a choisi. Si deux installations s'en servent, chacune effacera les sauvegardes de l'autre : choisissez alors un autre dossier. S'il s'agit du vôtre (réinstallation, par exemple), cochez la case et validez de nouveau.")
 
 
 class DossierField(forms.CharField):
@@ -83,8 +83,9 @@ class EmplacementForm(MotDePasseForm):
         try:
             sauvegarde.verifier_destination(essai)
             # Seulement pour un autre dossier que celui déjà utilisé, sur un autre serveur que celui-ci.
-            occupe = (essai.mode != "local" and essai.url.rstrip("/") != self.actuel.url.rstrip("/")
-                      and not donnees["partager"] and sauvegarde.lister(essai))
+            # WebDAV et pCloud : la même adresse avec un autre compte peut être un autre dossier.
+            autre = essai.url.rstrip("/") != self.actuel.url.rstrip("/") or essai.mode in ("webdav", "pcloud") and essai.identifiant != self.actuel.identifiant
+            occupe = essai.mode != "local" and autre and not donnees["partager"] and sauvegarde.occupe(essai)
         except sauvegarde.ErreurSauvegarde as e:
             raise forms.ValidationError(_("L'essai a échoué, rien n'a été enregistré : %s") % e)
         if occupe:
@@ -93,13 +94,14 @@ class EmplacementForm(MotDePasseForm):
         return donnees
 
     def enregistrer(self):
-        EmplacementSauvegarde.objects.update_or_create(mode=self.actuel.mode, defaults=self.valeurs)
+        emplacement, _cree = EmplacementSauvegarde.objects.update_or_create(mode=self.actuel.mode, defaults=self.valeurs)
+        sauvegarde.marquer(emplacement)
 
 
 class DistantForm(EmplacementForm):
-    """Sur un autre serveur : la case de partage ne se montre que si le dossier choisi contient déjà des sauvegardes."""
+    """Sur un autre serveur : la case de partage ne se montre que si le dossier choisi est déjà utilisé."""
 
-    partager = forms.BooleanField(label=gettext_lazy("Utiliser quand même ce dossier, qui contient déjà des sauvegardes"), required=False, widget=forms.HiddenInput)
+    partager = forms.BooleanField(label=gettext_lazy("Utiliser quand même ce dossier déjà utilisé"), required=False, widget=forms.HiddenInput)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -133,8 +135,10 @@ class WebDAVForm(DistantForm):
             valeurs["mot_de_passe"] = chiffrer(secret)
         elif not meme:  # un mot de passe enregistré ne part jamais vers une autre adresse
             raise forms.ValidationError(self.ressaisir)
-        if not meme:
+        if valeurs["url"].rstrip("/") != self.actuel.url.rstrip("/"):
             valeurs |= ETAT_NEUF
+        elif not meme:  # même dossier : seul l'échec, dû peut-être à l'ancien accès, est oublié
+            valeurs |= {"echec_le": None, "echec": ""}
         return valeurs
 
 
@@ -472,8 +476,11 @@ def destination(request, reglage, mode):
     formulaire, texte = MODES[mode]
     emplacement = EmplacementSauvegarde.objects.filter(mode=mode).first() or EmplacementSauvegarde(mode=mode)
     form = formulaire(request.POST or None, compte=request.user, emplacement=emplacement)
-    if form.is_valid():
+    if form.is_valid() and (texte := refus_en_cours(mode)):
+        form.add_error(None, texte)
+    elif form.is_valid():
         if form.attente:
+            _abandonner(request)
             request.session[ATTENTE] = form.attente
             return redirect("reglages_sauvegardes_connexion", mode=mode)
         form.enregistrer()
@@ -482,11 +489,33 @@ def destination(request, reglage, mode):
     return etape(request, form, 2, str(emplacement), reglage, texte=texte, bouton=_("Continuer") if mode in SERVICES else _("Tester et enregistrer"))
 
 
+def refus_en_cours(mode):
+    """Pourquoi l'emplacement réglé ne peut pas changer pour l'instant, ou None."""
+    if EmplacementSauvegarde.objects.filter(mode=mode).exists() and sauvegarde.en_cours(ReglageSauvegarde.charger()):
+        return _("Une sauvegarde est en cours, cet emplacement n'a pas été changé : attendez qu'elle se termine, puis recommencez.")
+    return None
+
+
 def acces_garde(emplacement):
-    """Envois suspendus : une copie d'essai partage l'accès de la vraie instance, le révoquer la couperait."""
+    """Une copie d'essai partage l'accès de la vraie instance, le révoquer la couperait."""
     return _("L'accès à %(service)s n'a pas été révoqué, car une autre instance s'en sert peut-être. Si ce n'est pas le cas, %(retrait)s.") % {
         "service": emplacement, "retrait": SERVICES[emplacement.mode].retrait(),
     }
+
+
+def _revoquer(emplacement):
+    """Révoque l'accès chez le service. Sinon, ce qu'il faut en dire à l'administrateur."""
+    service = SERVICES[emplacement.mode]
+    if emplacement.acces_partage or sauvegarde.suspension():
+        return acces_garde(emplacement)
+    return None if service.revoquer(emplacement) else service.avis_revocation()
+
+
+def _abandonner(request):
+    """Oublie la demande de connexion en cours, et révoque l'accès si elle l'avait déjà obtenu."""
+    demande = request.session.pop(ATTENTE, None)
+    if demande and "recu" in demande and (avis := _revoquer(EmplacementSauvegarde(mode=demande["mode"], **demande["recu"]))):
+        messages.warning(request, avis)
 
 
 @sensitive_post_parameters("code")
@@ -498,21 +527,19 @@ def connexion(request, reglage, mode):
     recommencer = redirect("reglages_sauvegardes_destination", mode=mode)
     service = SERVICES.get(mode)
     if not service or not demande or demande.get("mode") != mode or time.time() - demande["heure"] > service.DUREE:
-        perimee = request.session.pop(ATTENTE, None)
-        if perimee and "recu" in perimee:
-            SERVICES[perimee["mode"]].revoquer(EmplacementSauvegarde(mode=perimee["mode"], **perimee["recu"]))
+        _abandonner(request)
         messages.error(request, _("Aucune demande de connexion en cours, ou elle a expiré : recommencez."))
         return recommencer
-    if "recu" in demande:  # accès obtenu : le dossier contient des sauvegardes, à confirmer
-        nouveau = EmplacementSauvegarde(mode=mode, **demande["recu"])
-        if "annuler" in request.POST:
-            del request.session[ATTENTE]
-            if not service.revoquer(nouveau):
-                messages.warning(request, service.avis_revocation())
-            return recommencer
+    if "recu" in demande and "annuler" in request.POST:
+        _abandonner(request)
+        return recommencer
+    if request.method == "POST" and (texte := refus_en_cours(mode)):  # la demande reste valable
+        messages.error(request, texte)
+        return redirect("reglages_sauvegardes_connexion", mode=mode)
+    if "recu" in demande:  # accès obtenu : le dossier est déjà utilisé, à confirmer
         if request.POST.get("partager"):
             del request.session[ATTENTE]
-            return _garder(request, reglage, nouveau, demande)
+            return _garder(request, reglage, EmplacementSauvegarde(mode=mode, **demande["recu"]), demande)
         return etape(request, None, 2, _("Ce dossier est déjà utilisé"), reglage, partage=partage(), bouton=_("Enregistrer"))
     if mode == "google":  # l'accord revient par `retour_google`
         return etape(request, None, 2, _("Autoriser l'application dans Google Drive"), reglage, connexion=demande["connexion"], retour=google.adresse_retour())
@@ -532,6 +559,9 @@ def retour_google(request, reglage):
         return page_connexion  # elle explique et fait le ménage
     if not google.etat_valide(demande, request.GET.get("state", "")):
         messages.error(request, _("Cette réponse de Google ne correspond pas à la demande en cours : cliquez de nouveau sur « Se connecter avec Google »."))
+        return page_connexion
+    if texte := refus_en_cours("google"):
+        messages.error(request, texte)
         return page_connexion
     request.session[ATTENTE] = google.renouveler(demande)  # pour un nouvel essai, sans tout ressaisir
     if request.GET.get("error"):
@@ -564,17 +594,17 @@ def _recevoir(request, reglage, demande, code):
 
 
 def _garder(request, reglage, nouveau, demande):
-    service = SERVICES[nouveau.mode]
     ancien = EmplacementSauvegarde.objects.filter(mode=nouveau.mode).first()
     valeurs = {n: getattr(nouveau, n) for n in ("url", "identifiant", "mot_de_passe")} | {"conservation_jours": demande["conservation_jours"]}
+    # Google révoque par projet et par compte : pour les mêmes, le nouvel accès reste lié à celui de l'autre instance.
+    valeurs["acces_partage"] = bool(ancien and ancien.acces_partage and nouveau.mode == "google" and google.separer(ancien.url)[0] == google.separer(nouveau.url)[0])
     if not ancien or ancien.url != nouveau.url:
         valeurs |= ETAT_NEUF
     EmplacementSauvegarde.objects.update_or_create(mode=nouveau.mode, defaults=valeurs)
+    sauvegarde.marquer(nouveau)
     messages.success(request, _("%s : essai réussi, emplacement enregistré.") % nouveau)
-    if ancien and sauvegarde.suspension():
-        messages.warning(request, _("Ancien accès : %s") % acces_garde(ancien))
-    elif ancien and not service.revoquer(ancien):
-        messages.warning(request, _("Ancien accès : %s") % service.avis_revocation())
+    if ancien and (avis := _revoquer(ancien)):
+        messages.warning(request, _("Ancien accès : %s") % avis)
     return redirect("reglages_sauvegardes" if reglage.cle else "reglages_sauvegardes_phrase")
 
 
@@ -584,13 +614,13 @@ def _garder(request, reglage, nouveau, demande):
 def retirer(request, reglage, mode):
     emplacement = get_object_or_404(EmplacementSauvegarde, mode=mode)
     form = MotDePasseForm(request.POST or None, compte=request.user)
-    if form.is_valid():
+    if form.is_valid() and (texte := refus_en_cours(mode)):
+        form.add_error(None, texte)
+    elif form.is_valid():
         emplacement.delete()
         messages.success(request, _("%s : emplacement retiré. Ses sauvegardes n'ont pas été effacées.") % emplacement)
-        if mode in SERVICES and sauvegarde.suspension():
-            messages.warning(request, acces_garde(emplacement))
-        elif mode in SERVICES and not SERVICES[mode].revoquer(emplacement):
-            messages.warning(request, SERVICES[mode].avis_revocation())
+        if mode in SERVICES and (avis := _revoquer(emplacement)):
+            messages.warning(request, avis)
         return redirect("reglages_sauvegardes")
     detail = _("Plus aucune sauvegarde n'y sera envoyée. Celles qui s'y trouvent ne sont pas effacées.")
     if not EmplacementSauvegarde.objects.exclude(mode=mode).exists():

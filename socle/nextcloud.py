@@ -114,7 +114,7 @@ def separer(url):
 
 
 def raccorder(emplacement, dossier):
-    """Trouve le compte, y crée le dossier et y fait l'essai. Vrai si des sauvegardes s'y trouvent déjà. En cas d'échec, l'accès reçu est révoqué : rien ne reste chez Nextcloud."""
+    """Trouve le compte, y crée le dossier et y fait l'essai. Vrai s'il est déjà utilisé (`sauvegarde.occupe`). En cas d'échec, l'accès reçu est révoqué : rien ne reste chez Nextcloud."""
     try:
         with _erreurs():
             serveur = racine(_meme_serveur(emplacement.url, emplacement.serveur))
@@ -127,7 +127,7 @@ def raccorder(emplacement, dossier):
                 raise ValueError
         essai = EmplacementSauvegarde(mode="nextcloud", url=url, identifiant=emplacement.identifiant, mot_de_passe=emplacement.mot_de_passe)
         sauvegarde.verifier_destination(essai)
-        occupe = bool(sauvegarde.lister(essai))
+        occupe = sauvegarde.occupe(essai)
     except ErreurSauvegarde as e:
         if not revoquer(emplacement):
             raise ErreurSauvegarde(f"{e}. {avis_revocation()}") from e

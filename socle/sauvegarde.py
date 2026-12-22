@@ -40,6 +40,7 @@ from django.conf import settings
 from django.db import connection
 from django.db.models import Q
 from django.urls import reverse
+from django.utils.crypto import salted_hmac
 from django.utils.timezone import localdate, localtime, now
 from django.utils.translation import gettext as _
 
@@ -53,6 +54,7 @@ BLOC = 1024 * 1024
 ENTETE = len(MAGIE) + 1 + 16 + 16
 PHRASE_MIN = 12
 NOM = re.compile(r"lmp-(\d{8}-\d{6})\.sauvegarde(\.partiel)?")
+MARQUEUR = "lmp-instance-"  # début du nom du fichier laissé par chaque installation dans son dossier distant, jamais purgé (hors NOM)
 TEMPORAIRE = ".restauration"  # sous-dossier de travail dans les fichiers envoyés, jamais sauvegardé
 ANCIENS = f"{TEMPORAIRE}-anciens-"  # les fichiers remplacés, gardés jusqu'à la fin de la restauration
 ARCHIVE = f"{TEMPORAIRE}-archive"  # la sauvegarde à reprendre si la restauration est interrompue, encore chiffrée
@@ -305,6 +307,33 @@ def verifier_destination(emplacement):
         cible.supprimer("essai-lmp.txt")
 
 
+def marqueur():
+    """Tiré de la clé secrète : le même après une restauration avec le même .env."""
+    return f"{MARQUEUR}{salted_hmac('sauvegarde.marqueur', '').hexdigest()[:16]}.txt"
+
+
+def occupe(emplacement):
+    """Vrai si le dossier contient des sauvegardes, ou le marqueur d'une autre installation."""
+    with _erreurs():
+        noms = destination(emplacement).noms()
+    return any((m := NOM.fullmatch(n)) and not m[2] or n.startswith(MARQUEUR) and n != marqueur() for n in noms)
+
+
+def marquer(emplacement):
+    """Signale aux autres installations que ce dossier distant est pris. Un échec est sans conséquence ici."""
+    if emplacement.mode == "local":
+        return
+    try:
+        with _erreurs(), tempfile.NamedTemporaryFile() as fichier:
+            cible = destination(emplacement)
+            if marqueur() not in cible.noms():
+                fichier.write("Une installation de l'application envoie ses sauvegardes dans ce dossier. Gardez ce fichier.\n".encode())
+                fichier.flush()
+                cible.envoyer(fichier.name, marqueur())
+    except ErreurSauvegarde as e:
+        logging.getLogger(__name__).warning("Marqueur de sauvegarde non déposé : %s", e)
+
+
 # Sauvegarde
 
 
@@ -361,12 +390,17 @@ def _resume(echecs):
     return " ; ".join(f"{emplacement} : {message}" for emplacement, message in echecs.items())
 
 
+def _noter(emplacement, **etat):
+    """Sans effet si l'emplacement a changé de dossier depuis le début de la sauvegarde : cet état n'est plus le sien."""
+    EmplacementSauvegarde.objects.filter(pk=emplacement.pk, url=emplacement.url).update(**etat)
+
+
 def _noter_echecs(echecs):
     """Note l'échec de chaque emplacement ({emplacement: message}) et prévient les administrateurs, dans l'application et par e-mail."""
     # Au plus un avis par jour : une panne est retentée plusieurs fois (DELAI_NOUVEL_ESSAI).
     deja_prevenus = EmplacementSauvegarde.objects.filter(pk__in=[e.pk for e in echecs], echec_le__date=localdate()).count() == len(echecs)
     for emplacement, message in echecs.items():
-        EmplacementSauvegarde.objects.filter(pk=emplacement.pk).update(echec_le=now(), echec=message)
+        _noter(emplacement, echec_le=now(), echec=message)
     logging.getLogger(__name__).error("Sauvegarde en échec : %s", _resume(echecs))
     if deja_prevenus:
         return
@@ -399,7 +433,7 @@ def _faire(emplacements, cle, sel):
                 except ErreurSauvegarde as e:
                     echecs[emplacement] = str(e)
                 else:
-                    EmplacementSauvegarde.objects.filter(pk=emplacement.pk).update(reussie_le=now(), echec_le=None, echec="")
+                    _noter(emplacement, reussie_le=now(), echec_le=None, echec="")
     except ErreurSauvegarde as e:  # l'archive elle-même : tous les emplacements sont concernés
         _noter_echecs(dict.fromkeys(emplacements, str(e)))
         raise
@@ -421,7 +455,7 @@ def _purger(emplacement, garder):
             date = datetime.strptime(m[1], "%Y%m%d-%H%M%S")
             if emplacement.a_vider or (date < hier if m[2] else emplacement.conservation_jours and date < limite):
                 cible.supprimer(nom)
-    EmplacementSauvegarde.objects.filter(pk=emplacement.pk).update(a_vider=False)
+    _noter(emplacement, a_vider=False)
 
 
 def _terminer(emplacements, nom, echecs):
@@ -467,7 +501,7 @@ def nouvelle_phrase(phrase):
             raise
         for emplacement in emplacements:
             emplacement.a_vider = True
-        EmplacementSauvegarde.objects.filter(pk__in=[e.pk for e in emplacements]).update(a_vider=True)
+            _noter(emplacement, a_vider=True)
         return _terminer(emplacements, nom, echecs)
 
 

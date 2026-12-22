@@ -174,11 +174,11 @@ def recevoir(demande):
 
 
 def raccorder(emplacement, dossier):
-    """Fait l'essai dans ce dossier, créé s'il manque. Vrai si des sauvegardes s'y trouvent déjà. En cas d'échec, l'accès reçu est révoqué."""
+    """Fait l'essai dans ce dossier, créé s'il manque. Vrai s'il est déjà utilisé (`sauvegarde.occupe`). En cas d'échec, l'accès reçu est révoqué."""
     emplacement.url += f"/{quote(dossier)}"
     try:
         sauvegarde.verifier_destination(emplacement)
-        return bool(sauvegarde.lister(emplacement))
+        return sauvegarde.occupe(emplacement)
     except ErreurSauvegarde as e:
         if not revoquer(emplacement):
             raise ErreurSauvegarde(f"{e}. {avis_revocation()}") from e
