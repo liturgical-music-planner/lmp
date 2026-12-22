@@ -5,9 +5,11 @@
 <nav class="onglets" aria-label="{% translate 'Rubriques' %}">{% for nom, titre, ici in onglets %}<a href="{% url nom %}"{% if ici %} aria-current="page"{% endif %}>{{ titre }}</a>{% endfor %}</nav>
 <form class="carte champs" method="post">{% csrf_token %}
 <h2>{% if numero %}{% blocktranslate %}Étape {{ numero }} sur 3 :{% endblocktranslate %} {% endif %}{{ titre_etape }}</h2>
+{% if texte %}<p>{{ texte }}</p>
+<p class="doux">{% translate "Un petit fichier d'essai est écrit puis effacé. Rien n'est enregistré si l'essai échoue." %}</p>{% endif %}
 {% if phrase %}
 {% if changement %}<p class="message warning" role="status">{% translate "Toutes les anciennes sauvegardes seront effacées et inutilisables, une fois la nouvelle réussie." %}</p>
-{% elif existantes %}<p class="message warning" role="status">{% blocktranslate %}La destination contient déjà des sauvegardes ({{ existantes }}) : elles seront effacées une fois la nouvelle réussie.{% endblocktranslate %}</p>{% endif %}
+{% elif existantes %}<p class="message warning" role="status">{% blocktranslate %}Des sauvegardes existent déjà ({{ existantes }}) : elles seront effacées une fois la nouvelle réussie.{% endblocktranslate %}</p>{% endif %}
 <p><strong>{% translate "À lire avant de continuer." %}</strong></p>
 <ul>
 <li>{% translate "La phrase secrète n'est pas conservée. Perdue, les sauvegardes sont illisibles : personne ne peut les récupérer." %}</li>

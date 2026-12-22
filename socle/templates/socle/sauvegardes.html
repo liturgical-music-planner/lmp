@@ -3,34 +3,40 @@
 {% block h1 %}{% translate "Réglages" %}{% endblock %}
 {% block contenu %}
 <nav class="onglets" aria-label="{% translate 'Rubriques' %}">{% for nom, titre, ici in onglets %}<a href="{% url nom %}"{% if ici %} aria-current="page"{% endif %}>{{ titre }}</a>{% endfor %}</nav>
-{% if alerte %}<p class="message warning" role="status">{{ alerte }}</p>{% endif %}
 <div class="blocs">
 {% if en_cours %}<p class="message" role="status">{% translate "Une sauvegarde est en cours : actualisez la page dans un instant." %}</p>{% endif %}
-{% if not reglage.cle %}
+{% if not emplacements %}
 <section class="carte champs"><h2>{% translate "Configurer les sauvegardes" %}</h2>
-<p>{% translate "Trois étapes : la destination, la fréquence, puis une phrase secrète qui chiffre les sauvegardes, suivie de la première sauvegarde. Prévoyez un endroit hors du serveur où noter la phrase." %}</p>
-{% for e in emplacements %}{% if e.echec %}<p class="message error" role="status">{{ e }} : {{ e.echec }}</p>{% endif %}{% endfor %}
-<div class="actions"><a class="b plein" href="{% url 'reglages_sauvegardes_destination' %}">{% translate "Commencer la configuration" %}</a></div>
+<p>{% translate "Aucun emplacement n'est choisi : rien n'est sauvegardé automatiquement." %}</p>
+<div class="actions"><a class="b plein" href="{% url 'reglages_sauvegardes_ajouter' %}">{% translate "Ajouter un emplacement" %}</a></div>
 </section>
 {% else %}
-<section class="carte champs"><h2>{% translate "État" %}</h2>
-<p>{% blocktranslate with f=reglage.frequence_jours %}Tous les {{ f }} jour(s).{% endblocktranslate %}</p>
-{% for e in emplacements %}
-<h3>{{ e }}</h3>
-<p>{% translate "Dernière réussite :" %} {% if e.reussie_le %}{{ e.reussie_le|date:"j F Y, H:i" }}{% else %}{% translate "aucune" %}{% endif %}<br>{% blocktranslate with c=e.conservation_jours %}Conservation : {{ c }} jour(s) (0 : tout garder).{% endblocktranslate %}</p>
-{% if e.echec_le %}<p class="message error" role="status">{% translate "Échec le" %} {{ e.echec_le|date:"j F Y, H:i" }} : {{ e.echec }}</p>{% endif %}
-{% endfor %}
-<form method="post" action="{% url 'reglages_sauvegardes_maintenant' %}">{% csrf_token %}<div class="actions"><button class="b plein">{% translate "Sauvegarder maintenant" %}</button></div></form>
-<p><a href="{% url 'reglages_sauvegardes_destination' %}">{% translate "Ajouter ou modifier une destination" %}</a> · <a href="{% url 'reglages_sauvegardes_frequence' %}">{% translate "Fréquence et conservation" %}</a> · <a href="{% url 'reglages_sauvegardes_phrase' %}">{% translate "Régénérer la phrase secrète" %}</a></p>
+{% if not reglage.cle %}
+<section class="carte champs"><h2>{% translate "Terminer la configuration" %}</h2>
+<p>{% translate "Il manque la phrase secrète, qui protège les sauvegardes : rien n'est sauvegardé sans elle." %}</p>
+<div class="actions"><a class="b plein" href="{% url 'reglages_sauvegardes_phrase' %}">{% translate "Définir la phrase secrète" %}</a></div>
 </section>
 {% endif %}
-{% if emplacements %}
-<section class="carte champs"><h2>{% translate "Sauvegardes disponibles" %}</h2>
-{% for e in emplacements %}<h3>{{ e }}</h3>
-{% if e.erreur %}<p class="message error" role="status">{{ e.erreur }}</p>{% elif e.liste %}<ul>{% for nom in e.liste %}<li>{{ nom }}</li>{% endfor %}</ul>{% else %}<p class="doux">{% translate "Aucune sauvegarde." %}</p>{% endif %}
-{% endfor %}
+<section class="carte champs"><h2>{% translate "Réglages communs" %}</h2>
+<p>{% if reglage.frequence_jours == 1 %}{% translate "Une sauvegarde chaque jour, envoyée à tous les emplacements." %}{% else %}{% blocktranslate with f=reglage.frequence_jours %}Une sauvegarde tous les {{ f }} jours, envoyée à tous les emplacements.{% endblocktranslate %}{% endif %}</p>
+{% if reglage.cle %}<form method="post" action="{% url 'reglages_sauvegardes_maintenant' %}">{% csrf_token %}<div class="actions"><button class="b plein">{% translate "Sauvegarder maintenant" %}</button></div></form>{% endif %}
+<p><a href="{% url 'reglages_sauvegardes_frequence' %}">{% translate "Changer la fréquence" %}</a>{% if reglage.cle %} · <a href="{% url 'reglages_sauvegardes_phrase' %}">{% translate "Régénérer la phrase secrète" %}</a>{% endif %}</p>
 <p class="doux">{% translate "La restauration se fait en ligne de commande : voir « Sauvegardes et restauration » dans la documentation." %}</p>
 </section>
+{% for e in emplacements %}
+<section class="carte champs"><h2>{{ e }}</h2>
+{% if e.echec_le %}<p class="message error" role="status">{{ e.alerte }} {{ e.echec_le|date:"j F Y, H:i" }} : {{ e.echec }}</p>
+{% elif e.alerte %}<p class="message warning" role="status">{{ e.alerte }}</p>{% endif %}
+<p>{% if e.url %}{% translate "Adresse :" %} {{ e.url }}<br>{% endif %}
+{% translate "Dernière réussite :" %} {% if e.reussie_le %}{{ e.reussie_le|date:"j F Y, H:i" }}{% else %}{% translate "aucune pour l'instant" %}{% endif %}<br>
+{% if e.conservation_jours %}{% blocktranslate with c=e.conservation_jours %}Conservation : {{ c }} jour(s){% endblocktranslate %}{% else %}{% translate "Conservation : toutes les sauvegardes sont gardées" %}{% endif %}</p>
+{% if e.erreur %}<p class="message error" role="status">{{ e.erreur }}</p>
+{% elif e.liste %}<details><summary>{% blocktranslate with n=e.liste|length %}Sauvegardes disponibles : {{ n }}{% endblocktranslate %}</summary><ul>{% for nom in e.liste %}<li>{{ nom }}</li>{% endfor %}</ul></details>
+{% else %}<p class="doux">{% translate "Aucune sauvegarde." %}</p>{% endif %}
+<div class="actions"><a class="b" href="{% url 'reglages_sauvegardes_destination' e.mode %}" aria-label="{% translate 'Modifier' %} : {{ e }}">{% translate "Modifier" %}</a> <a class="b" href="{% url 'reglages_sauvegardes_retirer' e.mode %}" aria-label="{% translate 'Retirer' %} : {{ e }}">{% translate "Retirer" %}</a></div>
+</section>
+{% endfor %}
+{% if reste_a_ajouter %}<div class="actions"><a class="b" href="{% url 'reglages_sauvegardes_ajouter' %}">{% translate "Ajouter un emplacement" %}</a></div>{% endif %}
 {% endif %}
 </div>
 {% endblock %}

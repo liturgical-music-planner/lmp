@@ -3106,13 +3106,13 @@ class EcransSauvegardeTests(Base):
         Utilisateur.objects.filter(pk=self.admin.pk).update(is_superuser=True, double_auth_depuis=timezone.now())
         self.admin.refresh_from_db()
 
-    def poster(self, etape, **champs):
-        return self.client.post(reverse(f"reglages_sauvegardes_{etape}"), {"mot_de_passe": MDP} | champs)
+    def poster(self, etape, *args, **champs):
+        return self.client.post(reverse(f"reglages_sauvegardes_{etape}", args=args), {"mot_de_passe": MDP, "conservation_jours": 30} | champs)
 
     def test_reserve_aux_administrateurs(self):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
-        for nom in ("", "_destination", "_frequence", "_phrase"):
-            self.assertEqual(self.client.get(reverse(f"reglages_sauvegardes{nom}")).status_code, 403)
+        for nom, *args in ([""], ["_ajouter"], ["_destination", "local"], ["_retirer", "local"], ["_frequence"], ["_phrase"]):
+            self.assertEqual(self.client.get(reverse(f"reglages_sauvegardes{nom}", args=args)).status_code, 403)
         with mock.patch.object(sauvegarde, "lancer") as lancer:
             self.assertEqual(self.client.post(reverse("reglages_sauvegardes_maintenant")).status_code, 403)
         lancer.assert_not_called()
@@ -3121,12 +3121,25 @@ class EcransSauvegardeTests(Base):
     def test_parcours(self):
         self.entrer(self.admin)
         self.assertContains(self.client.get(reverse("reglages_general")), "Les sauvegardes ne sont pas")
-        refus = self.client.post(reverse("reglages_sauvegardes_destination"), {"destination": "local", "mot_de_passe": "faux"})
-        self.assertContains(refus, "Mot de passe incorrect.")
-        self.assertRedirects(self.poster("destination", destination="local"), reverse("reglages_sauvegardes_frequence"))
-        reponse = self.poster("frequence", frequence_jours=2, conservation_local=0)
+        self.assertRedirects(self.client.get(reverse("reglages_sauvegardes_phrase")), reverse("reglages_sauvegardes_ajouter"))
+        choix = self.client.get(reverse("reglages_sauvegardes_ajouter"))
+        for mode in ("local", "webdav"):
+            self.assertContains(choix, reverse("reglages_sauvegardes_destination", args=[mode]))
+        self.assertNotContains(choix, "destination/nextcloud/")
+        self.assertEqual(self.client.get(reverse("reglages_sauvegardes_destination", args=["nextcloud"])).status_code, 404)
+        page = self.client.get(reverse("reglages_sauvegardes_destination", args=["local"]))
+        self.assertEqual(list(page.context["form"].fields), ["conservation_jours", "mot_de_passe"])  # rien des autres modes
+        self.assertContains(page, "Étape 2 sur 3")
+        self.assertContains(self.poster("destination", "local", mot_de_passe="faux"), "Mot de passe incorrect.")
+        with mock.patch.object(sauvegarde, "verifier_destination", side_effect=sauvegarde.ErreurSauvegarde("refus")):
+            self.assertContains(self.poster("destination", "local"), "rien n&#x27;a été enregistré : refus")
+        self.assertFalse(EmplacementSauvegarde.objects.exists())
+        self.assertRedirects(self.poster("destination", "local", conservation_jours=0), reverse("reglages_sauvegardes_phrase"))
         self.assertEqual(EmplacementSauvegarde.objects.get().conservation_jours, 0)
-        self.assertRedirects(reponse, reverse("reglages_sauvegardes_phrase"))
+        self.assertEqual(list(self.dossier.iterdir()), [])
+        self.assertContains(self.client.get(reverse("reglages_sauvegardes")), "Définir la phrase secrète")
+        self.assertRedirects(self.poster("frequence", frequence_jours=2), reverse("reglages_sauvegardes"))
+        self.assertEqual(ReglageSauvegarde.objects.get().frequence_jours, 2)
         self.assertContains(self.client.get(reverse("reglages_sauvegardes_phrase")), "n'est pas conservée")
         with mock.patch.object(sauvegarde, "lancer") as lancer:
             sans_case = self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE)
@@ -3163,23 +3176,23 @@ class EcransSauvegardeTests(Base):
 
     def test_destination_webdav_et_etat(self):
         self.entrer(self.admin)
-        champs = {"destination": "webdav", "url": "https://nuage.exemple.org/d", "identifiant": "a", "mot_de_passe_destination": "secret-distant"}
+        champs = {"url": "https://nuage.exemple.org/d", "identifiant": "a", "mot_de_passe_destination": "secret-distant"}
         with mock.patch.object(sauvegarde, "verifier_destination", side_effect=sauvegarde.ErreurSauvegarde("refus")):
-            self.assertContains(self.poster("destination", **champs), "refus")
+            self.assertContains(self.poster("destination", "webdav", **champs), "refus")
         with mock.patch.object(sauvegarde, "verifier_destination"):
-            self.poster("destination", **champs)
+            self.poster("destination", "webdav", **champs)
             # Autre adresse : le mot de passe enregistré n'y est pas envoyé.
             autre = champs | {"url": "https://ailleurs.exemple.org/", "mot_de_passe_destination": ""}
-            self.assertContains(self.poster("destination", **autre), "Indiquez")
+            self.assertContains(self.poster("destination", "webdav", **autre), "a changé : saisissez aussi le mot de passe")
             EmplacementSauvegarde.objects.update(reussie_le=timezone.now(), a_vider=True, conservation_jours=9)
-            self.poster("destination", **champs | {"mot_de_passe_destination": ""})
+            self.poster("destination", "webdav", **champs | {"mot_de_passe_destination": ""})
             webdav = EmplacementSauvegarde.objects.get()
             self.assertEqual((webdav.url, dechiffrer(webdav.mot_de_passe), webdav.a_vider), (champs["url"], "secret-distant", True))
             # Nouveau dossier : ni l'état de l'ancien, ni l'ordre de le vider.
-            self.poster("destination", **champs | {"url": "https://ailleurs.exemple.org/"})
+            self.poster("destination", "webdav", **champs | {"url": "https://ailleurs.exemple.org/"})
             webdav.refresh_from_db()
-            self.assertEqual((webdav.reussie_le, webdav.a_vider, webdav.conservation_jours), (None, False, 9))
-            self.poster("destination", destination="local")  # s'ajoute, sans remplacer
+            self.assertEqual((webdav.reussie_le, webdav.a_vider, webdav.conservation_jours), (None, False, 30))
+            self.poster("destination", "local")  # s'ajoute, sans remplacer
         self.assertEqual([e.mode for e in EmplacementSauvegarde.objects.all()], ["local", "webdav"])
         self.assertNotIn("secret-distant", str(list(Journal.objects.values())))
         (self.dossier / "lmp-20260101-000000.sauvegarde").write_bytes(b"x")
@@ -3190,12 +3203,22 @@ class EcransSauvegardeTests(Base):
         self.assertContains(page, "injoignable")
         self.assertContains(page, "lmp-20260101-000000.sauvegarde")
         self.assertContains(page, "disque plein")
+        self.assertNotContains(page, reverse("reglages_sauvegardes_ajouter"))  # tous les modes sont pris
+        self.assertRedirects(self.client.get(reverse("reglages_sauvegardes_ajouter")), reverse("reglages_sauvegardes"))
         with mock.patch.object(sauvegarde, "lancer") as lancer:
             self.client.post(reverse("reglages_sauvegardes_maintenant"))
         lancer.assert_called_once_with()
-        self.poster("destination", destination="")
-        self.assertFalse(EmplacementSauvegarde.objects.exists())
+        # Retirer : un seul, avec confirmation, sans toucher à ses fichiers.
+        self.assertNotContains(self.client.get(reverse("reglages_sauvegardes_retirer", args=["local"])), "le seul emplacement")
+        self.assertContains(self.poster("retirer", "local", mot_de_passe="faux"), "Mot de passe incorrect.")
+        self.assertEqual(EmplacementSauvegarde.objects.count(), 2)
+        self.poster("retirer", "local")
+        self.assertEqual(EmplacementSauvegarde.objects.get().mode, "webdav")
         self.assertTrue((self.dossier / "lmp-20260101-000000.sauvegarde").exists())
+        self.assertContains(self.client.get(reverse("reglages_sauvegardes_retirer", args=["webdav"])), "le seul emplacement")
+        with override_settings(DEMO=True):
+            self.assertEqual(self.poster("retirer", "webdav").status_code, 403)
+        self.assertEqual(self.poster("retirer", "local").status_code, 404)
 
     def test_alerte_et_avis_d_echec(self):
         reglage = ReglageSauvegarde(cle="x", frequence_jours=1)
