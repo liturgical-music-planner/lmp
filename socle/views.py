@@ -492,6 +492,7 @@ def onglets_reglages(utilisateur, ici):
     onglets = [(f"reglages_{cle}", titre, cle == ici) for cle, (titre, droit, _f) in RUBRIQUES.items() if utilisateur.has_perm(droit)]
     if utilisateur.is_superuser:
         onglets.insert(0, ("reglages_verifications", _("Vue d'ensemble"), ici == "verifications"))
+        onglets.append(("reglages_serveur_email", _("Serveur d'e-mails"), ici == "serveur_email"))
         onglets.append(("reglages_sauvegardes", _("Sauvegardes"), ici == "sauvegardes"))
     return onglets
 

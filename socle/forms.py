@@ -1,3 +1,4 @@
+from email.utils import getaddresses
 from io import BytesIO
 
 from django import forms
@@ -7,6 +8,7 @@ from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm
 from django.contrib.auth.models import Group
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.template import loader
@@ -20,7 +22,7 @@ from . import debit, demo, donnees
 from .confirmations import ACTIONS
 from .droits import catalogue, code, dernier_administrateur, droits, journaliser, par_categorie
 from .emails import CHOIX, CONFIRMABLES, ETATS, GROUPES, HTML_MAX, LIENS_MAX, MODELES, ORANGE, ORIGINE, PIED_MAX, ROUGE, VERT, action, actuel, envoyer_compte, lien_valide, mail_configure, permises, reglages, variables_inconnues, verifier_html
-from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Niveau, Notification, Semaine, Utilisateur
+from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Niveau, Notification, ReglageEmail, Semaine, Utilisateur
 
 
 class NomsUrl:
@@ -703,3 +705,66 @@ class DroitsForm(forms.Form):
     def detail(self):
         textes = {True: _("oui"), False: _("non")}
         return ", ".join(f"{self.fields[nom].label} : {textes[self.cleaned_data[nom]]}" for nom in self.changed_data)
+
+
+class ServeurEmailForm(forms.Form):
+    """Serveur d'envoi des e-mails. Valide, `reglage` porte la saisie : `enregistrer()` la garde, sinon elle sert aux essais."""
+
+    hote = forms.CharField(label=gettext_lazy("Serveur"), max_length=255, required=False, help_text=gettext_lazy("Par exemple smtp.exemple.org. Vide : aucun e-mail ne part."))
+    port = forms.IntegerField(label=gettext_lazy("Port"), min_value=1, max_value=65535, help_text=gettext_lazy("587 en général ; 465 pour une connexion chiffrée d'emblée."))
+    identifiant = forms.CharField(label=gettext_lazy("Identifiant"), max_length=320, required=False)
+    mot_de_passe = forms.CharField(
+        label=gettext_lazy("Mot de passe"), required=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+        help_text=gettext_lazy("Jamais réaffiché. Vide : garder celui enregistré, si le serveur et le port ne changent pas."),
+    )
+    effacer_mot_de_passe = forms.BooleanField(label=gettext_lazy("Effacer le mot de passe enregistré"), required=False)
+    expediteur = forms.CharField(
+        label=gettext_lazy("Expéditeur"), max_length=320, required=False,
+        help_text=gettext_lazy("Une adresse, ou « Nom <adresse> ». Vide : l'identifiant."),
+    )
+
+    def __init__(self, *args, reglage, **kwargs):
+        initial = {c: getattr(reglage, c) for c in ("hote", "port", "identifiant", "expediteur")}
+        super().__init__(*args, initial=initial, **kwargs)
+        self.reglage = reglage
+        if not reglage.mot_de_passe:
+            del self.fields["effacer_mot_de_passe"]
+
+    def clean_hote(self):
+        hote = self.cleaned_data["hote"].strip()
+        if any(c.isspace() for c in hote):
+            raise ValidationError(_("Le nom du serveur ne contient pas d'espace."))
+        return hote
+
+    def clean_expediteur(self):
+        texte = self.cleaned_data["expediteur"].strip()
+        if not texte:
+            return ""
+        adresses = getaddresses([texte])
+        try:
+            if "\n" in texte or "\r" in texte or len(adresses) != 1:
+                raise ValidationError("")
+            validate_email(adresses[0][1])
+        except ValidationError:
+            raise ValidationError(_("Indiquez une seule adresse, ou « Nom <adresse> »."))
+        return texte
+
+    def clean(self):
+        donnees, reglage = super().clean(), self.reglage
+        if self.errors:
+            return donnees
+        secret, effacer = donnees["mot_de_passe"], donnees.get("effacer_mot_de_passe")
+        # Un mot de passe enregistré ne part jamais vers un autre serveur.
+        autre = (donnees["hote"], donnees["port"]) != (reglage.hote, reglage.port)
+        if reglage.mot_de_passe and autre and donnees["hote"] and not (secret or effacer):
+            raise ValidationError(_("Le serveur ou le port a changé : ressaisissez le mot de passe, ou effacez-le."))
+        if effacer or not donnees["hote"]:
+            reglage.mot_de_passe = ""
+        elif secret:
+            reglage.definir_mot_de_passe(secret)
+        reglage.hote, reglage.port, reglage.identifiant, reglage.expediteur = (donnees[c] for c in ("hote", "port", "identifiant", "expediteur"))
+        return donnees
+
+    def enregistrer(self):
+        self.reglage.save()
+        return self.reglage

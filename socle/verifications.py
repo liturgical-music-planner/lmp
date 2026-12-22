@@ -81,12 +81,12 @@ def _proxys(request):
 def _courriels(request):
     reglage = ReglageEmail.charger()
     if not reglage.configure:
-        yield _r("smtp", AVERTISSEMENT, _("Aucun serveur d'e-mails"), _("Ni liens d'accès, ni mot de passe oublié, ni avis. Renseignez le serveur d'e-mails dans les Réglages."))
+        yield _r("smtp", AVERTISSEMENT, _("Aucun serveur d'e-mails"), _("Ni liens d'accès, ni mot de passe oublié, ni avis. Renseignez le serveur d'e-mails dans les Réglages."), "reglages_serveur_email")
     else:
         if reglage.illisible:
-            yield _r("smtp-mot-de-passe", ERREUR, _("Mot de passe du serveur d'e-mails illisible"), _("La clé secrète a changé depuis son enregistrement : les e-mails risquent de ne plus partir. Ressaisissez-le dans les Réglages."))
+            yield _r("smtp-mot-de-passe", ERREUR, _("Mot de passe du serveur d'e-mails illisible"), _("La clé secrète a changé depuis son enregistrement : les e-mails risquent de ne plus partir. Ressaisissez-le dans les Réglages."), "reglages_serveur_email")
         if reglage.adresse_expediteur == ReglageEmail.SANS_EXPEDITEUR:
-            yield _r("expediteur", AVERTISSEMENT, _("Adresse d'expéditeur non réglée"), _("Les e-mails partent de webmaster@localhost et risquent d'être refusés. Renseignez l'expéditeur dans les Réglages."))
+            yield _r("expediteur", AVERTISSEMENT, _("Adresse d'expéditeur non réglée"), _("Les e-mails partent de webmaster@localhost et risquent d'être refusés. Renseignez l'expéditeur dans les Réglages."), "reglages_serveur_email")
     if Instance.objects.get().copie_debug:
         yield _r("copie-debug", AVERTISSEMENT, _("Copie de débogage des e-mails active"), _("Une adresse reçoit en copie cachée les e-mails d'orgue. Videz le réglage une fois le problème résolu."), "reglages_general")
 

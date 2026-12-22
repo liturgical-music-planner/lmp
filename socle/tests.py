@@ -5,6 +5,7 @@ from importlib import import_module
 from io import BytesIO
 import re
 import runpy
+import smtplib
 import socket
 import ssl
 import urllib.error
@@ -49,8 +50,10 @@ from planning.models import Autorisation, Lien, Absence, Celebration, Exterieur,
 from repertoire.models import Chant, Moment, Partition, Programme, Recueil, Reference, Temps
 
 from .apps import MAITRE, NOUVEAUX, TECHNIQUE, separer_reglages
-from .emails import ETATS, MODELES, apercu, composer, envoyer, envoyer_compte, lien_valide, reglages, rendre, verifier_html
-from .forms import RUBRIQUES, ProfilForm, UtilisateurForm
+from .emails import ETATS, MODELES, apercu, composer, envoyer, envoyer_compte, lien_valide, mail_configure, reglages, rendre, verifier_html
+from django.core.mail.backends import smtp
+
+from .forms import RUBRIQUES, ProfilForm, ServeurEmailForm, UtilisateurForm
 from . import double_auth as da
 from .double_auth import ChoixForm
 from .droits import catalogue, dernier_administrateur, droits, peut_gerer, titulaires
@@ -3208,6 +3211,115 @@ class ReglageEmailTests(Base):
             self.assertEqual(cles(), ["smtp-mot-de-passe"])
             self.assertEqual(mail.get_connection("socle.emails.EmailBackend").password, "")
 
+
+
+class PageServeurEmailTests(Base):
+    SECRET = "motdepasse-smtp-tres-secret"
+
+    def setUp(self):
+        super().setUp()
+        self.admin = self.compte("chef@exemple.org")
+        Utilisateur.objects.filter(pk=self.admin.pk).update(is_superuser=True, double_auth_depuis=timezone.now())
+        self.admin.refresh_from_db()
+        self.url = reverse("reglages_serveur_email")
+
+    def poster(self, **champs):
+        return self.client.post(self.url, {"hote": "smtp.exemple.org", "port": 587, "identifiant": "a@exemple.org", "expediteur": ""} | champs)
+
+    def mot_de_passe(self):
+        return dechiffrer(ReglageEmail.objects.get().mot_de_passe)
+
+    def test_reserve_aux_administrateurs(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.poster(mot_de_passe=self.SECRET).status_code, 403)
+        self.assertFalse(ReglageEmail.objects.exists())
+
+    def test_mot_de_passe_conserve_efface_ou_ressaisi(self):
+        self.entrer(self.admin)
+        self.assertRedirects(self.poster(mot_de_passe=self.SECRET), self.url)
+        self.assertEqual(self.mot_de_passe(), self.SECRET)
+        page = self.client.get(self.url)
+        for secret in (self.SECRET, ReglageEmail.objects.get().mot_de_passe):
+            self.assertNotContains(page, secret)
+            self.assertNotIn(secret, str(list(Journal.objects.values())))
+        self.assertContains(page, "Effacer le mot de passe")
+        self.poster(expediteur="Musique <m@exemple.org>")  # vide : conservé
+        self.assertEqual(self.mot_de_passe(), self.SECRET)
+        for champs in ({"port": 2525}, {"hote": "smtp.ailleurs.org"}):
+            self.assertContains(self.poster(**champs), "ressaisissez le mot de passe")
+            self.assertEqual(ReglageEmail.objects.get().hote, "smtp.exemple.org")
+        self.poster(hote="smtp.ailleurs.org", mot_de_passe="nouveau-secret")
+        self.assertEqual(self.mot_de_passe(), "nouveau-secret")
+        self.poster(hote="smtp.ailleurs.org", effacer_mot_de_passe="on")
+        self.assertEqual(ReglageEmail.objects.get().mot_de_passe, "")
+        self.poster(mot_de_passe=self.SECRET)
+        self.assertRedirects(self.poster(hote=""), self.url)  # serveur vidé : plus d'e-mail, ni de mot de passe
+        self.assertEqual((ReglageEmail.objects.get().mot_de_passe, mail_configure()), ("", False))
+
+    def test_expediteur(self):
+        def valide(texte):
+            return ServeurEmailForm({"hote": "smtp.exemple.org", "port": 587, "expediteur": texte}, reglage=ReglageEmail.charger()).is_valid()
+        for texte in ("", "m@exemple.org", "Musique <m@exemple.org>", '"Musique, liturgie" <m@exemple.org>'):
+            self.assertTrue(valide(texte), texte)
+        for texte in ("pas une adresse", "a@exemple.org, b@exemple.org", "Nom <m@exemple.org>\nBcc: x@exemple.org", "Nom\r <m@exemple.org>"):
+            self.assertFalse(valide(texte), texte)
+
+    def test_tester_la_connexion(self):
+        self.entrer(self.admin)
+        with patch.object(smtp.EmailBackend, "open", autospec=True) as ouvrir, patch.object(smtp.EmailBackend, "close"):
+            self.assertContains(self.poster(action="tester", mot_de_passe=self.SECRET), "Connexion réussie.")
+            connexion = ouvrir.call_args[0][0]
+            self.assertEqual((connexion.host, connexion.password, connexion.timeout), ("smtp.exemple.org", self.SECRET, 10))
+            self.assertFalse(ReglageEmail.objects.exists())  # essai sans enregistrer
+            for erreur, texte in (
+                (smtplib.SMTPAuthenticationError(535, b"refus"), "mot de passe refusé"), (UnicodeError("idna"), "nom du serveur ou adresse invalide"),
+                (socket.gaierror(-2, "Name"), "serveur introuvable"), (TimeoutError(), "ne répond pas"),
+            ):
+                ouvrir.side_effect = erreur
+                reponse = self.poster(action="tester", mot_de_passe=self.SECRET)
+                self.assertContains(reponse, texte)
+                self.assertNotContains(reponse, self.SECRET)
+            ouvrir.side_effect = None
+            self.poster(mot_de_passe=self.SECRET)
+            ouvrir.reset_mock()
+            self.assertContains(self.poster(action="tester", hote="smtp.ailleurs.org"), "ressaisissez le mot de passe")
+            ouvrir.assert_not_called()  # l'ancien mot de passe ne part pas vers un autre serveur
+        self.assertIn("Connexion au serveur d", str(list(Journal.objects.values())))
+        self.assertNotIn(self.SECRET, str(list(Journal.objects.values())))
+
+    def test_envoyer_un_essai(self):
+        self.entrer(self.admin)
+        self.assertContains(self.poster(action="envoyer", expediteur="Musique <m@exemple.org>"), "Essai envoyé à votre adresse.")
+        self.assertEqual((mail.outbox[0].to, mail.outbox[0].from_email), ([self.admin.email], "Musique <m@exemple.org>"))
+        self.assertFalse(ReglageEmail.objects.exists())
+        refus = smtplib.SMTPRecipientsRefused({self.admin.email: (550, b"non")})
+        with patch("django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=refus):
+            self.assertContains(self.poster(action="envoyer"), "votre adresse a été refusée")
+
+    def test_limite_des_essais(self):
+        self.entrer(self.admin)
+        with patch.object(smtp.EmailBackend, "open") as ouvrir, patch.object(smtp.EmailBackend, "close"):
+            for _i in range(5):
+                self.assertContains(self.poster(action="tester"), "Connexion réussie.")
+            self.assertContains(self.poster(action="tester"), "Trop d")
+        self.assertEqual(ouvrir.call_count, 5)
+
+    def test_demonstration(self):
+        reglage = ReglageEmail(pk=1, hote="smtp.exemple.org", identifiant="a@exemple.org")
+        reglage.definir_mot_de_passe(self.SECRET)
+        reglage.save()
+        self.entrer(self.admin)
+        with override_settings(DEMO=True):
+            page = self.client.get(self.url)
+            self.assertEqual(page.status_code, 200)
+            for secret in (self.SECRET, reglage.mot_de_passe):
+                self.assertNotContains(page, secret)
+            self.assertEqual(self.poster(hote="", action="envoyer").status_code, 403)
+        self.assertEqual((ReglageEmail.objects.get().hote, mail.outbox), ("smtp.exemple.org", []))
+
+    def test_lien_depuis_la_vue_d_ensemble(self):
+        self.assertEqual([r["lien"] for r in verifications._courriels(None)], [self.url])
 
 class PagesDErreurTests(TestCase):
     def test_aucune_page_par_defaut(self):

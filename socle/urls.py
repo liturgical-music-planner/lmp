@@ -6,6 +6,7 @@ from planning.views import accueil
 from . import verifications as verif
 from . import views
 from . import vues_double_auth as dbl
+from . import vues_email
 from . import vues_sauvegarde as svg
 from .forms import RUBRIQUES
 
@@ -78,6 +79,7 @@ urlpatterns = [
     *(path(f"settings/{SLUGS.get(cle, cle)}/", views.reglages, {"rubrique": cle}, name=f"reglages_{cle}") for cle in RUBRIQUES),
     path("settings/checks/", verif.page, name="reglages_verifications"),
     path("settings/checks/test/", verif.tester, name="reglages_verifications_tester"),
+    path("settings/mail-server/", vues_email.serveur, name="reglages_serveur_email"),
     path("settings/backups/", svg.etat, name="reglages_sauvegardes"),
     path("settings/backups/run/", svg.maintenant, name="reglages_sauvegardes_maintenant"),
     path("settings/backups/destination/", svg.destination, name="reglages_sauvegardes_destination"),
