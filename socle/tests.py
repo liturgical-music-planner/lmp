@@ -86,9 +86,17 @@ class avec_mail(ContextDecorator):
         ReglageEmail.objects.all().delete()
 
 
+# Les pages se testent sur une instance installée : sans compte, l'assistant d'installation les cacherait (voir InstallationTests).
+installee = patch("socle.vues_installation.ouvert", new=lambda: False)
+
+
 class Base(TestCase):
+    installee = True
+
     def setUp(self):
         cache.clear()
+        if self.installee:
+            self.enterContext(installee)
 
     def compte(self, email, *noms, modele=None):
         compte = Utilisateur(email=email, prenom=email.split("@")[0], nom="Test")
@@ -397,13 +405,15 @@ class AnnuaireInstallationTests(TestCase):
 class PagesTests(Base):
     """Toute nouvelle page doit être ajoutée à PUBLIQUES ou PERSONNELLES, ou exiger un droit."""
 
-    PUBLIQUES = {"connexion", "password_reset", "password_reset_confirm", "acces", "acces_proposer", "agenda", "logo", "demander_orgue", "verification", "page_mentions", "page_donnees", "page_cookies"}
+    PUBLIQUES = {"connexion", "password_reset", "password_reset_confirm", "acces", "acces_proposer", "agenda", "logo", "demander_orgue", "verification", "page_mentions", "page_donnees", "page_cookies", "installation"}
     PUBLIQUES |= {route.name for route in urlpatterns if route.name.endswith("_lien") and "jeton" in str(route.pattern)}
     PERSONNELLES = {"accueil", "deconnexion", "profil", "identite", "accord", "accord_retirer", "export_profil", "password_change", "notifications", "notifications_nouvelles", "notifications_tout", "notification_ouvrir", "notification_agir"}
     PERSONNELLES |= {n for n in ("double_auth", "double_auth_activer", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom")}
     PERSONNELLES |= {"office", "poste_repondre", "absences", "absence_creer", "absence_supprimer", "abonnement"}
     # Réponse 404 sans droit : elles ne disent pas si la partition existe.
     PERSONNELLES |= {"partition", "partition_modifier", "partition_supprimer", "partition_proposer"}
+    # Réponse 404 hors de l'assistant d'installation qui vient de créer le compte.
+    PERSONNELLES |= {"installation_organisation", "installation_email", "installation_fin"}
     PERSONNELLES |= {"chant", "chant_partition"} | {f"programme_{n}" for n in ("composer", "ligne", "chercher", "publier", "depublier", "pdf", "lectures")}
 
     def adresses(self, pk):
@@ -449,7 +459,7 @@ class PagesTests(Base):
         pks["signalement"] = Signalement.objects.create(orgue_id=orgue, auteur=compte, texte="Cornement").pk
         for route in urlpatterns:
             ignorees = {"deconnexion", "utilisateur_activer", "utilisateur_lien", "password_reset_confirm", "connexion", "signaler_lien", "signalement_supprimer", "verification", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom", "double_auth_retirer", "reserver_orgue_lien", "annuler_orgue_lien", "demander_orgue"}
-            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "calendrier_importer", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester"} or route.name.startswith(("poste_", "programme_")):
+            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "calendrier_importer", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester"} or route.name.startswith(("poste_", "programme_", "installation")):
                 continue
             args = [pks.get(route.name.split("_")[0], compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else []
             with self.subTest(route.name):
@@ -3337,7 +3347,7 @@ class FuseauTests(Base):
 
     def test_reprise_de_la_variable(self):
         migration = import_module("socle.migrations.0051_instance_fuseau")
-        for valeur, attendu in (("America/Montreal", "America/Montreal"), ("", "Europe/Paris")):
+        for valeur, attendu in (("America/Toronto", "America/Toronto"), ("", "Europe/Paris")):
             with patch.dict(os.environ, {"FUSEAU": valeur}):
                 migration.reprendre(apps, None)
             self.assertEqual(Instance.objects.get().fuseau, attendu)
@@ -3347,9 +3357,9 @@ class FuseauTests(Base):
 
     def test_installation_neuve(self):
         Instance.objects.all().delete()
-        with patch.dict(os.environ, {"FUSEAU": "America/Montreal"}):
+        with patch.dict(os.environ, {"FUSEAU": "America/Toronto"}):
             installer("default")
-        self.assertEqual(Instance.objects.get().fuseau, "America/Montreal")
+        self.assertEqual(Instance.objects.get().fuseau, "America/Toronto")
 
     def test_applique_aux_pages_et_aux_commandes(self):
         Instance.objects.update(fuseau="Pacific/Noumea")
@@ -3369,15 +3379,16 @@ class FuseauTests(Base):
         Utilisateur.objects.filter(pk=admin.pk).update(is_superuser=True, double_auth_depuis=timezone.now())
         url = reverse("reglages_general")
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
-        self.client.post(url, self.CHAMPS | {"fuseau": "America/Montreal"})
+        self.client.post(url, self.CHAMPS | {"fuseau": "America/Toronto"})
         self.assertEqual(Instance.objects.get().fuseau, "Europe/Paris")
         self.entrer(admin)
         self.assertContains(self.client.post(url, self.CHAMPS | {"fuseau": "Mars/Olympus"}), "Mars/Olympus")
         self.assertEqual(Instance.objects.get().fuseau, "Europe/Paris")
-        self.assertRedirects(self.client.post(url, self.CHAMPS | {"fuseau": "America/Montreal"}), url)
-        self.assertEqual(Instance.objects.get().fuseau, "America/Montreal")
+        self.assertRedirects(self.client.post(url, self.CHAMPS | {"fuseau": "America/Toronto"}), url)
+        self.assertEqual(Instance.objects.get().fuseau, "America/Toronto")
 
 
+@installee
 class PagesDErreurTests(TestCase):
     def test_aucune_page_par_defaut(self):
         client = self.client_class(enforce_csrf_checks=True)
@@ -3400,6 +3411,7 @@ class PagesDErreurTests(TestCase):
         self.assertIn("Une erreur est survenue", render_to_string("500.html"))
 
 
+@installee
 class IdentiteVisuelleTests(TestCase):
     def test_fichiers_a_la_racine_sans_connexion(self):
         for nom in ("favicon.ico", "favicon.svg", "apple-touch-icon.png", "site.webmanifest", "android-chrome-192x192.png", "android-chrome-512x512.png"):
@@ -3535,3 +3547,106 @@ class GabaritsWidgetsTests(SimpleTestCase):
             noms += re.findall(r'{% include "((?!django/)[^"]+)"', source)
             with self.subTest(nom):
                 self.assertNotRegex(source, r"(?i)<script|\son[a-z]+\s*=")
+
+
+class InstallationTests(Base):
+    installee = False
+    MDP_NEUF = "une-phrase-assez-longue-42"
+
+    def creer(self, jeton=None, **autres):
+        donnees = {"jeton": settings.JETON_INSTALLATION if jeton is None else jeton, "email": "admin@exemple.org", "prenom": "Anne", "nom": "Petit",
+                   "mot_de_passe1": self.MDP_NEUF, "mot_de_passe2": self.MDP_NEUF, **autres}
+        return self.client.post(reverse("installation"), donnees)
+
+    def test_toute_page_mene_a_l_assistant_sans_montrer_le_jeton(self):
+        for nom in ("accueil", "connexion", "reglages"):
+            self.assertRedirects(self.client.get(reverse(nom)), reverse("installation"), fetch_redirect_response=False)
+        page = self.client.get(reverse("installation"))
+        self.assertContains(page, "Jeton d&#x27;installation")
+        self.assertNotContains(page, settings.JETON_INSTALLATION)
+
+    def test_mauvais_jeton_aucun_compte(self):
+        reponse = self.creer(jeton="faux")
+        self.assertContains(reponse, "Jeton incorrect")
+        self.assertNotContains(reponse, settings.JETON_INSTALLATION)
+        self.assertFalse(Utilisateur.objects.exists())
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_mot_de_passe_soumis_aux_regles(self):
+        self.assertContains(self.creer(mot_de_passe1="court", mot_de_passe2="court"), "trop court")
+        self.assertFalse(Utilisateur.objects.exists())
+
+    def test_essais_limites(self):
+        for _ in range(10):
+            self.creer(jeton="faux")
+        self.assertContains(self.creer(), "Trop d&#x27;envois")
+        self.assertFalse(Utilisateur.objects.exists())
+
+    def test_parcours_complet_puis_fermeture(self):
+        session = self.client.session
+        session["avant"] = True
+        session.save()
+        avant = session.session_key
+        self.assertRedirects(self.creer(), reverse("installation_organisation"), fetch_redirect_response=False)
+        compte = Utilisateur.objects.get()
+        self.assertTrue(compte.is_superuser and compte.is_active and compte.check_password(self.MDP_NEUF))
+        self.assertEqual(set(compte.groups.values_list("name", flat=True)), {TECHNIQUE, MAITRE})
+        self.assertEqual(self.client.session["_auth_user_id"], str(compte.pk))
+        self.assertNotEqual(self.client.session.session_key, avant)
+        self.assertEqual(self.client.get(reverse("installation")).status_code, 404)
+        self.assertEqual(self.creer(email="autre@exemple.org").status_code, 404)
+        reponse = self.client.post(reverse("installation_organisation"), {"nom": "Chœur", "fuseau": "America/Toronto"})
+        self.assertRedirects(reponse, reverse("installation_email"), fetch_redirect_response=False)
+        self.assertEqual(Instance.objects.values_list("nom", "fuseau").get(), ("Chœur", "America/Toronto"))
+        self.assertContains(self.client.get(reverse("installation_email")), reverse("installation_fin"))
+        reponse = self.client.post(reverse("installation_email"), {"hote": "smtp.exemple.org", "port": 587, "identifiant": "", "mot_de_passe": "", "expediteur": ""})
+        self.assertRedirects(reponse, reverse("installation_fin"), fetch_redirect_response=False)
+        self.assertEqual(ReglageEmail.charger().hote, "smtp.exemple.org")
+        fin = self.client.get(reverse("installation_fin"))
+        self.assertContains(fin, reverse("calendrier_importer"))
+        self.assertContains(fin, reverse("reglages_sauvegardes"))
+        for nom in ("installation_fin", "installation_organisation", "installation_email"):
+            self.assertEqual(self.client.get(reverse(nom)).status_code, 404, nom)
+        self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
+        self.assertEqual(Utilisateur.objects.count(), 1)
+
+    def test_etapes_reservees_a_l_administrateur_cree(self):
+        self.entrer(self.compte("chef@exemple.org"))
+        Utilisateur.objects.update(is_superuser=True)
+        self.assertEqual(self.client.get(reverse("installation_organisation")).status_code, 404)
+
+    def test_instance_existante_aux_administrateurs_desactives(self):
+        Utilisateur.objects.filter(pk=self.compte("chef@exemple.org").pk).update(is_active=False, is_superuser=True)
+        self.assertEqual(self.client.get(reverse("installation")).status_code, 404)
+        self.assertEqual(self.creer().status_code, 404)
+        self.assertRedirects(self.client.get(reverse("accueil")), f"{reverse('connexion')}?next=/", fetch_redirect_response=False)
+
+    def test_creation_simultanee_une_seule_reussit(self):
+        self.compte("premier@exemple.org")
+        with patch("socle.vues_installation.ouvert", return_value=True):  # le second envoi a passé le contrôle avant le premier
+            self.assertEqual(self.creer().status_code, 404)
+        self.assertEqual(Utilisateur.objects.count(), 1)
+
+    @override_settings(DEMO=True)
+    def test_jamais_en_demonstration(self):
+        self.assertEqual(self.client.get(reverse("installation")).status_code, 404)
+        self.assertEqual(self.client.get(reverse("connexion")).status_code, 200)
+
+    def test_commande_creer_responsable_ferme_l_assistant(self):
+        call_command("creer_responsable", "chef@exemple.org", "--prenom", "A", "--nom", "B", stdout=StringIO())
+        self.assertEqual(self.client.get(reverse("installation")).status_code, 404)
+
+    def test_jeton_annonce_au_demarrage(self):
+        from .vues_installation import annoncer
+
+        with patch("sys.stderr", new_callable=StringIO) as sortie:
+            annoncer()
+        self.assertIn(settings.JETON_INSTALLATION, sortie.getvalue())
+        with override_settings(JETON_DU_ENV=True), patch("sys.stderr", new_callable=StringIO) as sortie:
+            annoncer()
+        self.assertIn("JETON_INSTALLATION", sortie.getvalue())
+        self.assertNotIn(settings.JETON_INSTALLATION, sortie.getvalue())
+        self.compte("chef@exemple.org")
+        with patch("sys.stderr", new_callable=StringIO) as sortie:
+            annoncer()
+        self.assertEqual(sortie.getvalue(), "")

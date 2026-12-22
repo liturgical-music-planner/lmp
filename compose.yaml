@@ -24,6 +24,7 @@ services:
     environment:
       CLE_SECRETE: ${CLE_SECRETE:?manque dans .env}
       BASE_MDP: ${BASE_MDP}
+      JETON_INSTALLATION: ${JETON_INSTALLATION:-}
       URL_PUBLIQUE: ${URL_PUBLIQUE:-http://localhost:8000}
       FUSEAU: ${FUSEAU:-Europe/Paris}
       HSTS: ${HSTS:-}

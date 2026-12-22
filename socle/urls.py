@@ -7,6 +7,7 @@ from . import verifications as verif
 from . import views
 from . import vues_double_auth as dbl
 from . import vues_email
+from . import vues_installation as installation
 from . import vues_sauvegarde as svg
 from .forms import RUBRIQUES
 
@@ -32,6 +33,10 @@ register_converter(CleEmail, "email")
 urlpatterns = [
     path("", accueil, name="accueil"),
     path("login/", dbl.Connexion.as_view(), name="connexion"),
+    path("setup/", installation.compte, name="installation"),
+    path("setup/organization/", installation.organisation, name="installation_organisation"),
+    path("setup/mail-server/", installation.email, name="installation_email"),
+    path("setup/done/", installation.fin, name="installation_fin"),
     path("login/verify/", dbl.verification, name="verification"),
     path("logout/", LogoutView.as_view(), name="deconnexion"),
     path("password/reset/", views.MotDePasseOublie.as_view(), name="password_reset"),

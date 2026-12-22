@@ -1,0 +1,16 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Installation" %} – {{ titre }}{% endblock %}
+{% block h1 %}{% translate "Installation" %}{% endblock %}
+{% block contenu %}
+<section class="carte" aria-labelledby="etape-titre"><h2 id="etape-titre">{{ titre }} <small>{% blocktranslate %}étape {{ etape }} sur 4{% endblocktranslate %}</small></h2>
+<p>{{ intro }}</p>
+{% if form %}<form class="champs" method="post">{% csrf_token %}{{ form.as_div }}
+<div class="actions"><button class="b plein">{% translate "Continuer" %}</button>{% if plus_tard %} <a class="b" href="{{ plus_tard }}">{% translate "Plus tard" %}</a>{% endif %}</div></form>
+{% else %}<ul>
+<li><a href="{% url 'calendrier_importer' %}">{% translate "Importer le calendrier liturgique" %}</a></li>
+<li><a href="{% url 'reglages_sauvegardes' %}">{% translate "Régler les sauvegardes" %}</a></li>
+<li><a href="{% url 'reglages' %}">{% translate "Les autres réglages" %}</a></li>
+</ul>
+<div class="actions"><a class="b plein" href="{% url 'accueil' %}">{% translate "Aller à l'accueil" %}</a></div>{% endif %}
+</section>
+{% endblock %}

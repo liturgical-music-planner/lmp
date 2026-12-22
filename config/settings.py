@@ -1,5 +1,6 @@
 """Réglages Django. Tout ce qui dépend de l'instance vient de l'environnement (.env)."""
 
+import hmac
 from os import environ
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -7,6 +8,10 @@ from urllib.parse import urlsplit
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = environ["CLE_SECRETE"]
+# Jeton de l'assistant de premier lancement (socle/vues_installation.py) : du .env, sinon tiré de la clé secrète,
+# donc le même pour tous les processus et après un redémarrage, sans rien écrire.
+JETON_DU_ENV = bool(environ.get("JETON_INSTALLATION", "").strip())
+JETON_INSTALLATION = environ.get("JETON_INSTALLATION", "").strip() or hmac.new(SECRET_KEY.encode(), b"installation", "sha256").hexdigest()[:24]
 DEBUG = environ.get("DEBUG") == "1"
 # Site de démonstration public : consultation seulement (socle/demo.py).
 DEMO = environ.get("DEMO") == "1"
@@ -55,6 +60,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "socle.demo.consultation_seulement",
     "socle.fuseau.activer_fuseau",
+    "socle.vues_installation.renvoi",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
