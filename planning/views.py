@@ -28,6 +28,7 @@ from socle.forms import CouleurInput, Pastilles, PastilleUnique
 from socle.models import LIMITES, PALETTE, Instance, Journal, Notification, Utilisateur, trier
 from socle.views import droit, envoyer_lien, formulaire, ranger, retenir, supprimer
 
+from . import aelf
 from .acces import creer, trouver
 from .avis import avertir, avis_absence, avertir_responsables, avertir_valideurs
 from .calendrier_base import importer
@@ -310,6 +311,16 @@ def office_celebration(request, pk):
         avertir_concernes(request.user, [objet], _("Célébration modifiée : %s"))
         messages.success(request, _("Célébration enregistrée."))
     return redirect("office", pk)
+
+
+@never_cache  # ni gardé par le navigateur : les textes d'AELF ne sont enregistrés nulle part
+def office_lectures(request, pk):
+    """Textes d'AELF, lus à la demande. Jamais par le lien d'un extérieur ni sur une page publique."""
+    objet = office_visible(request, pk)
+    if not objet.type.office_aelf:
+        raise Http404
+    contexte = aelf.page(objet, request.GET.get("day", ""), request.GET.get("mass", ""))
+    return render(request, "planning/lectures.html", {"office": objet, "retour": reverse("office", args=[pk])} | contexte)
 
 
 def verrou():

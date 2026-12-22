@@ -416,12 +416,12 @@ class PagesTests(Base):
     PUBLIQUES |= {route.name for route in urlpatterns if route.name.endswith("_lien") and "jeton" in str(route.pattern)}
     PERSONNELLES = {"accueil", "deconnexion", "profil", "identite", "accord", "accord_retirer", "export_profil", "password_change", "notifications", "notifications_nouvelles", "notifications_tout", "notification_ouvrir", "notification_agir"}
     PERSONNELLES |= {n for n in ("double_auth", "double_auth_activer", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom")}
-    PERSONNELLES |= {"office", "poste_repondre", "absences", "absence_creer", "absence_supprimer", "abonnement"}
+    PERSONNELLES |= {"office", "office_lectures", "poste_repondre", "absences", "absence_creer", "absence_supprimer", "abonnement"}
     # Réponse 404 sans droit : elles ne disent pas si la partition existe.
     PERSONNELLES |= {"partition", "partition_modifier", "partition_supprimer", "partition_proposer"}
     # Réponse 404 hors de l'assistant d'installation qui vient de créer le compte.
     PERSONNELLES |= {"installation_organisation", "installation_email", "installation_fin"}
-    PERSONNELLES |= {"chant", "chant_partition"} | {f"programme_{n}" for n in ("composer", "ligne", "chercher", "publier", "depublier", "pdf", "lectures")}
+    PERSONNELLES |= {"chant", "chant_partition"} | {f"programme_{n}" for n in ("composer", "ligne", "chercher", "publier", "depublier", "pdf", "lectures", "fichier", "retirer")}
 
     def adresses(self, pk):
         for route in urlpatterns:
@@ -617,7 +617,7 @@ class ReglagesTests(Base):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance", "gerer_lieux"))
         lieu = Lieu.objects.create(nom="Chapelle")
         self.assertContains(self.client.get(reverse("lieux")), "data-fenetre")
-        self.client.post(reverse("reglages_general"), {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "langue_unique": "FR", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": ["retirer_logo"]})
+        self.client.post(reverse("reglages_general"), {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "langue_unique": "FR", "zone_aelf": "france", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": ["retirer_logo"]})
         self.assertNotIn("retirer_logo", Instance.objects.get().sans_confirmation)
         page = self.client.get(reverse("lieux"))
         self.assertNotContains(page, "data-fenetre")
@@ -2111,7 +2111,7 @@ class DurcissementTests(Base):
         self.assertEqual(Utilisateur.objects.get(pk=admin.pk).double_auth_depuis, debut)
 
     def test_reglage_d_obligation_reserve_aux_administrateurs(self):
-        champs = {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "langue_unique": "FR", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": []}
+        champs = {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "langue_unique": "FR", "zone_aelf": "france", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": []}
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
         page = self.client.get(reverse("reglages_general"))
         self.assertContains(page, "Seul un administrateur peut changer ce réglage")
@@ -2161,7 +2161,7 @@ class LotF2Tests(Base):
 
     def test_copie_de_debogage_reservee_a_son_droit(self):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
-        champs = {"tri_personnes": "nom", "debut_semaine": 0, "ecrire_champ": "to", "langue_unique": "FR", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "copie_debug": "debug@exemple.org"}
+        champs = {"tri_personnes": "nom", "debut_semaine": 0, "ecrire_champ": "to", "langue_unique": "FR", "zone_aelf": "france", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "copie_debug": "debug@exemple.org"}
         self.client.post(reverse("reglages_general"), champs)
         self.assertEqual(Instance.objects.get().copie_debug, "")
         self.entrer(self.compte("bob@exemple.org", "modifier_instance", "regler_copie_debug"))
@@ -4979,7 +4979,7 @@ class PageServeurEmailTests(Base):
         self.assertEqual([r["lien"] for r in verifications._courriels(None)], [self.url])
 
 class FuseauTests(Base):
-    CHAMPS = {"tri_personnes": "nom", "debut_semaine": 0, "ecrire_champ": "to", "langue_unique": "FR", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0}
+    CHAMPS = {"tri_personnes": "nom", "debut_semaine": 0, "ecrire_champ": "to", "langue_unique": "FR", "zone_aelf": "france", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0}
 
     def test_reprise_de_la_variable(self):
         migration = import_module("socle.migrations.0051_instance_fuseau")

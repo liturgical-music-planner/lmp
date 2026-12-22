@@ -194,6 +194,19 @@ class TypeOffice(models.Model):
         LIGNE = "ligne", _("Sur sa propre ligne")
         RESUME = "resume", _("En résumé")
 
+    class OfficeAelf(models.TextChoices):
+        """Adresses de l'API d'AELF (voir `aelf`)."""
+
+        __empty__ = _("Aucun")
+        MESSE = "messes", _("Messe")
+        LECTURES = "lectures", _("Office des lectures")
+        LAUDES = "laudes", _("Laudes")
+        TIERCE = "tierce", _("Tierce")
+        SEXTE = "sexte", _("Sexte")
+        NONE = "none", _("None")
+        VEPRES = "vepres", _("Vêpres")
+        COMPLIES = "complies", _("Complies")
+
     nom = models.CharField(_("nom"), max_length=100, unique=True)
     duree = models.PositiveSmallIntegerField(_("durée en minutes"), default=60, validators=DUREE)
     lieu = models.ForeignKey(Lieu, models.PROTECT, verbose_name=_("lieu habituel"), null=True, blank=True)
@@ -216,6 +229,13 @@ class TypeOffice(models.Model):
         _("proposer le choix de la célébration"),
         default=True,
         help_text=_("À cocher pour les messes. Décoché : l'office suit la célébration du jour."),
+    )
+    office_aelf = models.CharField(
+        _("office AELF"),
+        max_length=10,
+        choices=OfficeAelf.choices,
+        blank=True,
+        help_text=_("Textes proposés par le bouton « Lectures » de ces offices. Aucun : pas de bouton."),
     )
 
     class Meta:

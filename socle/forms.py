@@ -311,7 +311,7 @@ class GeneralForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "fuseau", "langues_offices", "langue_unique", "double_auth", "journal_niveau", *CONSERVATION]
+        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "fuseau", "langues_offices", "langue_unique", "zone_aelf", "double_auth", "journal_niveau", *CONSERVATION]
         widgets = {n: PastilleUnique for n in ("tri_personnes", "debut_semaine", "ecrire_champ", "double_auth", "journal_niveau")}
         help_texts = {**{c: gettext_lazy("En jours ; 0 : ne jamais effacer.") for c in CONSERVATION}, "copie_debug": gettext_lazy("Débogage : reçoit en copie cachée les e-mails d'orgue (jamais ceux de compte : codes, liens, mot de passe). Vide : aucune.")}
 

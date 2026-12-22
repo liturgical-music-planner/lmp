@@ -295,6 +295,17 @@ class Instance(models.Model):
         NOM = "nom", _("Par nom")
         PRENOM = "prenom", _("Par prénom")
 
+    class ZoneAelf(models.TextChoices):
+        """Zones de l'API d'AELF (voir `planning.aelf`)."""
+
+        FRANCE = "france", _("France")
+        BELGIQUE = "belgique", _("Belgique")
+        SUISSE = "suisse", _("Suisse")
+        LUXEMBOURG = "luxembourg", _("Luxembourg")
+        CANADA = "canada", _("Canada")
+        AFRIQUE = "afrique", _("Afrique")
+        ROMAIN = "romain", _("Calendrier romain général")
+
     service = models.CharField(
         _("nom / service"), max_length=100, blank=True, help_text=_("Affiché au-dessus du nom de l'organisation. Vide : rien.")
     )
@@ -311,6 +322,10 @@ class Instance(models.Model):
     langue_unique = models.CharField(  # code de planning.models.LANGUES
         _("langue des offices"), max_length=10, default="FR",
         help_text=_("Donnée à chaque nouvel office quand la case ci-dessus est décochée."),
+    )
+    zone_aelf = models.CharField(
+        _("zone du calendrier AELF"), max_length=10, choices=ZoneAelf.choices, default=ZoneAelf.FRANCE,
+        help_text=_("Pays dont AELF suit le calendrier pour les lectures des offices."),
     )
     double_auth = models.CharField(
         _("double authentification obligatoire pour"),

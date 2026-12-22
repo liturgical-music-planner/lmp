@@ -10,6 +10,7 @@ urlpatterns = [
     path("services/<int:pk>/edit/", views.office_modifier, name="office_modifier"),
     path("services/<int:pk>/cancel/", views.office_annuler, name="office_annuler"),
     path("services/<int:pk>/liturgy/", views.office_celebration, name="office_celebration"),
+    path("services/<int:pk>/readings/", views.office_lectures, name="office_lectures"),
     path("services/<int:pk>/publish/", views.office_publier, name="office_publier"),
     path("services/<int:pk>/delete/", views.office_supprimer, name="office_supprimer"),
     path("services/<int:pk>/clear/", views.office_vider, name="office_vider"),

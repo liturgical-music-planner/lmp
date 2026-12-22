@@ -46,6 +46,8 @@ Programme des chants : un moment peut reprendre la partition d'un autre, par exe
 
 Programme en PDF : un programme fait hors de l'application peut être envoyé pour un office, en un seul PDF, par les personnes qui composent les programmes. Il masque le programme saisi, qui revient quand le PDF est retiré. Il est visible dès l'envoi par les personnes connectées qui ont accès à l'office et par les extérieurs affectés, avec leur lien ; jamais sans l'un des deux.
 
+Lectures d'AELF : un bouton « Lectures », sur la page d'un office et de son programme, affiche les textes de la messe ou de l'office du jour. Ils sont lus sur le site d'AELF à la demande, pour les comptes connectés seulement (jamais par un lien privé), sans être enregistrés ni repris dans les PDF. L'application choisit la célébration d'après l'heure et la célébration de l'office, et on peut en changer. Chaque type d'office indique son « office AELF » ; la mise à jour le remplit pour les types dont le nom commence par messe, laudes, vêpres, complies… La zone (France par défaut) se règle dans Réglages › Général. Le serveur doit pouvoir joindre `api.aelf.org`.
+
 Les liens d'aide de l'application ouvrent la documentation de sa version (0.2).
 
 Le générateur d'installation ne demande plus le serveur d'e-mails ni le fuseau horaire : ils se règlent dans l'application.

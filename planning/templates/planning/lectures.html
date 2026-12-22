@@ -1,0 +1,21 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Lectures" %}{% endblock %}
+{% block h1 %}{% translate "Lectures" %}{% endblock %}
+{% block contenu %}
+<p>{{ office.resume }}</p>
+{% if jours %}<nav class="onglets" aria-label="{% translate 'Jour' %}">{% for valeur, j in jours.items %}<a href="?day={{ valeur }}"{% if valeur == date %} aria-current="page"{% endif %}>{{ j.date|date:"l j F"|capfirst }} · {{ j.nom }}</a>{% endfor %}</nav>{% endif %}
+{% if messes %}<nav class="onglets" aria-label="{% translate 'Messe' %}">{% for nom in messes %}<a href="?day={{ date }}&amp;mass={{ forloop.counter0 }}"{% if forloop.counter0 == rang %} aria-current="page"{% endif %}>{{ nom }}</a>{% endfor %}</nav>{% endif %}
+{% if erreur %}<p class="message warning" role="status">{{ erreur }}</p>
+{% elif not date %}<p class="message" role="status">{% translate "Plusieurs jours sont possibles : choisissez celui des lectures." %}</p>
+{% elif messes and not sections %}<p class="message" role="status">{% translate "Plusieurs messes sont possibles : choisissez celle des lectures." %}</p>
+{% elif not sections %}<p class="message" role="status">{% translate "AELF n'a pas de lectures pour cette date." %}</p>
+{% else %}<p class="doux">{{ jour|join:" · " }}{% if nom and not messes %}{% if jour %} · {% endif %}{{ nom }}{% endif %}</p>
+{% for s in sections %}<section class="carte"><h2>{{ s.titre }}{% if s.reference %} <small class="doux">{{ s.reference }}</small>{% endif %}</h2>
+{% if s.sous_titre %}<p><strong>{{ s.sous_titre }}</strong></p>{% endif %}
+{% if s.refrain %}<div><strong>{% translate "Refrain" %}</strong> {{ s.refrain }}</div>{% endif %}
+{% if s.verset %}<div><strong>{% translate "Acclamation" %}</strong> {{ s.verset }}</div>{% endif %}
+{% if s.intro %}<p class="doux">{{ s.intro }}</p>{% endif %}
+<div>{{ s.texte }}</div>
+{% if s.auteur %}<p class="doux">{{ s.auteur }}</p>{% endif %}</section>{% endfor %}
+<p class="doux">{% translate "Textes liturgiques © AELF, Paris" %}</p>{% endif %}
+{% endblock %}

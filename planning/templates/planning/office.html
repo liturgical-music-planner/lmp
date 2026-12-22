@@ -5,6 +5,7 @@
 <div><h1>{{ office }}</h1><p>{{ office.debut|date:"l j F Y"|capfirst }}, {{ office.debut|time:"H:i" }} – {{ office.fin|time:"H:i" }}{% if office.lieu %} · {{ office.lieu }}{% endif %}{% if office.titre %} · {{ office.type }}{% endif %}{% if office.noms_langues %} · {{ office.noms_langues }}{% endif %}</p>
 <p>{% include "planning/_jour_liturgique.html" with j=liturgie sans_signet=True avec_annee=True %}</p></div>
 <div class="actions">
+{% if office.type.office_aelf %}<a class="b" href="{% url 'office_lectures' office.pk %}">{% translate "Lectures" %}</a>{% endif %}
 {% if perms.planning.publier_planning and not office.publie %}<form method="post" action="{% url 'office_publier' office.pk %}">{% csrf_token %}<button class="b plein">{% translate "Publier" %}</button></form>{% endif %}
 {% if perms.planning.modifier_office %}<a class="b oui" href="{% url 'office_modifier' office.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% endif %}
 {% confirmation_requise "annuler_office" as demander_annulation %}{% if perms.planning.annuler_office %}{% if office.annule %}<form method="post" action="{% url 'office_annuler' office.pk %}">{% csrf_token %}<button class="b oui" name="annule" value="0">{% translate "Rétablir" %}</button></form>

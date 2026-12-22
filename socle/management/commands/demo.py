@@ -97,6 +97,7 @@ def creer_donnees():
     def type_office(nom, duree, besoins):
         t, _ = TypeOffice.objects.get_or_create(nom=nom, defaults={"duree": duree, "lieu": eglise})
         t.lieu = eglise
+        t.office_aelf = {"Messe": "messes", "Vêpres": "vepres"}.get(nom, "")
         t.save()
         t.regler_besoins({f: besoins.get(f.nom, 0) for f in Fonction.objects.all()})
         return t

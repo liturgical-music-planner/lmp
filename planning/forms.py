@@ -130,7 +130,7 @@ class TypeForm(BesoinsForm):
 
     class Meta:
         model = TypeOffice
-        fields = ["nom", "pluriel", "groupe", "affichage", "duree", "lieu", "langues", "choix_celebration"]
+        fields = ["nom", "pluriel", "groupe", "affichage", "duree", "lieu", "langues", "choix_celebration", "office_aelf"]
         widgets = {"affichage": PastilleUnique}
 
     def save(self):

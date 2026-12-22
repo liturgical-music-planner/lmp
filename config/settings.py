@@ -3,6 +3,7 @@
 import hmac
 from os import environ
 from pathlib import Path
+from sys import argv
 from urllib.parse import urlsplit
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -16,6 +17,8 @@ JETON_INSTALLATION = environ.get("JETON_INSTALLATION", "").strip() or hmac.new(S
 DEBUG = environ.get("DEBUG") == "1"
 # Site de démonstration public : consultation seulement (socle/demo.py).
 DEMO = environ.get("DEMO") == "1"
+# Les tests n'interrogent jamais AELF (planning/aelf.py).
+AELF_COUPE = argv[1:2] == ["test"]
 
 URL_PUBLIQUE = environ.get("URL_PUBLIQUE", "http://localhost:8000").rstrip("/")
 _url = urlsplit(URL_PUBLIQUE)

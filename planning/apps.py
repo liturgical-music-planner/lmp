@@ -22,6 +22,7 @@ FONCTIONS = ["Animateur", "Organiste"]
 ORDRE = {"Animateur": 0, "Organiste": 1}
 TYPES = {"Messe": (60, [1, 1])}  # durée en minutes, puis besoins dans l'ordre de FONCTIONS
 PLURIELS = {"Messe": "Messes"}
+OFFICES_AELF = {"Messe": "messes"}
 
 
 def installer(using, plan=(), **kwargs):
@@ -43,7 +44,9 @@ def installer(using, plan=(), **kwargs):
             Fonction.objects.using(using).create(nom=nom, ordre=ORDRE[nom]) for nom in FONCTIONS
         ]
         for nom, (duree, besoins) in TYPES.items():
-            type_office = TypeOffice.objects.using(using).create(nom=nom, duree=duree, pluriel=PLURIELS.get(nom, ""))
+            type_office = TypeOffice.objects.using(using).create(
+                nom=nom, duree=duree, pluriel=PLURIELS.get(nom, ""), office_aelf=OFFICES_AELF.get(nom, "")
+            )
             for fonction, nombre in zip(fonctions, besoins):
                 if nombre:
                     BesoinType.objects.using(using).create(type=type_office, fonction=fonction, nombre=nombre)
