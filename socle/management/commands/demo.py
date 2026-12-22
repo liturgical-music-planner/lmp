@@ -28,9 +28,9 @@ class Command(BaseCommand):
 
     def handle(self, **options):
         if not getattr(settings, "DEMO", False):
-            raise CommandError("Refusé : ce n'est pas un site de démonstration (réglage DEMO).")
+            raise CommandError("Refusé : ce n'est pas un site de démonstration (réglage DEMO). Lancez cette commande sur l'instance de démonstration seulement.")
         if Utilisateur.objects.exclude(email__iendswith="@exemple.org").exists():
-            raise CommandError("Refusé : la base contient un compte hors @exemple.org.")
+            raise CommandError("Refusé : la base contient un compte hors @exemple.org. Utilisez une base de démonstration séparée.")
         medias = Path(settings.MEDIA_ROOT)
         anciens = [p for p in medias.rglob("*") if p.is_file() and not p.relative_to(medias).parts[0].startswith(sauvegarde.TEMPORAIRE)]
         # Tout ou rien : un échec laisse la démo de la veille intacte.

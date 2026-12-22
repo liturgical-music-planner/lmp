@@ -128,6 +128,7 @@ LOGOUT_REDIRECT_URL = "connexion"
 PASSWORD_RESET_TIMEOUT = 3 * 24 * 3600  # liens d'activation et de réinitialisation : 3 jours
 
 LANGUAGE_CODE = "fr"
+FORM_RENDERER = "socle.rendu.Rendu"
 TIME_ZONE = "Europe/Paris"  # avant la base ; le fuseau réglé est activé par socle.fuseau
 USE_I18N = True
 USE_TZ = True

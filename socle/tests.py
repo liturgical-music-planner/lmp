@@ -23,12 +23,14 @@ from django.contrib.auth.models import Group, Permission
 from django.contrib.sessions.models import Session
 from django.apps import apps
 from django.contrib.auth.tokens import default_token_generator
+from django import forms
 from django.core import mail
 from django.core.exceptions import ValidationError
 from django.contrib.auth.forms import SetPasswordForm
 from django.test import RequestFactory, SimpleTestCase
 from django.core.cache import cache
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.template.loader import get_template
@@ -61,6 +63,7 @@ from .droits import catalogue, dernier_administrateur, droits, peut_gerer, titul
 from .entetes import politique_de_contenu
 from .liens import chemin_acces, generateur
 from .journal import demandeur, purger
+from .vues_double_auth import MotDePasseForm
 from .recapitulatif import MAX_LIGNES, envoyer as recapituler
 from .chiffrement import chiffrer, dechiffrer
 from .models import PALETTE, EmplacementSauvegarde, ImageMediatheque, Instance, Journal, Lieu, Notification, ReglageEmail, ReglageSauvegarde, SecondFacteur, Utilisateur, trier
@@ -2902,7 +2905,8 @@ class SauvegardeTests(TransactionTestCase):
             sauvegarde.nouvelle_phrase(self.PHRASE)
         reglage = ReglageSauvegarde.charger()
         self.local.refresh_from_db()
-        self.assertEqual((reglage.cle, self.local.echec, reglage.en_cours_depuis), ("", "disque plein", None))
+        self.assertEqual((reglage.cle, reglage.en_cours_depuis), ("", None))
+        self.assertIn("disque plein", self.local.echec)
         self.assertTrue(ancienne.exists())
 
         # Conservation 0 : la nouvelle phrase efface quand même les anciennes, illisibles avec elle.
@@ -2950,8 +2954,8 @@ class SauvegardeTests(TransactionTestCase):
     def test_destination_injoignable_en_mots_clairs(self):
         webdav = self.ajouter_webdav()
         for panne, attendu in (
-            (urllib.error.HTTPError("u", 401, "Unauthorized", {}, None), "mot de passe est refusé (HTTP 401)"),
-            (urllib.error.HTTPError("u", 502, "Bad Gateway", {}, None), "répondu par une erreur (HTTP 502)"),
+            (urllib.error.HTTPError("u", 401, "Unauthorized", {}, None), "mot de passe est refusé : corrigez-les"),
+            (urllib.error.HTTPError("u", 502, "Bad Gateway", {}, None), "consultez son journal (HTTP 502)"),
             (urllib.error.URLError(socket.gaierror(-2, "inconnu")), "l'adresse est introuvable"),
             (urllib.error.URLError(ssl.SSLCertVerificationError("auto-signé")), "certificat"),
             (ConnectionResetError(104, "reset"), "injoignable"),
@@ -3813,3 +3817,23 @@ class InstallationTests(Base):
         with patch("sys.stderr", new_callable=StringIO) as sortie:
             annoncer()
         self.assertEqual(sortie.getvalue(), "")
+
+
+class LibellesEtErreursTests(TestCase):
+    def test_pas_de_deux_points_apres_une_case(self):
+        class Essai(forms.Form):
+            case = forms.BooleanField(label="Case")
+            texte = forms.CharField(label="Texte")
+
+        rendu = Essai().as_div()
+        self.assertIn(">Case</label>", rendu)
+        self.assertIn(">Texte\xa0:</label>", rendu)
+
+    def test_les_deux_mots_de_passe_se_distinguent(self):
+        self.assertEqual(ServeurEmailForm(reglage=ReglageEmail())["mot_de_passe"].label, "Mot de passe du serveur d'e-mails")
+        self.assertEqual(MotDePasseForm(compte=None)["mot_de_passe"].label, "Votre mot de passe de connexion (pour confirmer)")
+
+    def test_erreur_de_sauvegarder_dit_ou_agir(self):
+        with self.assertRaisesMessage(CommandError, "Réglages › Sauvegardes"):
+            call_command("sauvegarder", stdout=StringIO())
+

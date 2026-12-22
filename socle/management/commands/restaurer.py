@@ -38,7 +38,7 @@ class Command(BaseCommand):
             except sauvegarde.ErreurSauvegarde as e:
                 echecs.append(f"{emplacement} : {e}")
         if len(echecs) == len(emplacements):
-            raise CommandError(" ; ".join(echecs))
+            raise CommandError(" ; ".join(echecs) + "\nSinon, donnez le chemin d'un fichier : python manage.py restaurer /chemin/du/fichier.sauvegarde")
         for echec in echecs:
             self.stderr.write(echec)
         return dict(sorted(trouvees.items(), reverse=True))
@@ -52,13 +52,13 @@ class Command(BaseCommand):
             if not chemin.is_file():
                 emplacement = self.disponibles().get(voulue)
                 if not emplacement:
-                    raise CommandError(f"Sauvegarde introuvable : {voulue}")
+                    raise CommandError(f"Sauvegarde introuvable : {voulue}. Lancez « python manage.py restaurer » sans argument pour les lister, ou donnez le chemin d'un fichier.")
                 chemin = Path(travail) / voulue
                 with sauvegarde._erreurs():
                     sauvegarde.destination(emplacement).recevoir(voulue, chemin)
             self.stdout.write("La base et les fichiers actuels seront REMPLACÉS et ce qui a été saisi depuis sera perdu.")
             if input("Tapez RESTAURER pour confirmer : ") != "RESTAURER":
-                raise CommandError("Abandon : rien n'a changé.")
+                raise CommandError("Abandon : rien n'a changé. Relancez la commande et tapez RESTAURER pour confirmer.")
             sauvegarde.restaurer(chemin, getpass("Phrase secrète : "))
         call_command("migrate", interactive=False, verbosity=0)
         ReglageSauvegarde.objects.update(en_cours_depuis=None)  # la sauvegarde a été prise verrou posé

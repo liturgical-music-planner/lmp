@@ -106,7 +106,7 @@ class Dechiffreur:
         self.entree, self.entete = entree, entree.read(ENTETE)
         cout = self.entete[len(MAGIE)] if len(self.entete) == ENTETE else 0
         if not self.entete.startswith(MAGIE) or not 1 <= cout <= 20:
-            raise ErreurSauvegarde(_("Ce fichier n'est pas une sauvegarde."))
+            raise ErreurSauvegarde(_("Ce fichier n'est pas une sauvegarde. Donnez un fichier « lmp-….sauvegarde » ; « python manage.py restaurer », sans argument, les liste."))
         sel, alea = self.entete[-32:-16], self.entete[-16:]
         self.aes, self.rang, self.tampon, self.fini = _aes(deriver(phrase, sel, cout), alea), 0, bytearray(), False
         self.suivant = entree.read(BLOC + 16)
@@ -117,7 +117,7 @@ class Dechiffreur:
         try:
             self.tampon += self.aes.decrypt(_nonce(self.rang, self.fini), chiffre, self.entete)
         except InvalidTag:
-            raise ErreurSauvegarde(_("Phrase secrète incorrecte, ou sauvegarde abîmée ou incomplète.")) from None
+            raise ErreurSauvegarde(_("Phrase secrète incorrecte, ou sauvegarde abîmée ou incomplète. Recommencez avec la phrase notée hors du serveur ; si elle est juste, prenez une autre sauvegarde.")) from None
         self.rang += 1
 
     def read(self, taille=BLOC):
@@ -165,7 +165,7 @@ class WebDAV:
     def __init__(self, url, identifiant, mot_de_passe):
         parties = urlsplit(url)
         if parties.scheme != "https" or not parties.hostname or "@" in parties.netloc:
-            raise ErreurSauvegarde(_("L'adresse doit commencer par https://, sans identifiant dedans."))
+            raise ErreurSauvegarde(_("L'adresse doit commencer par https://, sans identifiant dedans. Corrigez-la dans Réglages › Sauvegardes."))
         self.url = quote(url.rstrip("/") + "/", safe=":/?&=%~!$'()*+,;@[]")  # accents et espaces ; les % déjà là restent
         self.acces = "Basic " + base64.b64encode(f"{identifiant}:{mot_de_passe}".encode()).decode()
         self.ouvreur = urllib.request.build_opener(_SansRedirection)
@@ -205,27 +205,27 @@ def destination(emplacement):
     if emplacement.mode == "webdav":
         mot_de_passe = dechiffrer(emplacement.mot_de_passe)
         if mot_de_passe is None:
-            raise ErreurSauvegarde(_("Le mot de passe de la destination est à saisir de nouveau."))
+            raise ErreurSauvegarde(_("Le mot de passe de la destination est à saisir de nouveau dans Réglages › Sauvegardes."))
         return WebDAV(emplacement.url, emplacement.identifiant, mot_de_passe)
-    raise ErreurSauvegarde(_("Ce mode de sauvegarde n'est pas pris en charge."))
+    raise ErreurSauvegarde(_("Ce mode de sauvegarde n'est pas pris en charge. Choisissez la destination dans Réglages › Sauvegardes."))
 
 
 def _injoignable(e):
     """Ce qui cloche chez la destination distante, en mots courants ; le détail technique reste entre parenthèses."""
     if isinstance(e, urllib.error.HTTPError):
         texte = {
-            401: _("l'identifiant ou le mot de passe est refusé"),
-            403: _("ce compte n'a pas le droit d'écrire dans ce dossier"),
-            404: _("le dossier n'existe pas : vérifiez l'adresse"),
-            409: _("le dossier n'existe pas : vérifiez l'adresse"),
-            507: _("il n'y a plus de place"),
-        }.get(e.code, _("le serveur a répondu par une erreur"))
+            401: _("l'identifiant ou le mot de passe est refusé : corrigez-les dans Réglages › Sauvegardes"),
+            403: _("ce compte n'a pas le droit d'écrire dans ce dossier : donnez-lui ce droit, ou changez de dossier dans Réglages › Sauvegardes"),
+            404: _("le dossier n'existe pas : vérifiez l'adresse dans Réglages › Sauvegardes"),
+            409: _("le dossier n'existe pas : vérifiez l'adresse dans Réglages › Sauvegardes"),
+            507: _("il n'y a plus de place : libérez-en sur le serveur de destination"),
+        }.get(e.code, _("le serveur a répondu par une erreur : réessayez, puis consultez son journal"))
         return f"{texte} (HTTP {e.code})"
     cause = getattr(e, "reason", e)
     if isinstance(cause, socket.gaierror):
         texte = _("l'adresse est introuvable : vérifiez le nom du serveur")
     elif isinstance(cause, ssl.SSLCertVerificationError):
-        texte = _("son certificat de sécurité n'est pas reconnu")
+        texte = _("son certificat de sécurité n'est pas reconnu : corrigez-le sur le serveur de destination")
     else:
         texte = _("le serveur est injoignable : vérifiez qu'il est allumé et que l'adresse est juste")
     return f"{texte} ({str(cause)[:200]})"
@@ -239,9 +239,10 @@ def _erreurs():
     except (urllib.error.URLError, ConnectionError, TimeoutError, http.client.HTTPException) as e:
         raise ErreurSauvegarde(_injoignable(e)) from e
     except (OSError, ValueError, http.client.HTTPException, ElementTree.ParseError, tarfile.TarError) as e:
-        raise ErreurSauvegarde(str(e)[:500]) from e
+        raise ErreurSauvegarde(_("Lecture ou écriture impossible : %s. Vérifiez la place libre et les droits des dossiers sur le serveur.") % str(e)[:500]) from e
     except subprocess.CalledProcessError as e:
-        raise ErreurSauvegarde(f"{e.cmd[0]} : {e.stderr.decode(errors='replace')[-400:]}") from e
+        raise ErreurSauvegarde(_("%(outil)s a échoué. Vérifiez que la base de données est démarrée (docker compose ps). Détail : %(detail)s")
+                               % {"outil": e.cmd[0], "detail": e.stderr.decode(errors="replace")[-400:]}) from e
 
 
 def lister(emplacement):
@@ -296,7 +297,7 @@ def _verrou():
     ReglageSauvegarde.charger()
     libre = Q(en_cours_depuis=None) | Q(en_cours_depuis__lt=now() - timedelta(hours=6))
     if not ReglageSauvegarde.objects.filter(libre).update(en_cours_depuis=now()):
-        raise ErreurSauvegarde(_("Une sauvegarde est déjà en cours."))
+        raise ErreurSauvegarde(_("Une sauvegarde est déjà en cours. Attendez qu'elle se termine, puis recommencez."))
     try:
         yield ReglageSauvegarde.charger()
     finally:
@@ -328,7 +329,7 @@ def _noter_echecs(echecs):
 def _faire(emplacements, cle, sel):
     """Fabrique une archive et la dépose à chaque emplacement. Renvoie son nom et les échecs ; lève si aucun ne l'a reçue."""
     if not emplacements:
-        raise ErreurSauvegarde(_("Aucune destination de sauvegarde n'est choisie."))
+        raise ErreurSauvegarde(_("Aucune destination de sauvegarde n'est choisie. Choisissez-en une dans Réglages › Sauvegardes."))
     nom, echecs = f"lmp-{localtime():%Y%m%d-%H%M%S}.sauvegarde", {}
     try:
         with _erreurs(), tempfile.TemporaryDirectory() as travail:
@@ -385,7 +386,7 @@ def sauvegarder(si_due=False):
     with _verrou() as reglage:
         cle = dechiffrer(reglage.cle)
         if not cle:
-            raise ErreurSauvegarde(_("La phrase secrète est à définir."))
+            raise ErreurSauvegarde(_("La phrase secrète est à définir dans Réglages › Sauvegardes (compte administrateur)."))
         emplacements = _dus(reglage) if si_due else list(EmplacementSauvegarde.objects.all())
         return _terminer(emplacements, *_faire(emplacements, bytes.fromhex(cle), bytes.fromhex(reglage.sel)))
 
@@ -394,7 +395,7 @@ def nouvelle_phrase(phrase):
     """Sauvegarde avec la nouvelle phrase ; reçue par un emplacement au moins, elle est installée, et chaque emplacement
     efface ses anciennes sauvegardes dès qu'il en a reçu une nouvelle. Aucun ne l'a reçue : rien ne change."""
     if len(phrase.strip()) < PHRASE_MIN:
-        raise ErreurSauvegarde(_("La phrase secrète doit faire au moins %d caractères.") % PHRASE_MIN)
+        raise ErreurSauvegarde(_("La phrase secrète doit faire au moins %d caractères : choisissez-en une plus longue.") % PHRASE_MIN)
     sel = os.urandom(16)
     cle = deriver(phrase, sel)
     with _verrou() as reglage:

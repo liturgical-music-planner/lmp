@@ -41,10 +41,10 @@ class CodeForm(forms.Form):
 
 
 class MotDePasseForm(forms.Form):
-    """Redemande le mot de passe actuel, avec la même limite d'essais que la connexion."""
+    """Redemande le mot de passe de connexion, avec la même limite d'essais que la connexion."""
 
     mot_de_passe = forms.CharField(
-        label=gettext_lazy("Mot de passe actuel"), widget=forms.PasswordInput(attrs={"autocomplete": "current-password"})
+        label=gettext_lazy("Votre mot de passe de connexion (pour confirmer)"), widget=forms.PasswordInput(attrs={"autocomplete": "current-password"})
     )
 
     def __init__(self, *args, compte, **kwargs):

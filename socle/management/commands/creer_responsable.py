@@ -25,7 +25,7 @@ class Command(BaseCommand):
         try:
             validate_email(email)
         except ValidationError as erreur:
-            raise CommandError(erreur.messages[0])
+            raise CommandError(f"{erreur.messages[0]} Exemple : python manage.py creer_responsable prenom.nom@exemple.org")
         compte = Utilisateur.objects.filter(email__iexact=email).first()
         if compte is None:
             compte = Utilisateur(email=email, prenom=prenom, nom=nom)

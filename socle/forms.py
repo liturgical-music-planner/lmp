@@ -717,7 +717,7 @@ class ServeurEmailForm(forms.Form):
     port = forms.IntegerField(label=gettext_lazy("Port"), min_value=1, max_value=65535, help_text=gettext_lazy("587 en général ; 465 pour une connexion chiffrée d'emblée."))
     identifiant = forms.CharField(label=gettext_lazy("Identifiant"), max_length=320, required=False)
     mot_de_passe = forms.CharField(
-        label=gettext_lazy("Mot de passe"), required=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+        label=gettext_lazy("Mot de passe du serveur d'e-mails"), required=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
         help_text=gettext_lazy("Jamais réaffiché. Vide : garder celui enregistré, si le serveur et le port ne changent pas."),
     )
     effacer_mot_de_passe = forms.BooleanField(label=gettext_lazy("Effacer le mot de passe enregistré"), required=False)
