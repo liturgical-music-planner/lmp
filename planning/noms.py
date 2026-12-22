@@ -13,7 +13,8 @@ SANCTORAL = len(SAISONS)  # fêtes à date fixe, après tous les temps
 VIDES = set("a au aux d de des du en et l la le les un une fete solennite memoire".split())
 # Noms courants, proposés aussi, puis remplacés par celui du calendrier.
 COURANTS = {"Noël": "Nativité du Seigneur", "Pâques": "Dimanche de Pâques", "Toussaint": "Tous les Saints"}
-ANNEE = re.compile(r",?\s*\(?ann[ée]e\s+(a|b|c|paire|impaire)\)?\s*$", re.IGNORECASE)
+# `(?<!\s)` : sans lui, une longue suite d'espaces coûte un temps quadratique.
+ANNEE = re.compile(r"(?<!\s),?\s*\(?ann[ée]e\s+(a|b|c|paire|impaire)\)?\s*$", re.IGNORECASE)
 
 
 def simple(texte):

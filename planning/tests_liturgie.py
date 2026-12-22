@@ -11,6 +11,7 @@ from socle.tests import Base
 from .calendrier_base import importer, lire
 from .liturgie import anticipee_par_defaut, avent, calendrier, calendrier_annuel, choix, paques
 from .models import Celebration, Office, TypeOffice
+from .noms import ANNEE
 
 
 def annuel(annee, *ajouts):
@@ -30,6 +31,11 @@ class CalculTests(SimpleTestCase):
         attendus = {2000: (4, 23), 2008: (3, 23), 2019: (4, 21), 2024: (3, 31), 2027: (3, 28), 2038: (4, 25)}
         self.assertEqual({a: (paques(a).month, paques(a).day) for a in attendus}, attendus)
         self.assertEqual([str(avent(a)) for a in (2022, 2023, 2028)], ["2022-11-27", "2023-12-03", "2028-12-03"])
+
+    def test_annee_apres_le_nom(self):
+        for texte in ("Noël, année A", "Noël  (année b)", "Noël année paire"):
+            self.assertEqual(ANNEE.sub("", texte), "Noël")
+        self.assertIsNone(ANNEE.search(" " * 100_000 + "x"))  # des minutes avec l'ancienne expression
 
     def test_temps(self):
         self.verifier(

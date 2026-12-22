@@ -1628,6 +1628,9 @@ class DoubleAuthTests(Base):
         self.assertContains(reponse, "Indiquez votre vrai nom")
         self.client.post(reverse("identite"), {"prenom": "Marie", "nom": "Durand"})
         self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
+        # En https, jamais de retour vers le même site en clair.
+        reponse = self.client.post(reverse("identite") + "?next=http://testserver/x", {"prenom": "Marie", "nom": "Durand"}, secure=True)
+        self.assertRedirects(reponse, reverse("accueil"), fetch_redirect_response=False)
 
     def test_mot_de_passe_vide_ne_remet_pas_le_compteur_a_zero(self):
         compte = self.compte("ana@exemple.org")

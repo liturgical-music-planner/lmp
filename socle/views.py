@@ -199,7 +199,7 @@ def page_legale(request, cle):
 
 def accord(request):
     suite = request.GET.get("next")
-    suite = suite if url_has_allowed_host_and_scheme(suite, {request.get_host()}) else reverse("accueil")
+    suite = suite if url_has_allowed_host_and_scheme(suite, {request.get_host()}, request.is_secure()) else reverse("accueil")
     if request.method == "POST":
         request.user.accord_donnees_le = now()
         request.user.save(update_fields=["accord_donnees_le"])
@@ -220,7 +220,7 @@ def identite(request):
     form = NomPrenomForm(request.POST or None, instance=request.user)
     if form.is_valid():
         form.save()
-        return redirect(request.GET.get("next") if url_has_allowed_host_and_scheme(request.GET.get("next"), {request.get_host()}) else "accueil")
+        return redirect(request.GET.get("next") if url_has_allowed_host_and_scheme(request.GET.get("next"), {request.get_host()}, request.is_secure()) else "accueil")
     return render(request, "socle/formulaire.html", {"form": form, "retour": reverse("deconnexion"), "bouton": _("Continuer")})
 
 
