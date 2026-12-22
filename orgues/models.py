@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
-from django.utils.crypto import get_random_string
+from django.utils.crypto import get_random_string, salted_hmac
 from django.utils.formats import date_format
 from django.utils.timezone import localdate, localtime, now
 from django.utils.translation import gettext_lazy as _
@@ -85,10 +85,16 @@ class Usage(Ordonnee):
         return self.nom
 
 
+def empreinte_email(email):
+    """Relie les demandes d'une même adresse une fois celle-ci effacée, sans permettre de la retrouver sans la clé secrète."""
+    return salted_hmac("orgues.demandeur", email.strip().lower(), algorithm="sha256").hexdigest()
+
+
 class Reservation(models.Model):
     """Créneau demandé ou accepté. Annulé, il disparaît ; refusé, il reste (motif dans `suivi`), avec les demandes traitées. Les offices n'en ont pas : voir `occupation`."""
 
-    journal_secrets = {"contact", "email"}
+    journal_secrets = {"contact", "email", "groupe", "motif", "note", "suivi"}
+    journal_ignores = {"empreinte"}
 
     class Nature(models.TextChoices):
         TRAVAIL = "travail", _("Travail ou répétition")
@@ -108,6 +114,7 @@ class Reservation(models.Model):
         _("contact"), max_length=300, blank=True, help_text=_("Visible par la gestion des orgues seulement.")
     )
     email = models.EmailField(_("e-mail"), blank=True, help_text=_("Visible par la gestion des orgues seulement."))
+    empreinte = models.CharField(max_length=64, blank=True, editable=False)  # de l'e-mail, formulaire public seulement ; effacée avec le nom
     note = models.CharField(
         _("note"), max_length=300, blank=True, help_text=_("Visible par la personne qui a réservé et par la gestion des orgues.")
     )
@@ -153,6 +160,16 @@ class Reservation(models.Model):
 
     def __str__(self):
         return f"{self.orgue}, {self.creneau}"
+
+    def save(self, *args, **kwargs):
+        if self.publique and self.email:
+            self.empreinte = empreinte_email(self.email)
+        super().save(*args, **kwargs)
+
+    def oublier_empreinte(self, modifies):
+        """Nom ou e-mail corrigé alors qu'il n'y a plus d'e-mail : l'empreinte désignerait encore l'ancien demandeur."""
+        if not self.email and {"groupe", "email"} & set(modifies):
+            self.empreinte = ""
 
     @property
     def titulaire(self):

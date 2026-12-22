@@ -10,7 +10,7 @@ from .models import Reservation, Signalement
 def orgues(personne):
     """Coordonnées et nom saisis sur ses demandes effacés ; le créneau reste."""
     champ = "personne" if isinstance(personne, Utilisateur) else "exterieur"
-    Reservation.objects.filter(**{champ: personne}).update(email="", contact="", note="", groupe=EFFACE, motif="", suivi="")
+    Reservation.objects.filter(**{champ: personne}).update(email="", contact="", note="", groupe=EFFACE, motif="", suivi="", empreinte="")
     if isinstance(personne, Utilisateur):
         propres = Signalement.objects.filter(auteur=personne)
         effacer_signalements(propres)  # nom et photos

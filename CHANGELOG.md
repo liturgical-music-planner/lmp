@@ -24,7 +24,7 @@ La commande `demo` ne change pas.
 
 Mise à jour : reprendre le nouveau `compose.yaml` et garder `.env`. Les variables `SMTP_*` et `FUSEAU` sont copiées en base une seule fois, puis ignorées.
 
-Assistant de premier lancement : l'étape « Serveur d'e-mails » propose « Tester la connexion » et « Envoyer un essai » ; l'essai enregistre la saisie, le mot de passe n'est pas à retaper.
+Assistant de premier lancement : l'étape « Serveur d'e-mails » propose « Tester la connexion » et « Envoyer un essai » ; l'essai enregistre la saisie, le mot de passe n'est pas à retaper. L'étape indique quoi faire si l'essai échoue : corriger, ou vider le champ Serveur puis « Continuer ».
 
 Assistant de premier lancement dans le navigateur, protégé par un jeton (`JETON_INSTALLATION` ou journaux du conteneur). Serveur d'e-mails réglé dans Réglages › Serveur d'e-mails, avec essais et mot de passe chiffré. Fuseau horaire réglé dans Réglages › Général. Contrôle de santé du service `app`.
 
@@ -36,7 +36,7 @@ Phrase secrète des sauvegardes : la page la génère et l'affiche avec un bouto
 
 Restauration : option `--destination`, terminal obligatoire (pas de `-T`), anciens fichiers gardés jusqu'à la réussite. Réglages › Sauvegardes affiche la commande à copier pour chaque sauvegarde. Les envois de sauvegardes sont ensuite suspendus jusqu'à « Reprendre les envois » dans Réglages › Sauvegardes, pour qu'une copie d'essai ne touche pas aux sauvegardes de la vraie instance.
 
-Données des demandes d'orgue : l'e-mail, le téléphone et la note d'une demande acceptée sont comptés depuis la dernière réservation acceptée de la même adresse (formulaire public, sans tenir compte de la casse). Un groupe qui revient garde ses coordonnées. Les demandes refusées, sans réponse ou marquées « n'a pas eu lieu » ne prolongent rien. La note est désormais effacée avec le nom (12 mois par défaut), même si le groupe revient.
+Données des demandes d'orgue : l'e-mail, le téléphone et la note d'une demande acceptée sont comptés depuis la dernière réservation acceptée de la même adresse (formulaire public, sans tenir compte de la casse). Un groupe qui revient garde ses coordonnées. Les demandes refusées, sans réponse ou marquées « n'a pas eu lieu » ne prolongent rien. Le nom (12 mois par défaut) suit la même règle : il se compte depuis la dernière réservation acceptée de la même adresse. Comme l'e-mail est effacé avant le nom, une empreinte de l'adresse, calculée avec la clé secrète, relie les demandes ; elle ne redonne pas l'adresse et s'efface avec le nom. La mise à jour la calcule pour les demandes qui ont encore leur e-mail ; les autres se comptent seules. Changer la clé secrète rompt le lien avec les demandes antérieures. La précision, la note et la note après coup s'effacent demande par demande, au même délai que le nom, même si le groupe revient ; les anciennes notes après coup sont concernées. Le journal des modifications n'affiche plus les valeurs du nom du groupe, de la précision, de la note et de la note après coup, seulement qu'elles ont changé ; les lignes déjà écrites restent jusqu'à leur expiration.
 
 Vérifications des réglages : « effacement automatique non activé » devient un avertissement ; l'avis « HSTS éteint » est supprimé, le HTTPS étant assuré par le proxy. HSTS se règle au besoin sur le proxy ou dans `.env`.
 

@@ -180,7 +180,7 @@ def email(request):
             essayer(request, form.reglage, action == "envoyer")
             return redirect("installation_email")
         return redirect("installation_fin")
-    intro = _("Facultatif : sans serveur, aucun e-mail ne part. Un essai enregistre la saisie, mot de passe compris. Tout se règle aussi plus tard dans Réglages › Serveur d'e-mails.")
+    intro = _("Facultatif : sans serveur, aucun e-mail ne part. Un essai enregistre la saisie, mot de passe compris, même s'il échoue : corrigez-la alors, ou videz le champ Serveur puis cliquez sur « Continuer » (« Plus tard » n'enregistre rien). Tout se règle aussi plus tard dans Réglages › Serveur d'e-mails.")
     return page(request, 3, form, intro, plus_tard=reverse("installation_fin"))
 
 

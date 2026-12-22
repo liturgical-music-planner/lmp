@@ -5231,6 +5231,7 @@ class InstallationTests(Base):
             page = self.client.post(url, saisie | {"action": "tester"}, follow=True)
             self.assertRedirects(page, url)
             self.assertContains(page, "ne répond pas")
+            self.assertContains(page, "videz le champ Serveur puis cliquez sur « Continuer »")
             for valeur in ("smtp.exemple.org", "2525", "a@exemple.org", "m@exemple.org"):
                 self.assertContains(page, f'value="{valeur}"')
             chiffre = ReglageEmail.objects.get().mot_de_passe
@@ -5249,6 +5250,15 @@ class InstallationTests(Base):
         with patch("socle.vues_installation.essayer") as essai:
             self.assertEqual(self.client.post(url, saisie | {"action": "envoyer"}).status_code, 404)  # installation terminée
         essai.assert_not_called()
+
+    def test_vider_le_serveur_apres_un_essai_rate(self):
+        url, saisie = reverse("installation_email"), {"hote": "smtp.exemple.org", "port": 587, "mot_de_passe": "secret-smtp"}
+        self.creer()
+        with patch.object(smtp.EmailBackend, "open", side_effect=TimeoutError()):
+            self.client.post(url, saisie | {"action": "tester"})
+        self.assertTrue(ReglageEmail.charger().configure)
+        self.assertRedirects(self.client.post(url, {"hote": "", "port": 587}), reverse("installation_fin"))
+        self.assertEqual((ReglageEmail.charger().hote, ReglageEmail.charger().mot_de_passe), ("", ""))
 
     def test_essais_du_serveur_d_emails_reserves(self):
         url, saisie = reverse("installation_email"), {"hote": "smtp.exemple.org", "port": 587, "action": "envoyer"}

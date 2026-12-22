@@ -403,6 +403,7 @@ def reservation_modifier(request, pk):
             objet.acceptee = instance.orgue_direct
         if deplacee:
             objet.suivi = ""  # « Horaires réduits… » ne décrit plus ce créneau
+        objet.oublier_empreinte(form.changed_data)
         if not deplacee or ajouter(request, objet, instance, form):
             form.save()
             if deplacee and not objet.acceptee and not gere(request.user):
@@ -469,6 +470,7 @@ def reservation_corriger(request, pk):
     objet = get_object_or_404(Reservation, pk=pk)
     form = modelform_factory(Reservation, fields=["groupe", "contact", "email", "motif", "note"])(request.POST or None, instance=objet)
     if form.is_valid():
+        objet.oublier_empreinte(form.changed_data)
         form.save()
         messages.success(request, _("Demande corrigée."))
         return redirect("orgues_demandes")

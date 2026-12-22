@@ -1666,27 +1666,115 @@ class EffacementDemandesTests(OrguesBase):
             r.refresh_from_db()
             self.assertEqual((r.email, r.contact, r.note), ("", "", ""))
 
-    def test_nom_et_note_effaces_meme_si_le_groupe_revient(self):
+    def test_precision_et_note_effacees_meme_si_le_groupe_revient(self):
+        donnees.valider(Instance.objects.get())
+        ancienne = self.ancienne(400, acceptee=True, motif="libre", suivi="Mme X absente", email="f@exemple.org")  # plus de 12 mois
+        deja = self.ancienne(500, acceptee=True, groupe="(effacé)", contact="", email="", note="", suivi="Mme X absente")  # effacée avant que la note après coup ne le soit
+        recente = self.ancienne(300, acceptee=True, suivi="gardée")
+        self.ancienne(10, acceptee=True, email="F@exemple.org")  # le groupe revient : garde nom, e-mail et téléphone
+        self.passe()
+        ancienne.refresh_from_db()
+        self.assertEqual((ancienne.groupe, ancienne.motif, ancienne.note, ancienne.suivi), ("Paroisse", "", "", ""))
+        deja.refresh_from_db()
+        recente.refresh_from_db()
+        self.assertEqual((deja.suivi, recente.suivi), ("", "gardée"))
+        self.assertEqual((ancienne.email, ancienne.contact), ("f@exemple.org", "06"))
+
+    def test_le_nom_suit_la_derniere_reservation_meme_sans_e_mail(self):
+        from orgues.effacement import EFFACE
+
+        self.regler(durees_donnees={"orgue_nom": 24})
+        donnees.valider(Instance.objects.get())
+        depart = now()
+        premiere = self.ancienne(0, acceptee=True)
+        with mock.patch("socle.donnees.now", return_value=depart + timedelta(days=120)):
+            self.passe()
+        premiere.refresh_from_db()
+        self.assertEqual((premiere.email, premiere.contact, premiere.groupe), ("", "", "Paroisse"))
+        seconde = self.ancienne(-365, acceptee=True, email="A@Exemple.org")  # revient un an après, l'e-mail déjà effacé
+        for jours, nom in ((730, "Paroisse"), (365 + 730, EFFACE)):
+            with mock.patch("socle.donnees.now", return_value=depart + timedelta(days=jours)):
+                self.passe()
+            for r in (premiere, seconde):
+                r.refresh_from_db()
+                self.assertEqual((r.groupe, bool(r.empreinte)), (nom, nom != EFFACE))
+
+    def test_ce_qui_ne_prolonge_pas_le_nom(self):
         from orgues.effacement import EFFACE
 
         donnees.valider(Instance.objects.get())
-        ancienne = self.ancienne(400, acceptee=True, email="f@exemple.org")  # plus de 12 mois
-        self.ancienne(10, acceptee=True, email="F@exemple.org")  # le groupe revient : garde e-mail et téléphone
-        deja = self.ancienne(400, acceptee=True, groupe=EFFACE, motif="", note="reste", email="g@exemple.org")
-        self.ancienne(10, acceptee=True, email="G@exemple.org")  # garde la note, mais le nom déjà effacé la perd
+        cas = {
+            "refusee": {"refusee": True, "traitee_le": now()},
+            "attente": {},
+            "annulee": {"acceptee": True, "annulee": True},
+            "interne": {"acceptee": True, "publique": False},
+        }
+        effacees = [self.ancienne(400, acceptee=True, email="")]  # sans e-mail : comptée seule
+        self.ancienne(10, acceptee=True, email="")
+        for nom, champs in cas.items():
+            effacees.append(self.ancienne(400, acceptee=True, email=f"{nom}@exemple.org"))
+            self.ancienne(-10, email=f"{nom}@exemple.org", **champs)
+        gardee = self.ancienne(400, acceptee=True, email="futur@exemple.org")
+        self.ancienne(-10, acceptee=True, email="futur@exemple.org")
         self.passe()
-        ancienne.refresh_from_db()
-        self.assertEqual((ancienne.groupe, ancienne.motif, ancienne.note), (EFFACE, "", ""))
-        self.assertEqual((ancienne.email, ancienne.contact), ("f@exemple.org", "06"))
-        deja.refresh_from_db()
-        self.assertEqual((deja.groupe, deja.note, deja.email), (EFFACE, "", "g@exemple.org"))
+        for r in effacees:
+            r.refresh_from_db()
+            self.assertEqual((r.groupe, r.empreinte), (EFFACE, ""))
+        gardee.refresh_from_db()
+        self.assertEqual(gardee.groupe, "Paroisse")
+
+    def test_empreinte_oubliee_a_la_correction_et_absente_du_journal(self):
+        demande = self.ancienne(100, acceptee=True)
+        self.assertNotIn("a@exemple.org", demande.empreinte)
+        self.assertEqual(self.ancienne(5, publique=False).empreinte, "")
+        self.entrer(self.gestion)
+        corriger = lambda **champs: self.envoyer("reservation_corriger", demande.pk, **{"groupe": "Paroisse", "contact": "", "email": "", "motif": "", "note": ""} | champs)
+        avant = demande.empreinte
+        corriger(email="b@exemple.org")
+        demande.refresh_from_db()
+        self.assertNotIn(demande.empreinte, ("", avant))
+        for e in (avant, demande.empreinte):
+            self.assertFalse(Journal.objects.filter(detail__icontains=e).exists())
+        self.assertFalse(Journal.objects.filter(detail__icontains="empreinte").exists())
+        Reservation.objects.filter(pk=demande.pk).update(email="")  # effacement automatique
+        corriger(note="x")
+        demande.refresh_from_db()
+        self.assertTrue(demande.empreinte)  # le lien reste
+        corriger(groupe="Anonyme")
+        demande.refresh_from_db()
+        self.assertEqual(demande.empreinte, "")
+
+    def test_journal_sans_les_textes_du_demandeur(self):
+        demande = self.ancienne(5, acceptee=True, groupe="Avant", motif="Avant", note="Avant", suivi="Avant")
+        self.entrer(self.gestion)
+        self.envoyer("reservation_corriger", demande.pk, groupe="Après", contact="", email="", motif="Après", note="Après")
+        self.envoyer("reservation_noter", demande.pk, suivi="Après")
+        details = list(Journal.objects.filter(action__startswith="Correction après coup").values_list("detail", flat=True))
+        self.assertEqual(len(details), 2)
+        for champ in ("groupe", "motif", "note", "suivi"):
+            self.assertIn(str(Reservation._meta.get_field(champ).verbose_name), " ".join(details))
+        self.assertNotIn("Avant", " ".join(details))
+        self.assertNotIn("Après", " ".join(details))
+
+    def test_migration_remplit_les_empreintes(self):
+        from importlib import import_module
+
+        from django.apps import apps
+
+        avec, sans, interne = self.ancienne(400, acceptee=True), self.ancienne(400, email=""), self.ancienne(400, publique=False)
+        attendue = avec.empreinte
+        Reservation.objects.update(empreinte="")
+        import_module("orgues.migrations.0018_empreinte").remplir(apps, None)
+        for r, valeur in ((avec, attendue), (sans, ""), (interne, "")):
+            r.refresh_from_db()
+            self.assertEqual(r.empreinte, valeur)
 
     def test_effacement_selon_les_durees_et_idempotent(self):
         donnees.valider(Instance.objects.get())
         recente = self.ancienne(10, refusee=True, traitee_le=now())
         sans = self.ancienne(100)
         acceptee = self.ancienne(100, acceptee=True, traitee_le=now())
-        ancienne = self.ancienne(400, acceptee=True, traitee_le=now(), motif="libre")
+        ancienne = self.ancienne(400, acceptee=True, traitee_le=now(), motif="libre", email="z@exemple.org")
         interne = Reservation.objects.create(orgue=self.orgue, debut=now() - timedelta(days=500), fin=now() - timedelta(days=500) + timedelta(hours=1), personne=self.ana, contact="09")
         self.passe()
         self.passe()
