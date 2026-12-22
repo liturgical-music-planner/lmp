@@ -1,6 +1,7 @@
 """Absences passées : durée de conservation (voir `socle.donnees`)."""
 
 from django.utils.translation import gettext_lazy as _
+from django.utils.timezone import localdate
 
 from socle.donnees import effacement, regle
 
@@ -55,7 +56,7 @@ effacement(_("Anciens offices : personnes et note à effacer"), "office_ancien",
 
 
 def devenus_majeurs(limite):
-    jour = limite.date()
+    jour = localdate(limite)  # date locale : la date UTC est celle de la veille juste après minuit
     return Autorisation.objects.filter(Q(personne__majeur_le__lte=jour) | Q(exterieur__majeur_le__lte=jour)).select_related("personne", "exterieur")
 
 
