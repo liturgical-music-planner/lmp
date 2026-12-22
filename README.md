@@ -64,13 +64,11 @@ Docker et Docker Compose sont nécessaires. L'image de l'application est téléc
    docker compose up -d
    ```
 
-3. Créez le premier compte, qui est administrateur :
+3. Ouvrez l'adresse indiquée dans `URL_PUBLIQUE` et suivez l'assistant d'installation : compte administrateur, organisation et fuseau horaire, serveur d'e-mails (facultatif). Il demande un jeton : `JETON_INSTALLATION` du fichier `.env` ou, à défaut, celui qu'affiche `docker compose logs app`.
 
-   ```sh
-   docker compose exec app python manage.py creer_responsable votre@email
-   ```
+Le premier compte peut aussi être créé avec `docker compose exec app python manage.py creer_responsable votre@email`.
 
-   La commande affiche un lien pour choisir le mot de passe.
+L'application n'accepte que le domaine de `URL_PUBLIQUE`.
 
 Pour la suite, voir la documentation :
 

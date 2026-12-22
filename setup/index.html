@@ -129,7 +129,7 @@ footer a { padding-block: .25rem; }
 
 <section class="carte" aria-labelledby="t2">
   <h2 id="t2"><span class="num">2</span> <span style="white-space: nowrap">E-mails</span> (facultatif)</h2>
-  <p class="aide">Pour l'envoi des rappels. Sans serveur SMTP, les champs suivants sont ignorés.</p>
+  <p class="aide">Pour l'envoi des rappels. Sans serveur SMTP, les champs suivants sont ignorés. Ces valeurs sont reprises au premier démarrage ; elles se modifient ensuite dans Réglages.</p>
   <div class="champ">
     <label for="hote">Serveur SMTP</label>
     <input id="hote" name="hote" autocapitalize="none" spellcheck="false">
@@ -161,7 +161,8 @@ footer a { padding-block: .25rem; }
   </div>
   <div class="champ">
     <label for="fuseau">Fuseau horaire</label>
-    <input id="fuseau" name="fuseau" required pattern="[A-Za-z0-9_+\/\-]+" title="Identifiant IANA, par exemple Europe/Paris">
+    <input id="fuseau" name="fuseau" required pattern="[A-Za-z0-9_+\/\-]+" title="Identifiant IANA, par exemple Europe/Paris" aria-describedby="a-fuseau">
+    <span class="aide" id="a-fuseau">Repris au premier démarrage, puis modifiable dans Réglages.</span>
   </div>
 </details>
 <button class="generer">Générer les fichiers</button>
@@ -186,8 +187,9 @@ footer a { padding-block: .25rem; }
 </section>
 <section class="carte" aria-labelledby="t5">
   <h2 id="t5"><span class="num">5</span> Créer le compte administrateur</h2>
-  <p>Remplacez <code>votre@email</code> par votre adresse. La commande affiche un lien, valable 3 jours, pour choisir le mot de passe.</p>
-  <pre><code>docker compose exec app python manage.py creer_responsable votre@email</code></pre>
+  <p>Ouvrez <a id="adresse" target="_blank" rel="noopener"></a>, saisissez le jeton d'installation, puis créez le premier compte.</p>
+  <pre><code id="jeton"></code></pre>
+  <p class="aide">Ce jeton est la valeur de <code>JETON_INSTALLATION</code> dans le fichier <code>.env</code>.</p>
 </section>
 </div>
 </main>
@@ -228,6 +230,7 @@ services:
     environment:
       CLE_SECRETE: ${CLE_SECRETE:?manque dans .env}
       BASE_MDP: ${BASE_MDP}
+      JETON_INSTALLATION: ${JETON_INSTALLATION:-}
       URL_PUBLIQUE: ${URL_PUBLIQUE:-http://localhost:8000}
       FUSEAU: ${FUSEAU:-Europe/Paris}
       HSTS: ${HSTS:-}
@@ -241,6 +244,20 @@ services:
       SMTP_EXPEDITEUR: ${SMTP_EXPEDITEUR:-}
     ports:
       - "${ECOUTE:-127.0.0.1:8000}:8000"
+    # Seul le domaine de URL_PUBLIQUE est servi : le contrôle l'annonce. Une icône suffit, sans compte ni base.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, urllib.request as u
+          from urllib.parse import urlsplit
+          hote = urlsplit(os.environ["URL_PUBLIQUE"]).netloc
+          u.urlopen(u.Request("http://127.0.0.1:8000/favicon.ico", headers={"Host": hote, "X-Forwarded-Proto": "https"}), timeout=5)
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
     volumes:
       - fichiers:/fichiers
       - sauvegardes:/sauvegardes
@@ -290,7 +307,7 @@ f.fuseau.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Par
 const secret = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), o => o.toString(16).padStart(2, "0")).join("");
 // Entre guillemets : entre apostrophes, Docker Compose ne sait pas relire une barre oblique inverse en fin de valeur.
 const citer = v => '"' + v.replace(/[\\"$]/g, "\\$&") + '"';
-const secrets = { BASE_MDP: secret(), CLE_SECRETE: secret() };
+const secrets = { BASE_MDP: secret(), CLE_SECRETE: secret(), JETON_INSTALLATION: secret() };
 f.onsubmit = e => {
   e.preventDefault();
   const url = new URL(f.url.value);
@@ -302,6 +319,8 @@ f.onsubmit = e => {
   if (f.hote.value) Object.assign(v, { SMTP_HOTE: f.hote.value, SMTP_PORT: f.port.value, SMTP_UTILISATEUR: f.utilisateur.value, SMTP_MDP: f.mdp.value, SMTP_EXPEDITEUR: f.expediteur.value });
   $("compose").value = $("modele").textContent.trimStart();
   $("env").value = Object.entries(v).map(([k, x]) => `${k}=${citer(x)}\n`).join("");
+  $("adresse").href = $("adresse").textContent = url.origin;
+  $("jeton").textContent = secrets.JETON_INSTALLATION;
   $("resultat").hidden = false;
   $("t3").focus();
 };
