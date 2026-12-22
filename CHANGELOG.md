@@ -40,7 +40,9 @@ Données des demandes d'orgue : l'e-mail, le téléphone et la note d'une demand
 
 Vérifications des réglages : « effacement automatique non activé » devient un avertissement ; l'avis « HSTS éteint » est supprimé, le HTTPS étant assuré par le proxy. HSTS se règle au besoin sur le proxy ou dans `.env`.
 
-Offices en plusieurs langues : l'option se règle dans Réglages › Général, avec la langue unique des offices quand elle est éteinte. Elle reste allumée après une mise à jour et est éteinte sur une nouvelle installation. Les langues déjà notées sont gardées.
+Offices en plusieurs langues : l'option se règle dans Réglages › Général, avec la langue unique des offices quand elle est éteinte. Elle reste allumée après une mise à jour et est éteinte sur une nouvelle installation. Les langues déjà notées sont gardées. Allumer l'option donne la langue unique aux types d'office qui n'en ont aucune.
+
+Programme des chants : un moment peut reprendre la partition d'un autre, par exemple l'acclamation celle du psaume. Cela se règle sur le moment (« reprend la partition de »), est proposé dans les programmes et se modifie à chaque ligne. Le PDF n'imprime la page qu'une fois ; de même quand deux chants ont les mêmes pages d'un recueil. Une nouvelle installation relie l'acclamation au psaume ; après une mise à jour, c'est à régler soi-même.
 
 Les liens d'aide de l'application ouvrent la documentation de sa version (0.2).
 

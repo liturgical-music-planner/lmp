@@ -13,12 +13,15 @@ from planning.liturgie import calendrier, choix
 from socle.feuille import GRIS, POLICES, Feuille
 from socle.models import Instance, Utilisateur
 
-from .models import Partition
+from .models import Partition, relier
 from .pdf import assembler, pages
 
 
 def partitions(acces, lignes):
-    """Pour chaque chant : la sienne, sinon celle de sa fonction dans cet office, sinon celle du programme."""
+    """Pour chaque chant : la sienne, sinon celle de sa fonction dans cet office, sinon celle du programme.
+
+    Rien pour une ligne qui reprend la partition d'une autre (voir `reprises`), sauf si la personne a la sienne.
+    """
     chants = [x.chant_id for x in lignes if x.chant_id]
     toutes = Partition.objects.filter(chant__in=chants).select_related("reference__recueil")
     miennes, reservees = {}, {}
@@ -26,7 +29,31 @@ def partitions(acces, lignes):
         miennes = {p.chant_id: p for p in toutes.filter(proprietaire=acces.titulaire).order_by("pk")}  # la plus récente
     for p in toutes.filter(etat=Partition.Etat.PUBLIEE, fonctions__in=acces.fonctions).order_by("-pk"):
         reservees[p.chant_id] = p
-    return [x.chant_id and (miennes.get(x.chant_id) or reservees.get(x.chant_id) or x.partition) for x in lignes]
+    trouvees = [x.chant_id and (miennes.get(x.chant_id) or reservees.get(x.chant_id) or x.partition) for x in lignes]
+    for x, partition in zip(lignes, trouvees):
+        if partition:
+            x.source = None
+    return trouvees
+
+
+def reprises(lignes, trouvees):
+    """{ligne: (ligne qui imprime déjà ses pages, décalage dans celles-ci)} : partition reprise, ou mêmes pages d'un recueil pour un autre chant."""
+    sortie, imprimees = {}, []
+    for n, partition in enumerate(trouvees):
+        if not (r := partition and partition.reference):
+            continue
+        for k, autre in imprimees:
+            meme = autre.recueil_id == r.recueil_id and autre.chant_id != r.chant_id
+            if meme and autre.premiere <= r.premiere and r.derniere <= autre.derniere:
+                sortie[n] = k, r.premiere - autre.premiere
+                break
+        else:
+            imprimees.append((n, r))
+    for n, x in enumerate(lignes):
+        if x.source:
+            source = lignes.index(x.source)
+            sortie[n] = sortie.get(source, (source, 0))
+    return sortie
 
 
 def feuilles(partition):
@@ -42,7 +69,7 @@ def feuilles(partition):
 
 def lignes_du_programme(acces):
     lignes = acces.programme.ligne_set.select_related("moment", "chant", "partition__reference__recueil").prefetch_related("chant__reference_set__recueil")
-    return [x for x in lignes if x.chant or x.texte]
+    return [x for x in relier(list(lignes)) if x.chant or x.texte or x.source]
 
 
 def references(chant):
@@ -68,11 +95,18 @@ def disposer(contenus, avant, aere):
 def livret(acces, mode="simple"):
     """`mode` : « livret » (doubles pages face à face, pages blanches permises), « simple » ou « garde » (programme seul)."""
     lignes = lignes_du_programme(acces)
-    contenus = [[] if mode == "garde" else feuilles(p) for p in partitions(acces, lignes)]
+    trouvees = partitions(acces, lignes)
+    reprise = reprises(lignes, trouvees)
+    contenus = [[] if mode == "garde" or n in reprise else feuilles(p) for n, p in enumerate(trouvees)]
+
+    def debuts_apres(avant):
+        debuts = [d if c else None for (_b, d), c in zip(disposer(contenus, avant, mode == "livret"), contenus)]
+        for n, (source, decalage) in reprise.items():
+            debuts[n] = debuts[source] and debuts[source] + decalage
+        return debuts
 
     def garde_pour(avant):
-        debuts = None if mode == "garde" else [d if c else None for (_b, d), c in zip(disposer(contenus, avant, mode == "livret"), contenus)]
-        return PdfReader(page_de_garde(acces, lignes, debuts, avant))
+        return PdfReader(page_de_garde(acces, lignes, None if mode == "garde" else debuts_apres(avant), avant))
 
     garde = garde_pour(1)
     if len(garde.pages) > 1:  # le sommaire déborde : les numéros se décalent
@@ -80,15 +114,16 @@ def livret(acces, mode="simple"):
     ecrit, sortie, blanches = PdfWriter(), BytesIO(), set()
     for page in garde.pages:
         ecrit.add_page(page)
-    for x, contenu, (blanche, _debut) in zip(lignes, contenus, disposer(contenus, len(garde.pages), mode == "livret")):
+    for contenu, (blanche, _debut) in zip(contenus, disposer(contenus, len(garde.pages), mode == "livret")):
         if contenu:
             for _i in range(blanche):
                 blanches.add(len(ecrit.pages))
                 ecrit.add_blank_page(contenu[0].mediabox.width, contenu[0].mediabox.height)
-            debut = len(ecrit.pages)
             for page in contenu:
                 ecrit.add_page(page)
-            ecrit.add_outline_item(f"{x.nom_moment} – {x.chant}" if x.nom_moment else str(x.chant), debut)
+    for x, debut in zip(lignes, debuts_apres(len(garde.pages))):
+        if debut:
+            ecrit.add_outline_item(" – ".join(str(t) for t in (x.nom_moment, x.chant or x.texte) if t), debut - 1)
     numeroter(ecrit, len(garde.pages), blanches)
     ecrit.write(sortie)
     sortie.seek(0)
@@ -175,7 +210,7 @@ def page_de_garde(acces, lignes, debuts, avant):
         pdf.set_text_color(GRIS)
         pdf.multi_cell(42, 5.2, x.nom_moment, align="L", new_x="LMARGIN", new_y="NEXT")
         bas = pdf.get_y()
-        if x.chant and debuts is not None:
+        if (x.chant or x.source) and debuts is not None:
             pdf.set_xy(pdf.w - pdf.r_margin - 16, haut)
             pdf.set_text_color(0)
             pdf.set_font("Figtree", "B", 11)
@@ -185,6 +220,9 @@ def page_de_garde(acces, lignes, debuts, avant):
             textes.append((x.chant.signature if montre("auteurs") else "", 9, "", GRIS))
             textes.append((references(x.chant), 9, "", GRIS))
             textes.append((x.texte, 10, "", 0))
+        if x.source:
+            textes.append((_("Même partition que « %(moment)s »") % {"moment": x.source.nom_moment}, 9, "", GRIS))
+        if x.chant or x.source:
             textes.append(("" if debut or debuts is None else _("Pas de partition dans ce fichier."), 9, "", GRIS))
         pdf.set_y(haut)
         for texte, taille, style, gris in textes:

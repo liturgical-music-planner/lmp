@@ -47,6 +47,8 @@ def installer(using, plan=(), **kwargs):
     if "0001_initial" in faites:
         for n, nom in enumerate(MOMENTS, 1):
             Moment.objects.using(using).create(nom=nom, ordre=n * 10)
+        psaume = Moment.objects.using(using).get(nom="Psaume")
+        Moment.objects.using(using).filter(nom="Acclamation de l'Évangile").update(partage=psaume)
         for n, (saison, nom) in enumerate(Temps.Saison.choices, 1):
             Temps.objects.using(using).create(nom=nom, saison=saison, ordre=n * 10)
     if "0004_programmes" in faites:

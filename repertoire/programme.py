@@ -22,10 +22,11 @@ from planning.models import Exterieur, Office, Poste
 from socle.droits import journaliser
 from socle.models import Journal, Notification, Utilisateur
 
-from .models import Chant, Lectures, Ligne, Moment, Partition, Programme, ProgrammeType, Temps
+from .models import Chant, Lectures, Ligne, Moment, Partition, Programme, ProgrammeType, Temps, relier
 
 LIGNES_MAX = 200
 LIBRE = "custom"  # moment « Personnalisé » : son nom se tape à la main
+PARTAGE = "shared"  # partition reprise d'un autre moment
 
 
 @dataclass
@@ -122,7 +123,7 @@ def contexte(acces):
     lignes = []
     if acces.programme:
         lignes = acces.programme.ligne_set.select_related("moment", "chant", "partition__reference__recueil")
-        lignes = [x for x in lignes if acces.compose or x.chant or x.texte]
+        lignes = [x for x in relier(list(lignes)) if acces.compose or x.chant or x.texte or x.source]
         ouverts = set()
         if not acces.jeton:
             ouverts = set(Chant.objects.visibles(acces.titulaire).filter(ligne__in=lignes).values_list("pk", flat=True))
@@ -141,7 +142,7 @@ def depart(acces, copier=None):
     if source:
         return list(source.ligne_set.select_related("moment", "chant", "partition"))
     modele = ProgrammeType.objects.filter(type=acces.office.type).first()
-    return [Ligne(moment=m) for m in modele.moments.all()] if modele else [Ligne()]
+    return [Ligne(moment=m, partagee=bool(m.partage_id)) for m in modele.moments.all()] if modele else [Ligne()]
 
 
 def partition_commune(chant):
@@ -165,6 +166,7 @@ def lues(donnees):
     for moment, chant, partition, texte, libre in zip(*colonnes):
         x = Ligne(moment=moments.get(moment), chant=chants.get(chant), texte=texte.strip()[:300])
         x.libre = libre.strip()[:100] if moment == LIBRE else ""
+        x.partagee = bool(partition == PARTAGE and x.moment and x.moment.partage_id)
         partition = partitions.get(partition)
         x.partition = partition if partition and x.chant and partition.chant_id == x.chant.pk else None
         if x.nom_moment or x.chant or x.texte:
@@ -173,7 +175,7 @@ def lues(donnees):
 
 
 def valeurs(lignes):
-    return [(x.moment_id, x.libre, x.chant_id, x.partition_id, x.texte) for x in lignes]
+    return [(x.moment_id, x.libre, x.chant_id, x.partition_id, x.partagee, x.texte) for x in lignes]
 
 
 def ecrire(lignes):

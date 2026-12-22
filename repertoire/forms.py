@@ -228,8 +228,14 @@ class MomentForm(forms.ModelForm):
 
     class Meta:
         model = Moment
-        fields = ["nom", "etiquettes"]
+        fields = ["nom", "etiquettes", "partage"]
         widgets = {"etiquettes": Pastilles}
+
+    def clean_partage(self):
+        partage = self.cleaned_data["partage"]
+        if partage and (partage.partage_id or partage == self.instance or self.instance.pk and Moment.objects.filter(partage=self.instance).exists()):
+            raise ValidationError(_("Choisissez un autre moment, qui ne reprend pas lui-même une partition. Un moment déjà repris par un autre ne peut pas en reprendre un."))
+        return partage
 
     def clean_nouvelles(self):
         noms = {n.strip() for n in self.cleaned_data["nouvelles"].split(",") if n.strip()}

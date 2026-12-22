@@ -494,7 +494,7 @@ def depots_ranger(request):
 @droit("repertoire.gerer_repertoire")
 def classement(request):
     contexte = {
-        "moments": Moment.objects.prefetch_related("etiquettes"),
+        "moments": Moment.objects.select_related("partage").prefetch_related("etiquettes"),
         "tous_temps": Temps.objects.all(),
     }
     return render(request, "repertoire/classement.html", contexte)
@@ -667,7 +667,7 @@ def programme_composer(request, acces):
 @composeur
 @require_GET
 def programme_ligne(request, acces):
-    """Une ligne du formulaire : avec le chant choisi (`select`), sans chant (`clear`), ou une nouvelle."""
+    """Une ligne du formulaire : avec le chant choisi (`select`), sans chant (`clear`), son moment changé (`change`), ou une nouvelle."""
     ligne = Ligne(moment=Moment.objects.filter(pk=nombre(request.GET.get("moment"))).first())
     if "select" in request.GET or "clear" in request.GET:
         ligne.texte = request.GET.get("text", "")[:300]
@@ -676,6 +676,13 @@ def programme_ligne(request, acces):
     ligne.chant = Chant.objects.filter(pk=nombre(request.GET.get("select"))).first()
     if ligne.chant:
         ligne.partition = partition_commune(ligne.chant)
+    if "change" in request.GET:
+        try:
+            ligne = next(iter(lues(request.GET)), ligne)
+        except ValueError:
+            return HttpResponseBadRequest()
+    if request.GET.keys() & {"select", "clear", "change"} and ligne.moment and not ligne.partition:
+        ligne.partagee = bool(ligne.moment.partage_id)
     contexte = {"acces": acces, "ligne": preparer([ligne])[0], "moments": Moment.par_etiquette()}
     return render(request, "repertoire/_ligne.html", contexte | {"chercher": "clear" in request.GET})
 

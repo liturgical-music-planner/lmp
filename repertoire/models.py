@@ -40,6 +40,14 @@ class Moment(Ordonnee):
 
     nom = models.CharField(_("nom"), max_length=100, unique=True)
     etiquettes = models.ManyToManyField(Etiquette, blank=True, verbose_name=_("étiquettes"))
+    partage = models.ForeignKey(
+        "self",
+        models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name=_("reprend la partition de"),
+        help_text=_("Quand une même page sert aux deux moments, par exemple le psaume et l'acclamation. Proposé dans les programmes, modifiable à chaque ligne ; le PDF n'imprime la page qu'une fois."),
+    )
 
     class Meta:
         verbose_name = _("moment")
@@ -625,6 +633,7 @@ class Ligne(models.Model):
     libre = models.CharField(max_length=100, blank=True)  # nom d'un moment tapé à la main, sans `moment`
     chant = models.ForeignKey(Chant, models.PROTECT, null=True)
     partition = models.ForeignKey(Partition, models.SET_NULL, null=True)
+    partagee = models.BooleanField(default=False)  # sans `partition` : reprend celle du moment `moment.partage`, voir `relier`
     texte = models.CharField(max_length=300, blank=True)
 
     objects = LigneQuerySet.as_manager()
@@ -636,3 +645,16 @@ class Ligne(models.Model):
     @property
     def nom_moment(self):
         return self.libre or str(self.moment or "")
+
+
+def relier(lignes):
+    """Donne à chaque ligne sa `source` : celle dont elle reprend la partition, ou None. Demande tout le programme.
+
+    La plus proche avant elle, sinon la première après ; jamais une ligne qui en reprend une elle-même.
+    """
+    for n, x in enumerate(lignes):
+        x.source = None
+        if x.partagee and x.moment and x.moment.partage_id:
+            possible = lambda y: y.moment_id == x.moment.partage_id and y.chant_id and not y.partagee  # noqa: B023, E731
+            x.source = next((y for y in [*reversed(lignes[:n]), *lignes[n + 1 :]] if possible(y)), None)
+    return lignes

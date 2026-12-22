@@ -9,7 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.timezone import now
+from django.utils.timezone import localdate, now
 from fpdf import FPDF
 from pypdf import PdfReader, PdfWriter, Transformation
 from pypdf.annotations import FreeText, Link
@@ -884,7 +884,7 @@ class ProgrammeTests(ProgrammeBase):
     def test_propositions_et_usage(self):
         avent = Temps.objects.get(saison="avent")
         Temps.objects.update(saison="")
-        Temps.objects.filter(pk=avent.pk).update(saison=saison(self.office.debut.date()))
+        Temps.objects.filter(pk=avent.pk).update(saison=saison(localdate(self.office.debut)))
         du_temps = Chant.objects.create(titre="Viens")
         du_temps.moments.add(self.entree)
         du_temps.temps.add(avent)
@@ -987,7 +987,7 @@ class ProgrammeTests(ProgrammeBase):
         self.assertNotContains(page, adresse)
 
 
-class LivretTests(ProgrammeBase):
+class LivretBase(ProgrammeBase):
     """Chaque partition a sa largeur de page, qui la trahit dans le PDF assemblé."""
 
     def partition(self, chant, largeur, pages=1, **champs):
@@ -1005,6 +1005,8 @@ class LivretTests(ProgrammeBase):
     def largeurs(self, lu):
         return [round(p.mediabox.width) for p in lu.pages]
 
+
+class LivretTests(LivretBase):
     def test_priorites(self):
         commune = self.partition(self.ave, 301, pages=2)
         self.partition(self.ave, 302, fonctions=[self.orgue])
@@ -1122,6 +1124,112 @@ class LivretTests(ProgrammeBase):
         self.assertEqual((instance.taille_pdf, "lieu" in instance.garde_sans, "personne" in instance.garde_sans), (50, False, True))
         self.assertEqual(instance.feuille_chants, "a4")
         self.assertNotIn("bob Test", self.recu(self.bob).pages[0].extract_text())
+
+
+class PartitionPartageeTests(LivretBase):
+    """L'acclamation reprend la partition du psaume."""
+
+    def setUp(self):
+        super().setUp()
+        self.psaume, self.acclamation = Moment.objects.get(nom="Psaume"), Moment.objects.get(nom="Acclamation de l'Évangile")
+
+    def titres(self, lu):
+        return [(o.title, lu.get_destination_page_number(o) + 1) for o in lu.outline]
+
+    def test_reglage_du_moment(self):
+        self.assertEqual(self.acclamation.partage, self.psaume)  # moments créés par l'application
+        self.assertContains(self.lire("classement"), "Reprend la partition de « Psaume »")
+        changer = lambda moment, partage: self.envoyer("moment_modifier", moment.pk, nom=moment.nom, partage=getattr(partage, "pk", ""))  # noqa: E731
+        for moment, partage in ((self.envoi, self.envoi), (self.envoi, self.acclamation), (self.psaume, self.envoi)):
+            self.assertContains(changer(moment, partage), "qui ne reprend pas lui-même")
+        self.assertEqual(changer(self.envoi, self.entree).status_code, 302)
+        self.assertEqual(Moment.objects.get(pk=self.envoi.pk).partage, self.entree)
+        self.psaume.lignetype_set.all().delete()
+        self.envoyer("moment_supprimer", self.psaume.pk)
+        self.assertIsNone(Moment.objects.get(pk=self.acclamation.pk).partage)
+
+    def test_propose_d_office(self):
+        page = self.lire("programme_composer", self.office.pk)
+        self.assertEqual([x.moment for x in page.context["lignes"] if x.partagee], [self.acclamation])
+        self.assertContains(page, '<option value="shared" selected>Même partition que « Psaume »</option>', html=True)
+        ligne = lambda **p: self.lire("programme_ligne", self.office.pk, **p).context["ligne"]  # noqa: E731
+        vide = {"song": "", "score": "", "text": "", "custom": ""}
+        self.assertTrue(ligne(change="", moment=self.acclamation.pk, **vide).partagee)
+        self.assertFalse(ligne(change="", moment=self.entree.pk, **vide).partagee)
+        self.assertFalse(ligne(moment=self.acclamation.pk).partagee)  # second chant au même moment
+        self.assertTrue(ligne(select=self.ave.pk, moment=self.acclamation.pk).partagee)
+        sienne = self.partition(self.ave, 301)
+        choisie = ligne(select=self.ave.pk, moment=self.acclamation.pk)
+        self.assertEqual((choisie.partagee, choisie.partition), (False, sienne))
+        choisie = ligne(change="", moment=self.acclamation.pk, **vide | {"song": self.ave.pk, "score": sienne.pk})
+        self.assertEqual((choisie.partagee, choisie.partition), (False, sienne))
+
+    def test_enregistrer(self):
+        self.composer((self.psaume, self.ave, "", ""), (self.acclamation, "", "shared", ""), (self.entree, "", "shared", "x"))
+        self.assertEqual([x.partagee for x in Ligne.objects.all()], [False, True, False])
+        self.composer((self.psaume, self.ave, "", ""), (self.acclamation, "", "", ""), version=1)
+        self.assertFalse(Ligne.objects.filter(partagee=True).exists())
+
+    def test_imprimee_une_fois(self):
+        commune = self.partition(self.ave, 301, pages=2)
+        self.partition(self.ave, 302, fonctions=[self.orgue])
+        fin = self.partition(self.salve, 303)
+        self.composer(
+            (self.psaume, self.ave, commune, ""), (self.acclamation, "", "shared", ""), (self.acclamation, self.salve, "shared", ""),
+            (self.envoi, self.salve, fin, ""), publier="1",
+        )  # fmt: skip
+        lu = self.recu(self.maitre)
+        self.assertEqual(self.largeurs(lu), [595, 301, 301, 303])
+        self.assertEqual(
+            self.titres(lu),
+            [("Psaume – Ave Maria", 2), ("Acclamation de l'Évangile", 2), ("Acclamation de l'Évangile – Salve Regina", 2), ("Envoi – Salve Regina", 4)],
+        )
+        self.assertEqual(lu.pages[0].extract_text().count("Même partition que « Psaume »"), 2)
+        self.assertEqual(self.largeurs(self.recu(self.bob)), [595, 302, 303])  # organiste : la sienne, pas la commune
+        self.assertIn("Même partition", self.recu(self.bob, mode="cover").pages[0].extract_text())
+        self.assertContains(self.lire("office", self.office.pk), "Même partition que « Psaume »", 2)
+        self.assertEqual(self.lire("programme_pdf", self.office.pk, mode="sheet").status_code, 200)
+        self.partition(self.salve, 304, proprietaire=self.ana, etat="personnelle")
+        self.assertEqual(self.largeurs(self.recu(self.ana)), [595, 301, 301, 304, 304])  # sa partition passe avant la reprise
+        commune.delete()
+        self.assertEqual(self.largeurs(self.recu(self.maitre)), [595, 303])
+
+    def test_livret_et_psaume_place_apres(self):
+        seule, double = self.partition(self.salve, 301), self.partition(self.ave, 302, pages=2)
+        self.composer((self.acclamation, "", "shared", ""), (self.entree, self.salve, seule, ""), (self.psaume, self.ave, double, ""), publier="1")
+        lu = self.recu(self.maitre, mode="booklet")
+        self.assertEqual(self.largeurs(lu), [595, 301, 302, 302, 302])  # une blanche avant la double page
+        self.assertEqual([n for _t, n in self.titres(lu)], [4, 2, 4])
+
+    def test_sans_psaume_rien_a_montrer(self):
+        self.composer((self.psaume, "", "", ""), (self.acclamation, "", "shared", ""), (self.envoi, self.ave, "", ""), publier="1")
+        self.assertEqual(self.largeurs(self.recu(self.bob)), [595])
+        self.assertNotContains(self.lire("office", self.office.pk), "Même partition")
+
+    def test_exterieur_et_curieux(self):
+        passage = Exterieur.objects.create(nom="De passage")
+        jeton = creer(Lien.Nature.EXTERIEUR, exterieur=passage)
+        self.office.poste_set.create(fonction=self.orgue, exterieur=passage, confirme=True)
+        reservee = self.partition(self.ave, 302, fonctions=[self.orgue])
+        self.composer((self.psaume, self.ave, "", ""), (self.acclamation, "", "shared", ""), publier="1")
+        self.assertEqual(self.largeurs(self.recu(self.ana)), [595])  # réservée à l'orgue : ni au psaume ni à l'acclamation
+        self.assertNotIn(reservee, Partition.objects.visibles(self.ana))
+        self.entrer(self.compte("x@exemple.org", "voir_planning"))
+        self.assertEqual(self.lire("programme_pdf", self.office.pk).status_code, 404)
+        self.client.logout()
+        self.assertContains(self.lire("acces", jeton), "Même partition que « Psaume »")
+        lu = PdfReader(BytesIO(b"".join(self.lire("programme_pdf_lien", jeton, self.office.pk).streaming_content)))
+        self.assertEqual(self.largeurs(lu), [595, 302])
+
+    def test_memes_pages_d_un_recueil(self):
+        psautier = Recueil.objects.create(nom="Psautier", sigle="PS", pages=5, fichier=pdf(pages=5, largeur=305))
+        for chant, premiere, derniere in ((self.ave, 2, 3), (self.salve, 3, 3)):
+            Reference.objects.create(recueil=psautier, chant=chant, numero="1", premiere=premiere, derniere=derniere)
+        psaume, acclamation = self.ave.partition_set.get(), self.salve.partition_set.get()
+        self.composer((self.psaume, self.ave, psaume, ""), (self.acclamation, self.salve, acclamation, ""), publier="1")
+        lu = self.recu(self.bob)
+        self.assertEqual(self.largeurs(lu), [595, 305, 305])
+        self.assertEqual([n for _t, n in self.titres(lu)], [2, 3])
 
 
 class FeuilleChantsTests(ProgrammeBase):

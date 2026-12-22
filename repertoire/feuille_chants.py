@@ -20,6 +20,8 @@ def contenu(acces, format):
     pdf.ecrire(date_format(localtime(office.debut), "l j F Y, H:i").capitalize(), 11, gris=GRIS)
     pdf.ln(4)
     for x in lignes_du_programme(acces):
+        if not (x.chant or x.texte):  # partition reprise d'un autre moment : rien à chanter de plus ici
+            continue
         pdf.ecrire(x.nom_moment, 9, gris=GRIS)
         pdf.ecrire(str(x.chant or x.texte), 12, "B" if x.chant else "")
         if x.chant:

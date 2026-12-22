@@ -499,7 +499,7 @@ summary { cursor: pointer; color: var(--doux); font-size: .875rem; padding-block
 .saisie + p, .fiches ~ p.actions { margin-block-start: .9rem; }
 .saisie > li { display: grid; grid-template-columns: 1fr auto; gap: .45rem .7rem; align-items: start; padding-block: .7rem; border-block-start: 1px solid var(--trait); }
 .saisie .moment { display: grid; gap: .45rem; }
-.saisie .moment:not(:has([value="libre"]:checked)) input { display: none; }
+.saisie .moment:not(:has([value="custom"]:checked)) input { display: none; }
 .saisie .quoi { grid-column: 1 / -1; display: grid; gap: .45rem; }
 .saisie .choisi { display: flex; gap: .6rem; align-items: center; justify-content: space-between; min-block-size: var(--cible); }
 .saisie .gestes { display: flex; grid-area: 1 / 2; }

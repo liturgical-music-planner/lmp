@@ -265,6 +265,21 @@ class LangueUniqueTests(PlanningBase):
         self.assertRedirects(self.client.post(url, champs | {"langues_offices": "on", "langue_unique": "IT"}), url)
         self.assertEqual(Instance.objects.values_list("langues_offices", "langue_unique").get(), (True, "IT"))
 
+    def test_allumer_donne_la_langue_unique_aux_types_sans_langue(self):
+        [office] = self.creer()
+        latin = TypeOffice.objects.create(nom="Latin", duree=60, langues="LA")
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        url = reverse("reglages_general")
+        champs = {c.name: c.value() for c in self.client.get(url).context["form"] if c.value() is not None and c.value() is not False}
+        self.client.post(url, champs)
+        self.assertEqual(TypeOffice.objects.get(pk=self.messe.pk).langues, "")  # option éteinte : rien ne change
+        self.client.post(url, champs | {"langues_offices": "on", "langue_unique": "IT"})
+        office, latin = Office.objects.get(pk=office.pk), TypeOffice.objects.get(pk=latin.pk)
+        self.assertEqual((office.langues, office.type.langues, office.initiales_inhabituelles, latin.langues), ("FR", "FR", "", "LA"))
+        TypeOffice.objects.filter(pk=self.messe.pk).update(langues="")
+        self.client.post(url, champs | {"langues_offices": "on"})
+        self.assertEqual(TypeOffice.objects.get(pk=self.messe.pk).langues, "")  # déjà allumée : « aucune » est un choix
+
     def test_offices_crees_dans_la_langue_unique(self):
         Instance.objects.update(langue_unique="IT")
         TypeOffice.objects.filter(pk=self.messe.pk).update(langues="FR LA")

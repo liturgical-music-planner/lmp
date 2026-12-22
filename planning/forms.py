@@ -412,7 +412,7 @@ class OfficeCreationForm(BesoinsForm):
         if d["moments"]:  # sinon le programme se crée à l'ouverture, depuis le programme type
             programmes = Programme.objects.bulk_create(Programme(office=office) for office in self.offices)
             Ligne.objects.bulk_create(
-                Ligne(programme=p, ordre=n, moment=m) for p in programmes for n, m in enumerate(d["moments"], 1)
+                Ligne(programme=p, ordre=n, moment=m, partagee=bool(m.partage_id)) for p in programmes for n, m in enumerate(d["moments"], 1)
             )
         return self.offices
 

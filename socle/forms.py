@@ -331,6 +331,11 @@ class GeneralForm(forms.ModelForm):
 
     def save(self):
         self.instance.sans_confirmation = [a for a in ACTIONS if a not in self.cleaned_data["confirmations"]]
+        if "langues_offices" in self.changed_data and self.instance.langues_offices:
+            from planning.models import TypeOffice
+
+            # Celle d'avant ce formulaire : les offices existants l'ont reçue, et n'affichent rien s'ils ont celle de leur type.
+            TypeOffice.objects.filter(langues="").update(langues=self.initial["langue_unique"])
         return super().save()
 
 
