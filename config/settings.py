@@ -70,6 +70,7 @@ MIDDLEWARE = [
     "socle.double_auth.IdentiteMiddleware",
     "socle.donnees.AccordMiddleware",
     "socle.journal.ActeurMiddleware",
+    "planning.langues.une_lecture_par_page",
     "planning.rappels.RappelsMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "socle.envois.suite_des_envois",

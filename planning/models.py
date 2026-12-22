@@ -18,6 +18,8 @@ from django.utils.translation import gettext_noop as N
 
 from socle.models import Chargee, Coloree, Instance, Lieu, Mineure, Ordonnee, Utilisateur
 
+from .langues import plusieurs_langues
+
 DUREE = [MinValueValidator(1), MaxValueValidator(24 * 60)]
 # Dans l'ordre d'affichage. En ajouter une ici suffit.
 LANGUES = {
@@ -300,7 +302,7 @@ class Office(models.Model):
 
     @property
     def initiales(self):
-        return f"({', '.join(self.langues.split())})" if self.langues else ""
+        return f"({', '.join(self.langues.split())})" if self.langues and plusieurs_langues() else ""
 
     @property
     def initiales_inhabituelles(self):
@@ -313,6 +315,8 @@ class Office(models.Model):
         return " ".join(filter(None, [self.titre if self.titre != self.type.nom else "", self.initiales_inhabituelles]))
 
     def noms_langues(self):
+        if not self.langues or not plusieurs_langues():
+            return ""
         return ", ".join(str(LANGUES.get(code, code)) for code in self.langues.split())
 
     def resume(self):

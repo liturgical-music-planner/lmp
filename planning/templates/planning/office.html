@@ -2,7 +2,7 @@
 {% block titre %}{{ office }}{% endblock %}
 {% block tete %}<div class="tete"><span class="signet {{ liturgie.couleur }}" role="img" aria-label="{{ liturgie.get_couleur_display }}"></span>
 <div class="retour">{% include "socle/_retour.html" %}</div>
-<div><h1>{{ office }}</h1><p>{{ office.debut|date:"l j F Y"|capfirst }}, {{ office.debut|time:"H:i" }} – {{ office.fin|time:"H:i" }}{% if office.lieu %} · {{ office.lieu }}{% endif %}{% if office.titre %} · {{ office.type }}{% endif %}{% if office.langues %} · {{ office.noms_langues }}{% endif %}</p>
+<div><h1>{{ office }}</h1><p>{{ office.debut|date:"l j F Y"|capfirst }}, {{ office.debut|time:"H:i" }} – {{ office.fin|time:"H:i" }}{% if office.lieu %} · {{ office.lieu }}{% endif %}{% if office.titre %} · {{ office.type }}{% endif %}{% if office.noms_langues %} · {{ office.noms_langues }}{% endif %}</p>
 <p>{% include "planning/_jour_liturgique.html" with j=liturgie sans_signet=True avec_annee=True %}</p></div>
 <div class="actions">
 {% if perms.planning.publier_planning and not office.publie %}<form method="post" action="{% url 'office_publier' office.pk %}">{% csrf_token %}<button class="b plein">{% translate "Publier" %}</button></form>{% endif %}

@@ -40,6 +40,8 @@ Données des demandes d'orgue : l'e-mail, le téléphone et la note d'une demand
 
 Vérifications des réglages : « effacement automatique non activé » devient un avertissement ; l'avis « HSTS éteint » est supprimé, le HTTPS étant assuré par le proxy. HSTS se règle au besoin sur le proxy ou dans `.env`.
 
+Offices en plusieurs langues : l'option se règle dans Réglages › Général, avec la langue unique des offices quand elle est éteinte. Elle reste allumée après une mise à jour et est éteinte sur une nouvelle installation. Les langues déjà notées sont gardées.
+
 Les liens d'aide de l'application ouvrent la documentation de sa version (0.2).
 
 Le générateur d'installation ne demande plus le serveur d'e-mails ni le fuseau horaire : ils se règlent dans l'application.

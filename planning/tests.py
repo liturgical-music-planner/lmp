@@ -1,7 +1,9 @@
 import re
 from unittest import mock
 from datetime import date, datetime, timedelta
+from importlib import import_module
 
+from django.apps import apps
 from django.contrib.auth.models import Group, Permission
 from django.urls import reverse
 from django.utils.timezone import localtime, make_aware, now
@@ -14,6 +16,7 @@ from socle.tests import Base
 
 from .apps import installer
 from .charge import depassements
+from .langues import plusieurs_langues, une_lecture_par_page
 from .models import LANGUES, Absence, Candidature, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
 from .forms import OfficeCreationForm
 
@@ -127,6 +130,10 @@ class CreationTests(PlanningBase):
 
 
 class LanguesTests(PlanningBase):
+    def setUp(self):
+        super().setUp()
+        Instance.objects.update(langues_offices=True)
+
     def test_creer_et_afficher(self):
         offices = self.creer(langues=["IT", "FR"], repetition="semaine", jusqu_au="2027-03-21")
         self.assertEqual({o.langues for o in offices}, {"FR IT"})  # l'ordre de la liste, pas celui des clics
@@ -241,6 +248,52 @@ class LanguesTests(PlanningBase):
         donnees = {"type": self.messe.pk, "date": "2027-03-07", "heure": "10:30", "langues": ["XX"]}
         self.client.post(reverse("office_creer"), donnees)
         self.assertFalse(Office.objects.exists())
+
+
+class LangueUniqueTests(PlanningBase):
+    def test_eteinte_a_l_installation_allumee_a_la_mise_a_jour(self):
+        self.assertEqual(Instance.objects.values_list("langues_offices", "langue_unique").get(), (False, "FR"))
+        import_module("socle.migrations.0059_langues_offices").garder_allumee(apps, None)
+        self.assertTrue(Instance.objects.get().langues_offices)
+
+    def test_reglage(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        url = reverse("reglages_general")
+        champs = {c.name: c.value() for c in self.client.get(url).context["form"] if c.value() is not None and c.value() is not False}
+        self.client.post(url, champs | {"langue_unique": "XX"})
+        self.assertEqual(Instance.objects.get().langue_unique, "FR")
+        self.assertRedirects(self.client.post(url, champs | {"langues_offices": "on", "langue_unique": "IT"}), url)
+        self.assertEqual(Instance.objects.values_list("langues_offices", "langue_unique").get(), (True, "IT"))
+
+    def test_offices_crees_dans_la_langue_unique(self):
+        Instance.objects.update(langue_unique="IT")
+        TypeOffice.objects.filter(pk=self.messe.pk).update(langues="FR LA")
+        for url in (reverse("office_creer"), reverse("type_creer"), reverse("type_modifier", args=[self.messe.pk])):
+            self.assertNotIn("langues", self.client.get(url).context["form"].fields)
+        offices = self.creer(langues=["EN"], repetition="semaine", jusqu_au="2027-03-14")
+        self.assertEqual([o.langues for o in offices], ["IT", "IT"])
+
+    def test_rien_d_affiche_ni_d_efface(self):
+        [office] = self.creer()
+        Office.objects.update(langues="FR LA")
+        TypeOffice.objects.filter(pk=self.messe.pk).update(langues="IT")
+        self.modifier(office, titre="Fête", langues=["EN"])
+        page = self.client.get(reverse("type_modifier", args=[self.messe.pk]))
+        self.client.post(reverse("type_modifier", args=[self.messe.pk]), {c.name: c.value() for c in page.context["form"] if c.value() is not None})
+        office.refresh_from_db()
+        self.assertEqual((str(office), office.langues, office.type.langues), ("Fête", "FR LA", "IT"))
+        self.assertNotContains(self.client.get(reverse("office", args=[office.pk])), "Latin")
+        for vue in ("month", "week"):
+            self.assertNotContains(self.client.get(f"{reverse('planning')}?view={vue}&date=2027-03-07"), "(FR, LA)")
+        Instance.objects.update(langues_offices=True)
+        self.assertEqual(str(office), "Fête (FR, LA)")
+
+    def test_un_seul_acces_a_la_base_par_page(self):
+        def page(_requete):
+            with self.assertNumQueries(1):
+                self.assertEqual([plusieurs_langues(), plusieurs_langues()], [False, False])
+
+        une_lecture_par_page(page)(None)
 
 
 class ModificationTests(PlanningBase):

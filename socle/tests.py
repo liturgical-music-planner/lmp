@@ -617,7 +617,7 @@ class ReglagesTests(Base):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance", "gerer_lieux"))
         lieu = Lieu.objects.create(nom="Chapelle")
         self.assertContains(self.client.get(reverse("lieux")), "data-fenetre")
-        self.client.post(reverse("reglages_general"), {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": ["retirer_logo"]})
+        self.client.post(reverse("reglages_general"), {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "langue_unique": "FR", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": ["retirer_logo"]})
         self.assertNotIn("retirer_logo", Instance.objects.get().sans_confirmation)
         page = self.client.get(reverse("lieux"))
         self.assertNotContains(page, "data-fenetre")
@@ -2111,7 +2111,7 @@ class DurcissementTests(Base):
         self.assertEqual(Utilisateur.objects.get(pk=admin.pk).double_auth_depuis, debut)
 
     def test_reglage_d_obligation_reserve_aux_administrateurs(self):
-        champs = {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": []}
+        champs = {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "langue_unique": "FR", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": []}
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
         page = self.client.get(reverse("reglages_general"))
         self.assertContains(page, "Seul un administrateur peut changer ce réglage")
@@ -2161,7 +2161,7 @@ class LotF2Tests(Base):
 
     def test_copie_de_debogage_reservee_a_son_droit(self):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
-        champs = {"tri_personnes": "nom", "debut_semaine": 0, "ecrire_champ": "to", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "copie_debug": "debug@exemple.org"}
+        champs = {"tri_personnes": "nom", "debut_semaine": 0, "ecrire_champ": "to", "langue_unique": "FR", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "copie_debug": "debug@exemple.org"}
         self.client.post(reverse("reglages_general"), champs)
         self.assertEqual(Instance.objects.get().copie_debug, "")
         self.entrer(self.compte("bob@exemple.org", "modifier_instance", "regler_copie_debug"))
@@ -4979,7 +4979,7 @@ class PageServeurEmailTests(Base):
         self.assertEqual([r["lien"] for r in verifications._courriels(None)], [self.url])
 
 class FuseauTests(Base):
-    CHAMPS = {"tri_personnes": "nom", "debut_semaine": 0, "ecrire_champ": "to", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0}
+    CHAMPS = {"tri_personnes": "nom", "debut_semaine": 0, "ecrire_champ": "to", "langue_unique": "FR", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0}
 
     def test_reprise_de_la_variable(self):
         migration = import_module("socle.migrations.0051_instance_fuseau")

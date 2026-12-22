@@ -13,6 +13,7 @@ from socle.forms import ChampLangues as ChampLanguesSocle
 from socle.forms import NomsUrl, PastilleUnique, Pastilles
 from socle.models import Instance, Utilisateur, trier
 
+from .langues import plusieurs_langues
 from .liturgie import ANTICIPEE, anticipee_par_defaut, calendrier
 from .models import DUREE, LANGUES, Absence, Candidature, Exterieur, Fonction, Office, Poste, TypeOffice
 
@@ -84,6 +85,8 @@ class BesoinsForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if not plusieurs_langues():  # celles déjà notées restent en base
+            del self.fields["langues"]
         actuels = self.instance.besoins() if self.instance.pk else {}
         self.fonctions = {f"besoin_{f.pk}": f for f in Fonction.objects.all()}
         for nom, fonction in self.fonctions.items():
@@ -298,7 +301,8 @@ class OfficeCreationForm(BesoinsForm):
         type_office = TypeOffice.objects.filter(pk=choisi).first() if choisi.isdecimal() else None
         aides = heritage(type_office) if type_office else {}
         for champ in ("titre", "duree", "lieu", "langues", *self.fonctions):
-            self.fields[champ].help_text = aides.get(champ) or si_vide()
+            if champ in self.fields:
+                self.fields[champ].help_text = aides.get(champ) or si_vide()
         self.aide_programme = self.defauts()[type_office.pk]["aides"]["moments"] if type_office else si_vide()
 
     def moments_choisis(self):
@@ -346,13 +350,14 @@ class OfficeCreationForm(BesoinsForm):
         serie = uuid4() if len(dates) > 1 else None
         liturgie = calendrier(dates[0], dates[-1] + timedelta(days=1)) if d["anticipee"] and d["type"].choix_celebration else {}
         d["moments"] = self.ordre_propre(d["type"], d["moments"])
+        langues = (d["langues"] or d["type"].langues) if "langues" in self.fields else Instance.objects.get().langue_unique
         self.offices = []
         for jour in dates:
             office = Office(
                 type=d["type"],
                 titre=d["titre"],
                 lieu=d["lieu"] or d["type"].lieu,
-                langues=d["langues"] or d["type"].langues,
+                langues=langues,
                 note=d["note"],
                 serie=serie,
             )

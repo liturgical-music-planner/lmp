@@ -300,6 +300,7 @@ CONSERVATION = ["journal_debug", "journal_info", "journal_warning", "journal_cri
 
 class GeneralForm(forms.ModelForm):
     fuseau = forms.ChoiceField(label=gettext_lazy("Fuseau horaire"), help_text=Instance._meta.get_field("fuseau").help_text)
+    langue_unique = forms.ChoiceField(label=gettext_lazy("Langue des offices"), help_text=Instance._meta.get_field("langue_unique").help_text)
     confirmations = forms.MultipleChoiceField(
         label=gettext_lazy("Demander confirmation avant de"),
         choices=ACTIONS.items(),
@@ -310,12 +311,16 @@ class GeneralForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "fuseau", "double_auth", "journal_niveau", *CONSERVATION]
+        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "fuseau", "langues_offices", "langue_unique", "double_auth", "journal_niveau", *CONSERVATION]
         widgets = {n: PastilleUnique for n in ("tri_personnes", "debut_semaine", "ecrire_champ", "double_auth", "journal_niveau")}
         help_texts = {**{c: gettext_lazy("En jours ; 0 : ne jamais effacer.") for c in CONSERVATION}, "copie_debug": gettext_lazy("Débogage : reçoit en copie cachée les e-mails d'orgue (jamais ceux de compte : codes, liens, mot de passe). Vide : aucune.")}
 
     def __init__(self, *args, **kwargs):
+        from planning.models import LANGUES  # module chargé à la demande
+
         super().__init__(*args, **kwargs)
+        self.fields["langues_offices"].label_suffix = ""
+        self.fields["langue_unique"].choices = LANGUES.items()
         # Les deux ordres de tri : l'affichage des noms, lui, est toujours « Prénom Nom ».
         self.fields["tri_personnes"].choices = [
             (Instance.Tri.NOM, gettext_lazy("Par nom")),

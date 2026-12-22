@@ -303,6 +303,15 @@ class Instance(models.Model):
         _("fuseau horaire"), max_length=64, default=DEFAUT,
         help_text=_("Heures affichées et envoyées par e-mail. Après un changement, les offices déjà saisis s'affichent décalés."),
     )
+    langues_offices = models.BooleanField(
+        _("offices en plusieurs langues"),
+        default=False,
+        help_text=_("Coché : les langues se choisissent pour chaque office et chaque type d'office. Décoché : elles ne sont ni demandées ni affichées ; celles déjà notées sont gardées. Sans effet sur le répertoire."),
+    )
+    langue_unique = models.CharField(  # code de planning.models.LANGUES
+        _("langue des offices"), max_length=10, default="FR",
+        help_text=_("Donnée à chaque nouvel office quand la case ci-dessus est décochée."),
+    )
     double_auth = models.CharField(
         _("double authentification obligatoire pour"),
         max_length=15,
