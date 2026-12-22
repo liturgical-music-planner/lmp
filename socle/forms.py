@@ -19,7 +19,7 @@ from PIL import Image
 from . import debit, demo, donnees
 from .confirmations import ACTIONS
 from .droits import catalogue, code, dernier_administrateur, droits, journaliser, par_categorie
-from .emails import CHOIX, CONFIRMABLES, ETATS, GROUPES, HTML_MAX, LIENS_MAX, MODELES, ORANGE, ORIGINE, PIED_MAX, ROUGE, VERT, action, actuel, envoyer_compte, lien_valide, permises, reglages, variables_inconnues, verifier_html
+from .emails import CHOIX, CONFIRMABLES, ETATS, GROUPES, HTML_MAX, LIENS_MAX, MODELES, ORANGE, ORIGINE, PIED_MAX, ROUGE, VERT, action, actuel, envoyer_compte, lien_valide, mail_configure, permises, reglages, variables_inconnues, verifier_html
 from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Niveau, Notification, Semaine, Utilisateur
 
 
@@ -474,7 +474,7 @@ class EmailsForm(forms.ModelForm):
 
     @property
     def envoi(self):
-        return bool(settings.EMAIL_HOST)
+        return mail_configure()
 
     def clean(self):
         donnees = super().clean()

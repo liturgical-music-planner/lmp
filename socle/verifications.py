@@ -24,8 +24,8 @@ from django.views.decorators.http import require_POST
 
 from . import sauvegarde
 from .droits import journaliser
-from .emails import envoyer_compte
-from .models import Instance, ReglageSauvegarde, Utilisateur
+from .emails import envoyer_compte, mail_configure
+from .models import Instance, ReglageEmail, ReglageSauvegarde, Utilisateur
 from .views import ESSAIS_EMAIL_DUREE, ESSAIS_EMAIL_MAX, onglets_reglages
 
 DOCUMENTATION = "https://docs.liturgicalmusicplanner.org/0.1/verifications"  # une page par clé : docs/verifications/ ; vide : aucun lien
@@ -41,7 +41,7 @@ def _configuration(request):
     if settings.DEBUG:
         yield _r("debug", ERREUR, _("Mode de débogage actif"), _("Les pages d'erreur montrent le code et les réglages. La variable d'environnement DEBUG vaut 1. Le compose.yaml fourni ne la transmet pas : l'écrire dans .env ne suffit pas. Retirez-la là où elle a été ajoutée (compose.yaml modifié, compose.override.yaml ou environnement qui lance l'application), puis redémarrez."))
     if len(settings.SECRET_KEY) < 50:
-        yield _r("cle-secrete", ERREUR, _("Clé secrète trop courte"), _("CLE_SECRETE doit compter au moins 50 caractères. La changer déconnecte tout le monde et rend illisibles les secrets enregistrés (double authentification, mot de passe des sauvegardes) : prévoyez de les ressaisir."))
+        yield _r("cle-secrete", ERREUR, _("Clé secrète trop courte"), _("CLE_SECRETE doit compter au moins 50 caractères. La changer déconnecte tout le monde et rend illisibles les secrets enregistrés (double authentification, mots de passe des sauvegardes et du serveur d'e-mails) : prévoyez de les ressaisir."))
     if len(connection.settings_dict["PASSWORD"] or "") < 16:
         yield _r("mot-de-passe-base", AVERTISSEMENT, _("Mot de passe de la base trop court"), _("Choisissez au moins 16 caractères : changez-le dans PostgreSQL (ALTER USER), puis BASE_MDP dans .env, et redémarrez."))
 
@@ -79,10 +79,14 @@ def _proxys(request):
 
 
 def _courriels(request):
-    if not settings.EMAIL_HOST:
-        yield _r("smtp", AVERTISSEMENT, _("Aucun serveur d'e-mails"), _("Ni liens d'accès, ni mot de passe oublié, ni avis. Renseignez SMTP_HOTE et les réglages SMTP dans .env."))
-    elif settings.DEFAULT_FROM_EMAIL == "webmaster@localhost":
-        yield _r("expediteur", AVERTISSEMENT, _("Adresse d'expéditeur non réglée"), _("Les e-mails partent de webmaster@localhost et risquent d'être refusés. Renseignez SMTP_EXPEDITEUR dans .env."))
+    reglage = ReglageEmail.charger()
+    if not reglage.configure:
+        yield _r("smtp", AVERTISSEMENT, _("Aucun serveur d'e-mails"), _("Ni liens d'accès, ni mot de passe oublié, ni avis. Renseignez le serveur d'e-mails dans les Réglages."))
+    else:
+        if reglage.illisible:
+            yield _r("smtp-mot-de-passe", ERREUR, _("Mot de passe du serveur d'e-mails illisible"), _("La clé secrète a changé depuis son enregistrement : les e-mails risquent de ne plus partir. Ressaisissez-le dans les Réglages."))
+        if reglage.adresse_expediteur == ReglageEmail.SANS_EXPEDITEUR:
+            yield _r("expediteur", AVERTISSEMENT, _("Adresse d'expéditeur non réglée"), _("Les e-mails partent de webmaster@localhost et risquent d'être refusés. Renseignez l'expéditeur dans les Réglages."))
     if Instance.objects.get().copie_debug:
         yield _r("copie-debug", AVERTISSEMENT, _("Copie de débogage des e-mails active"), _("Une adresse reçoit en copie cachée les e-mails d'orgue. Videz le réglage une fois le problème résolu."), "reglages_general")
 
@@ -174,11 +178,11 @@ def tester(request):
         messages.error(request, _("Trop d'essais envoyés. Réessayez dans quelques minutes."))
         return redirect("reglages_verifications")
     reglage = ReglageSauvegarde.charger()
-    if not (settings.EMAIL_HOST or reglage.destination):
+    if not (mail_configure() or reglage.destination):
         messages.warning(request, _("Rien à tester : ni serveur d'e-mails, ni destination de sauvegarde."))
         return redirect("reglages_verifications")
     journaliser(request.user, _("Envois testés"), "")
-    if settings.EMAIL_HOST:
+    if mail_configure():
         try:
             envoyer_compte("code", request.user.email, _("E-mail d'essai"), _("Cet e-mail confirme que l'envoi fonctionne."))
         except OSError as e:  # comprend les erreurs SMTP

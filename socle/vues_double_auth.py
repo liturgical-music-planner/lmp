@@ -23,6 +23,7 @@ from django.views.decorators.http import require_POST
 from . import debit, demo
 from . import double_auth as da
 from .droits import journaliser
+from .emails import mail_configure
 from .forms import ConnexionForm, PastilleUnique
 from .chiffrement import chiffrer, dechiffrer
 from .models import Instance, Journal, SecondFacteur, Utilisateur
@@ -66,7 +67,7 @@ class ActiverForm(MotDePasseForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Sans envoi d'e-mails, ce moyen n'existe pas : le refuser ici le refuse aussi à qui forgerait la demande.
-        self.fields["moyen"].choices = [c for c in SecondFacteur.Moyen.choices if settings.EMAIL_HOST or c[0] != da.EMAIL]
+        self.fields["moyen"].choices = [c for c in SecondFacteur.Moyen.choices if mail_configure() or c[0] != da.EMAIL]
         self.fields["moyen"].initial = da.APPLICATION
 
     def clean_moyen(self):
@@ -157,7 +158,7 @@ def verification(request):
 def double_auth(request):
     sf = du_compte(request)
     mode = Instance.objects.get().double_auth
-    contexte = {"sf": sf, "obligatoire": da.exige(request.user, mode), "administrateur": request.user.is_superuser, "restants": len(sf.secours) if sf else 0, "email_possible": bool(settings.EMAIL_HOST)}
+    contexte = {"sf": sf, "obligatoire": da.exige(request.user, mode), "administrateur": request.user.is_superuser, "restants": len(sf.secours) if sf else 0, "email_possible": mail_configure()}
     return render(request, "socle/double_auth.html", contexte)
 
 

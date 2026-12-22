@@ -30,6 +30,7 @@ from socle.export import exporter
 from socle import debit, donnees
 from socle.droits import droits
 from socle.models import Instance, Journal, Lieu, Notification, Utilisateur
+from socle.tests import avec_mail
 
 from .inventaire import lire_composition
 from .models import Entretien, Facteur, Orgue, Photo, Reservation, Signalement, Usage
@@ -943,7 +944,7 @@ class DemandePubliqueTests(OrguesBase):
         Usage.objects.all().delete()
         self.assertEqual([c[0] for c in self.public.get(self.adresse).context["form"].fields["pour"].choices], ["autre"])
 
-    @override_settings(EMAIL_HOST="smtp.test")
+    @avec_mail()
     def test_accuse_sans_texte_de_l_inconnu(self):
         with self.captureOnCommitCallbacks(execute=True):
             self.demander(groupe="Chorale <b>Pirate</b>", note="Écrivez à tiers@exemple.org", pour="autre", motif="Visitez evil.example")
@@ -954,7 +955,7 @@ class DemandePubliqueTests(OrguesBase):
             self.assertNotIn(interdit, contenu)
         self.assertIn("Autre", contenu)
 
-    @override_settings(EMAIL_HOST="smtp.test")
+    @avec_mail()
     def test_accuse_seulement_une_fois_enregistree(self):
         with self.captureOnCommitCallbacks(execute=True):
             self.demander(email="faux")
@@ -989,14 +990,14 @@ class DemandePubliqueTests(OrguesBase):
         self.demander()
         r = Reservation.objects.get()
         Reservation.objects.update(email="")
-        with override_settings(EMAIL_HOST="smtp.test"):
+        with avec_mail():
             page = self.traiter(r, accepte="1")
         rappel = textes(page)[0]
         self.assertIn("0600000000", rappel)
         self.assertNotIn("n'est pas parti", rappel)
         self.assertEqual(mail_outbox(), [])
 
-    @override_settings(EMAIL_HOST="smtp.test")
+    @avec_mail()
     def test_reponses_par_email_sans_rappel(self):
         self.orgue.consignes = "Clé chez le sacristain"
         self.orgue.save()
@@ -1011,7 +1012,7 @@ class DemandePubliqueTests(OrguesBase):
         self.assertIn("Complet", refus.body)
         self.assertNotIn("Clé chez le sacristain", refus.body)
 
-    @override_settings(EMAIL_HOST="smtp.test")
+    @avec_mail()
     def test_refus_sans_texte_de_l_inconnu(self):
         self.demander(pour="autre", motif="Visitez evil.example")
         self.traiter(Reservation.objects.get(), accepte="0")
@@ -1025,7 +1026,7 @@ class DemandePubliqueTests(OrguesBase):
         Reservation.objects.update(debut=now() - timedelta(minutes=5), fin=now() - timedelta(minutes=4))
         self.assertContains(self.demander(), "Trois demandes")
 
-    @override_settings(EMAIL_HOST="smtp.test")
+    @avec_mail()
     def test_echec_d_envoi_rappelle_le_contact(self):
         self.demander()
         with mock.patch("orgues.views.envoyer", return_value=False):
@@ -1034,7 +1035,7 @@ class DemandePubliqueTests(OrguesBase):
         self.assertIn("jean@exemple.org", rappel)
         self.assertIn("L'e-mail n'est pas parti", rappel)
 
-    @override_settings(EMAIL_HOST="smtp.test")
+    @avec_mail()
     def test_deplacement_et_annulation_par_la_gestion(self):
         self.demander()
         r = Reservation.objects.get()
@@ -1058,7 +1059,7 @@ class DemandePubliqueTests(OrguesBase):
         r = Reservation.objects.get()
         self.entrer(self.gestion)
         donnees = {"orgue": self.orgue.pk, "date": localdate(r.debut), "de": "10:00", "a": "11:00", "nature": "travail", "groupe": r.groupe, "contact": r.contact, "email": r.email}
-        with override_settings(EMAIL_HOST="smtp.test"):
+        with avec_mail():
             page = self.envoyer("reservation_modifier", r.pk, **donnees)
         self.assertEqual(mail_outbox(), [])  # en attente : un e-mail laisserait croire à un accord
         self.assertTrue(any("À prévenir vous-même" in t and "0600000000" in t for t in textes(page)))
@@ -1095,7 +1096,7 @@ class DemandePubliqueTests(OrguesBase):
 
     def test_merci_selon_l_envoi_d_emails(self):
         self.assertContains(self.public.get(self.adresse + "?thanks=1"), "par téléphone")
-        with override_settings(EMAIL_HOST="smtp.test"):
+        with avec_mail():
             self.assertContains(self.public.get(self.adresse + "?thanks=1"), "accusé de réception")
 
     def test_demandes_traitees_retrouvees(self):

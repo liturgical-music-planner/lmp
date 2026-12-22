@@ -25,7 +25,7 @@ from django.views.decorators.http import require_POST
 from .double_auth import ChangementForm, ChoixForm
 from .annuaire import fiches as annuaire_fiches, rechercher
 from .droits import catalogue, code, dernier_administrateur, ecarts, journaliser, par_categorie, peut_gerer
-from .emails import MODELES, apercu, composer, envoyer_compte, envoyer_message, exemple
+from .emails import MODELES, apercu, composer, envoyer_compte, envoyer_message, exemple, mail_configure
 from . import debit, depart, donnees, export
 from .forms import RUBRIQUES, DroitsForm, EmailsForm, ImageForm, ModeleForm, NomPrenomForm, OubliForm, ProfilForm, UtilisateurForm, effacer_logo
 from .liens import chemin_acces, generateur
@@ -95,7 +95,7 @@ class MotDePasseOublie(SuccessMessageMixin, auth.PasswordResetView):
         return super().form_valid(form)
 
     def get_context_data(self, **kwargs):
-        return super().get_context_data(smtp=bool(settings.EMAIL_HOST), **kwargs)
+        return super().get_context_data(smtp=mail_configure(), **kwargs)
 
 
 class ChoixMotDePasse(SuccessMessageMixin, auth.PasswordResetConfirmView):
@@ -327,7 +327,7 @@ def utilisateur_lien(request, pk):
         raise PermissionDenied(_("Ce compte est désactivé."))
     lien = request.build_absolute_uri(chemin_acces(cible))
     journaliser(request.user, _("Lien d'accès généré"), cible, niveau=Journal.Niveau.WARNING)
-    if "envoyer" in request.POST and settings.EMAIL_HOST:
+    if "envoyer" in request.POST and mail_configure():
         corps = _("Bonjour,\n\nChoisissez votre mot de passe avec ce lien, valable 3 jours :\n%s") % lien
         envoyer_lien(request, cible.email, corps, lien, _("Choisir mon mot de passe"))
     contexte = {
@@ -335,7 +335,7 @@ def utilisateur_lien(request, pk):
         "lien": lien,
         "texte": _("Ce lien permet de choisir un mot de passe. Il est valable 3 jours, une seule fois."),
         "retour": resolve_url("utilisateurs"),
-        "smtp": bool(settings.EMAIL_HOST),
+        "smtp": mail_configure(),
     }
     return render(request, "socle/lien.html", contexte)
 
@@ -587,7 +587,7 @@ def email_essai(request, cle):
         raise Http404
     def avis(genre, texte):
         return HttpResponse(format_html('<p class="message {}">{}</p>', genre, texte))
-    if not settings.EMAIL_HOST:
+    if not mail_configure():
         return avis("error", _("Cette instance n'envoie pas d'e-mails."))
     form, copie = _saisie(request)
     if form.errors:

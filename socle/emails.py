@@ -6,8 +6,8 @@ import re
 from email.mime.image import MIMEImage
 from html.parser import HTMLParser
 
-from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
+from django.core.mail.backends import smtp
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.functional import lazy
@@ -17,7 +17,7 @@ from django.utils.translation import gettext_lazy as _
 
 from .droits import journaliser
 from .journal import demandeur
-from .models import ImageMediatheque, Instance, Journal, texte_sur
+from .models import ImageMediatheque, Instance, Journal, ReglageEmail, texte_sur
 
 VARIABLE = re.compile(r"\{(\w+)\}")
 LIBELLE = re.compile(r"^([^:{}]{1,40}?)\s*:\s+(\S.*)$")
@@ -301,6 +301,19 @@ def rendre(instance, blocs, sources, bouton=None, cle=None):
     return render_to_string("socle/email.html", contexte)
 
 
+class EmailBackend(smtp.EmailBackend):
+    """Envoi SMTP avec le serveur réglé en base ; un argument donné l'emporte."""
+
+    def __init__(self, fail_silently=False, **kwargs):
+        donnes = {c: v for c, v in kwargs.items() if v is not None}
+        super().__init__(fail_silently=fail_silently, **ReglageEmail.charger().parametres() | donnes)
+
+
+def mail_configure():
+    """Vrai si l'instance peut envoyer des e-mails ; jamais en démonstration."""
+    return ReglageEmail.charger().configure
+
+
 def pied_texte(r):
     lignes = ([r["pied"]] if r["pied"] else []) + [f"{l['libelle']} : {l['url']}" for l in r["liens"]]
     return "\n\n-- \n" + "\n".join(lignes) if lignes else ""
@@ -327,7 +340,7 @@ def envoyer_message(cle, adresse, sujet, brut, blocs, bouton=None, reply_to=None
     instance = instance or Instance.objects.get()
     r = reglages(instance)
     copie = instance.copie_debug if copier else ""  # débogage : copie cachée des seuls e-mails d'orgue, jamais ceux de compte (codes, liens)
-    message = EmailMultiAlternatives(sujet, brut + pied_texte(r), to=[adresse], bcc=[copie] if copie else None, reply_to=reply_to)
+    message = EmailMultiAlternatives(sujet, brut + pied_texte(r), ReglageEmail.charger().adresse_expediteur, to=[adresse], bcc=[copie] if copie else None, reply_to=reply_to)
     try:
         pieces = {"logo": _piece(instance.logo, "logo")} if r["logo"] != "sans" else {}
         images = ImageMediatheque.objects.filter(pk__in=[l["image"] for l in r["liens"]])
@@ -361,7 +374,7 @@ def envoyer_compte(cle, adresse, sujet, corps, lien="", libelle=""):
 
 def envoyer(cle, adresse, valeurs):
     """False sans rien envoyer si l'instance n'a pas de serveur d'e-mails, si l'adresse manque ou en cas d'échec."""
-    if not settings.EMAIL_HOST or not adresse:
+    if not mail_configure() or not adresse:
         return False
     instance = Instance.objects.get()
     if not action(instance, cle)["envoyer"]:

@@ -6,7 +6,6 @@ un compte (ni, pour un signalement, l'orgue), et la page ne montre jamais le nom
 
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.db import transaction
@@ -21,7 +20,7 @@ from planning.acces import trouver
 from planning.models import Exterieur
 from socle import debit
 from socle.droits import titulaires
-from socle.emails import envoyer
+from socle.emails import envoyer, mail_configure
 from socle.models import Instance
 
 from . import precisions
@@ -115,7 +114,7 @@ def demander_orgue(request):
     contact = instance.orgue_contact if instance.orgue_contact_public else ""
     contexte = {"titre": _("Demander un orgue"), "contact": contact}
     if "thanks" in request.GET:
-        return sans_index(render(request, "orgues/demander_public.html", contexte | {"merci": True, "accuse": bool(settings.EMAIL_HOST)}))
+        return sans_index(render(request, "orgues/demander_public.html", contexte | {"merci": True, "accuse": mail_configure()}))
     form = DemandePubliqueForm(request.POST or None, instance=Reservation(publique=True))
     if form.is_valid() and not debit.refuser(request, form, "demande", DEMANDES_IP):
         objet = form.instance

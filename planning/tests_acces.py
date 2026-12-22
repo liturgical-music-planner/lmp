@@ -2,11 +2,11 @@ import re
 from datetime import timedelta
 
 from django.core import mail
-from django.test import override_settings
 from django.urls import reverse
 from django.utils.timezone import now
 
 from socle.models import Instance, Lieu, Utilisateur
+from socle.tests import avec_mail
 
 from .ics import echapper, plier
 from .acces import creer
@@ -71,7 +71,7 @@ class ExterieurTests(AffectationBase):
         self.generer()
         self.assertAlmostEqual(Lien.objects.get().expire, now() + timedelta(days=10), delta=timedelta(minutes=1))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_envoyer_le_lien_affiche(self):
         contexte = self.generer().context
         self.generer(jeton=contexte["jeton"], envoyer="1")

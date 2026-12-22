@@ -33,7 +33,7 @@ from django.utils.translation import gettext as _
 
 from .chiffrement import dechiffrer
 from .droits import journaliser
-from .emails import envoyer_compte
+from .emails import envoyer_compte, mail_configure
 from .forms import BLOCAGE, ESSAIS_MAX
 from .models import Instance, Journal, SecondFacteur, Utilisateur
 
@@ -191,7 +191,7 @@ def envoyer_code(request, compte, etat, manuel=False):
     """Envoie un code ; `etat` (dict de session) retient son empreinte. Renvoie vrai si le code est parti."""
     if manuel and time.time() - etat.get("envoi", 0) < 60:
         messages.error(request, _("Un code vient d'être envoyé : attendez une minute avant d'en demander un autre."))
-    elif not settings.EMAIL_HOST:
+    elif not mail_configure():
         messages.error(request, _("Cette instance n'envoie pas d'e-mails."))
     elif cache.get(cle := f"double_envois:{compte.pk}", 0) >= 5:
         messages.error(request, _("Trop de codes demandés. Réessayez dans quelques minutes."))
@@ -294,7 +294,7 @@ def memoriser(reponse, compte, sf):
 
 def avertir(compte, evenement, sujet=None):
     """Prévient la personne par e-mail, une fois la transaction validée. Ni code ni secret ; un échec d'envoi ne bloque rien."""
-    if not settings.EMAIL_HOST:
+    if not mail_configure():
         return
     corps = _("Bonjour,\n\n%s\n\nSi ce n'est pas vous, changez de mot de passe sans attendre et prévenez un responsable.") % evenement
     adresse, sujet = compte.email, sujet or _("Changement de votre double authentification")

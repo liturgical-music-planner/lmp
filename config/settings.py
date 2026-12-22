@@ -138,18 +138,10 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 
-# Email facultatif : sans SMTP_HOTE, un responsable transmet les liens à la main.
-EMAIL_HOST = environ.get("SMTP_HOTE", "")
-EMAIL_PORT = int(environ.get("SMTP_PORT") or 587)
-EMAIL_HOST_USER = environ.get("SMTP_UTILISATEUR", "")
-EMAIL_HOST_PASSWORD = environ.get("SMTP_MDP", "")
-EMAIL_USE_SSL = EMAIL_PORT == 465
-EMAIL_USE_TLS = bool(EMAIL_HOST_USER) and not EMAIL_USE_SSL
+# Le serveur d'e-mails se règle dans l'application (`ReglageEmail`) ; SMTP_* n'a servi qu'à la migration socle 0050.
+EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend" if DEMO else "socle.emails.EmailBackend"
+EMAIL_HOST = ""  # sans serveur réglé, Django se rabattrait sur localhost
 EMAIL_TIMEOUT = 10
-DEFAULT_FROM_EMAIL = environ.get("SMTP_EXPEDITEUR") or EMAIL_HOST_USER or "webmaster@localhost"
-if DEMO:  # aucun e-mail ne part, quelles que soient les variables SMTP_*
-    EMAIL_HOST = ""
-    EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
 
 # Les erreurs vont dans `docker compose logs`, même sans DEBUG.
 LOGGING = {

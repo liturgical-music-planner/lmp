@@ -1,5 +1,7 @@
 import base64
 import os
+from contextlib import ContextDecorator
+from importlib import import_module
 from io import BytesIO
 import re
 import runpy
@@ -57,7 +59,7 @@ from .liens import chemin_acces, generateur
 from .journal import demandeur, purger
 from .recapitulatif import MAX_LIGNES, envoyer as recapituler
 from .chiffrement import chiffrer, dechiffrer
-from .models import PALETTE, ImageMediatheque, Instance, Journal, Lieu, Notification, ReglageSauvegarde, SecondFacteur, Utilisateur, trier
+from .models import PALETTE, ImageMediatheque, Instance, Journal, Lieu, Notification, ReglageEmail, ReglageSauvegarde, SecondFacteur, Utilisateur, trier
 
 urlpatterns = [route for module in modules for route in module.url_patterns]
 MDP = "un-mot-de-passe-long"
@@ -65,6 +67,19 @@ MDP = "un-mot-de-passe-long"
 
 def permission(nom):
     return Permission.objects.get(codename=nom)
+
+
+class avec_mail(ContextDecorator):
+    """Un serveur d'e-mails réglé en base, le temps d'un test ou d'un bloc."""
+
+    def __init__(self, hote="smtp.exemple.org"):
+        self.hote = hote
+
+    def __enter__(self):
+        ReglageEmail.objects.update_or_create(pk=1, defaults={"hote": self.hote})
+
+    def __exit__(self, *erreur):
+        ReglageEmail.objects.all().delete()
 
 
 class Base(TestCase):
@@ -150,7 +165,7 @@ class LienTests(Base):
         self.assertEqual(len(droits(compte)), catalogue().count())
         self.assertTrue(compte.has_perm("socle.attribuer_droits"))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_envoi_par_email(self):
         cible = self.compte("ana@exemple.org")
         self.entrer(self.compte("chef@exemple.org", "generer_lien"))
@@ -773,7 +788,7 @@ class EmailsTests(Base):
         self.assertIn("inconnue", str(reponse.context["form"].errors["texte_orgue_recue"]))
         self.assertEqual(Instance.objects.get().emails, {})
 
-    @override_settings(EMAIL_HOST="x")
+    @avec_mail()
     def test_envoi(self):
         instance = Instance.objects.get()
         instance.orgue_contact = "orgues@exemple.org"
@@ -785,7 +800,7 @@ class EmailsTests(Base):
         self.assertFalse(envoyer("orgue_recue", "", self.VAL))
         with mock.patch("django.core.mail.EmailMultiAlternatives.send", side_effect=OSError("a@exemple.org")):
             self.assertFalse(envoyer("orgue_recue", "a@exemple.org", self.VAL))
-        with override_settings(EMAIL_HOST=""):
+        with avec_mail(""):
             self.assertFalse(envoyer("orgue_recue", "a@exemple.org", self.VAL))
 
     def test_rendu_d_origine_inchange(self):
@@ -806,7 +821,7 @@ class EmailsTests(Base):
         base = {"fond": "#f3f5f5", "logo": "gauche", "logo_taille": "48", "largeur": "600", "bouton": "plein", "arrondi": "on", "accent": ""} | {f"etat_{c}": v for c, v in ETATS.items()} | {f"envoi_{c}": "on" for c in MODELES}
         return base | {f"{c}_{cle}": "" for cle in MODELES for c in ("sujet", "texte")} | champs
 
-    @override_settings(EMAIL_HOST="x")
+    @avec_mail()
     def test_reglages_visuels_et_pied(self):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
         image = ImageMediatheque.objects.create(nom="Logo", fichier="mediatheque/a.png", alt="Un réseau")
@@ -904,7 +919,7 @@ class EmailsTests(Base):
             self.assertFalse(ImageMediatheque.objects.exists())
             self.assertFalse(image.fichier.storage.exists(image.fichier.name))
 
-    @override_settings(EMAIL_HOST="x")
+    @avec_mail()
     def test_images_jointes_en_ligne(self):
         with override_settings(MEDIA_ROOT=tempfile.mkdtemp()):
             self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
@@ -917,7 +932,7 @@ class EmailsTests(Base):
             self.assertEqual(len(mail.outbox[0].attachments), 1)
             self.assertNotIn("http://testserver", html)
 
-    @override_settings(EMAIL_HOST="x")
+    @avec_mail()
     def test_email_de_compte_bouton_adresse_et_texte(self):
         lien = "https://exemple.org/access/abc-123/"
         corps = f"Bonjour,\n\nChoisissez votre mot de passe avec ce lien :\n{lien}"
@@ -929,7 +944,7 @@ class EmailsTests(Base):
         self.assertIn(f"<br>{lien}</p>", html)  # l'adresse reste écrite dessous
         self.assertEqual(html.count(lien), 2)  # le bouton et l'adresse : pas de troisième copie dans le texte
 
-    @override_settings(EMAIL_HOST="x")
+    @avec_mail()
     def test_mise_en_page_en_echec_texte_seul_sans_fuite(self):
         lien = "https://exemple.org/access/jeton-secret/"
         with mock.patch("socle.emails.rendre", side_effect=ValueError(lien)), self.assertLogs("socle.emails", "ERROR") as logs:
@@ -1046,7 +1061,7 @@ class EmailsTests(Base):
         self.assertNotContains(reponse, "Grand orgue (église)", status_code=400)
         self.assertIn("sandbox", reponse["Content-Security-Policy"])
 
-    @override_settings(EMAIL_HOST="x")
+    @avec_mail()
     def test_essai(self):
         compte = self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
         url = reverse("email_essai", args=["orgue_refusee"])
@@ -1066,7 +1081,7 @@ class EmailsTests(Base):
         self.assertContains(self.client.post(url, champs), "Trop d&#x27;essais")
         self.assertEqual(len(mail.outbox), 5)
 
-    @override_settings(EMAIL_HOST="x")
+    @avec_mail()
     def test_essai_refus(self):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
         url = reverse("email_essai", args=["orgue_refusee"])
@@ -1075,7 +1090,7 @@ class EmailsTests(Base):
             reponse = self.client.post(url, self.reglages_post())
         self.assertContains(reponse, "L&#x27;envoi a échoué")
         self.assertNotContains(reponse, "secret@exemple.org")
-        with override_settings(EMAIL_HOST=""):
+        with avec_mail(""):
             self.assertContains(self.client.post(url, self.reglages_post()), "n&#x27;envoie pas")
         self.assertEqual(len(mail.outbox), 0)
 
@@ -1226,7 +1241,7 @@ class DoubleAuthTests(Base):
                 self.verifier("abc")
             cache.delete(da.cle_essais(compte))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_plafond_journalier(self):
         compte = self.compte("ana@exemple.org")
         sf = self.facteur(compte)
@@ -1267,7 +1282,7 @@ class DoubleAuthTests(Base):
         self.client.post(reverse("double_auth_retirer", args=[cible.pk]))
         self.assertFalse(da.bloque(da.cle_essais(cible)))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_email_et_lien_magique(self):
         compte = self.compte("ana@exemple.org")
         self.facteur(compte, "email")
@@ -1287,7 +1302,7 @@ class DoubleAuthTests(Base):
         self.verifier(code, autre)
         self.assertFalse(self.connecte(autre))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_email_expire_et_renvoi(self):
         compte = self.compte("ana@exemple.org")
         self.facteur(compte, "email")
@@ -1304,7 +1319,7 @@ class DoubleAuthTests(Base):
         self.client.post(reverse("verification"), {"renvoyer": "1"})
         self.assertEqual(len(mail.outbox), 2)
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_email_echec_smtp_et_secours(self):
         compte = self.compte("ana@exemple.org")
         self.facteur(compte, "email")
@@ -1333,7 +1348,7 @@ class DoubleAuthTests(Base):
         self.verifier("abcd-efgh-jkmn", autre)
         self.assertFalse(self.connecte(autre))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_secours_non_cites_avant_le_clic(self):
         compte = self.compte("ana@exemple.org")
         self.facteur(compte, "email")
@@ -1345,7 +1360,7 @@ class DoubleAuthTests(Base):
         self.assertContains(self.client.get(reverse("verification")), "Je n'ai pas accès à ce moyen")
         self.assertContains(self.client.get(reverse("verification") + "?backup=1"), "Code de secours")
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_autre_moyen_propose_seulement_s_il_est_actif(self):
         compte = self.compte("ana@exemple.org")
         sf = self.facteur(compte, "application")
@@ -1471,7 +1486,7 @@ class DoubleAuthTests(Base):
         self.verifier(da.code_courant(secret), autre)
         self.assertFalse(self.connecte(autre))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_activation_par_email(self):
         self.entrer(self.compte("ana@exemple.org"))
         self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "email"})
@@ -1660,7 +1675,7 @@ class DoubleAuthTests(Base):
         with self.captureOnCommitCallbacks(execute=True):
             return self.client.post(reverse("double_auth_confirmer"), {"code": code})
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_les_deux_moyens_un_seul_code_suffit(self):
         compte = self.compte("ana@exemple.org")
         sf = self.facteur(compte, "les deux")
@@ -1676,7 +1691,7 @@ class DoubleAuthTests(Base):
         self.verifier(da.code_courant(dechiffrer(sf.secret)), autre)
         self.assertTrue(self.connecte(autre))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_moyen_non_actif_jamais_accepte(self):
         compte = self.compte("ana@exemple.org")
         sf = self.facteur(compte)  # application seule
@@ -1705,7 +1720,7 @@ class DoubleAuthTests(Base):
         self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
         self.assertNotIn("jeton_session", self.journal_complet())
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_second_moyen_sans_nouveau_kit_et_avertissement(self):
         compte = self.entrer(self.compte("ana@exemple.org"))
         sf = self.facteur(compte)
@@ -1742,7 +1757,7 @@ class DoubleAuthTests(Base):
         self.ajouter("application")
         self.assertEqual(mail.outbox, [])
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_avertissement_qui_echoue_ne_bloque_rien(self):
         self.entrer(self.compte("ana@exemple.org"))
         with mock.patch("socle.double_auth.envoyer_compte", side_effect=OSError), self.assertLogs("socle.double_auth", "ERROR"):
@@ -1750,7 +1765,7 @@ class DoubleAuthTests(Base):
         self.assertContains(reponse, "Codes de secours de")
         self.assertTrue(SecondFacteur.objects.exists())
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_avertissements_retrait_codes_et_administrateur(self):
         compte = self.entrer(self.compte("ana@exemple.org"))
         self.facteur(compte, "les deux")
@@ -1825,7 +1840,7 @@ class DoubleAuthTests(Base):
         connu.cookies[f"appareil_{compte.pk}"] = reponse.cookies[f"appareil_{compte.pk}"].value
         self.assertRedirects(self.connecter(compte, connu), reverse("verification"))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_changer_l_email_quand_l_application_est_aussi_active(self):
         soi = self.compte("zoe@exemple.org", "modifier_utilisateur")
         self.facteur(soi, "les deux")
@@ -1844,7 +1859,7 @@ class DoubleAuthTests(Base):
     def apres_le_delai(self, compte):
         Utilisateur.objects.filter(pk=compte.pk).update(double_auth_depuis=timezone.now() - timedelta(days=15))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_administrateur_avec_l_email_seul(self):
         admin = self.admin()
         self.facteur(admin, "email")
@@ -2022,7 +2037,7 @@ class DurcissementTests(Base):
         Utilisateur.objects.filter(pk=compte.pk).update(is_superuser=True)
         self.assertFalse(LienTests.choisir(self, chemin))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_lien_d_oubli_perime_par_la_nomination(self):
         compte = self.compte("ana@exemple.org")
         self.client.post(reverse("password_reset"), {"email": compte.email})
@@ -2035,7 +2050,7 @@ class DurcissementTests(Base):
         self.entrer(self.compte("chef@exemple.org", "attribuer_droits"))
         self.assertContains(self.client.get(reverse("utilisateur_droits", args=[cible.pk])), "ana@exemple.org")
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_ajouter_l_email_ne_redonne_pas_14_jours_a_un_administrateur(self):
         admin = self.entrer(self.compte("chef@exemple.org"))
         Utilisateur.objects.filter(pk=admin.pk).update(is_superuser=True)
@@ -2086,7 +2101,7 @@ class LotF2Tests(Base):
         self.assertIn("Musique liturgique // Paroisse X", composer("orgue_recue", instance, {"orgue": "O"})[1])
         self.assertContains(self.client.get(reverse("connexion")), "Musique liturgique // Paroisse X")
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_copie_de_debogage(self):
         envoyer("orgue_recue", "a@exemple.org", {"orgue": "O"})
         self.assertEqual(mail.outbox[0].bcc, [])
@@ -2111,7 +2126,7 @@ class LotF2Tests(Base):
         self.assertContains(page, "Copie de débogage des e-mails d")
         self.assertContains(page, "Copie des messages « Écrire à »")
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_actions_d_email(self):
         self.assertTrue(envoyer("orgue_recue", "a@exemple.org", {"orgue": "O"}))  # rien ne change tant qu'on ne règle pas
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
@@ -2151,7 +2166,7 @@ class LotF2Tests(Base):
         autre.refresh_from_db()
         self.assertTrue(autre.acceptee)
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_lien_d_ajout_de_la_double_authentification_par_email(self):
         compte = self.entrer(self.compte("ana@exemple.org"))
         self.client.post(reverse("double_auth_activer"), {"mot_de_passe": MDP, "moyen": "email"})
@@ -2171,7 +2186,7 @@ class LotF2Tests(Base):
         # Usage unique : le même code ne sert plus.
         self.assertRedirects(self.client.get(reverse("double_auth_confirmer")), reverse("double_auth"))
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_lien_d_ajout_entre_dans_l_application(self):
         compte = self.entrer(self.compte("ana@exemple.org"))
         SecondFacteur.objects.create(utilisateur=compte, email=False, secret=chiffrer(da.secret_neuf()), jeton="j", secours=[])
@@ -2776,7 +2791,7 @@ class DebitParAdresseTests(Base):
         self.assertContains(essai(compte.email, MDP, "9.9.9.9"), "Trop d&#x27;essais")
         self.assertEqual(essai(compte.email, MDP, "9.9.9.9", "198.51.100.2").status_code, 302)
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")  # sans envoi d'e-mails, la page n'a pas de formulaire
+    @avec_mail()  # sans envoi d'e-mails, la page n'a pas de formulaire
     @patch("socle.views.OUBLIS_MAX", 2)
     def test_mot_de_passe_oublie_limite(self):
         for _i in range(2):
@@ -3039,7 +3054,7 @@ class EcransSauvegardeTests(Base):
         reglage.reussie_le -= timedelta(days=5)
         self.assertIn("trop ancienne", sauvegarde.alerte(reglage))
         ReglageSauvegarde.charger()
-        with self.settings(EMAIL_HOST="smtp.exemple.org"):
+        with avec_mail():
             sauvegarde._noter_echec("disque plein")
         self.assertEqual(self.admin.notification_set.count(), 1)
         self.assertEqual([m.to for m in mail.outbox], [[self.admin.email]])
@@ -3074,7 +3089,7 @@ class VerificationsTests(Base):
 
     def test_controles_declenches(self):
         self.entrer(self.admin)
-        with override_settings(DEBUG=True, CSP_BLOQUANTE=False, URL_PUBLIQUE="http://lmp.exemple.org", PROXYS_DE_CONFIANCE=0, EMAIL_HOST="", MEDIA_ROOT="/nulle/part"):
+        with override_settings(DEBUG=True, CSP_BLOQUANTE=False, URL_PUBLIQUE="http://lmp.exemple.org", PROXYS_DE_CONFIANCE=0, MEDIA_ROOT="/nulle/part"):
             cles = self.cles(HTTP_X_FORWARDED_FOR="203.0.113.5")
             self.assertContains(self.client.get(reverse("reglages_verifications")), "compose.override.yaml")  # .env ne suffit pas à activer DEBUG
         self.assertLessEqual({"debug", "http", "hote-different", "proxys", "smtp", "fichiers", "csp", "admin-sans-application", "administrateur-unique", "effacement-donnees"}, cles)
@@ -3094,7 +3109,6 @@ class VerificationsTests(Base):
         with patch.object(verifications, "CONTROLES", ()):
             self.assertContains(self.client.get(reverse("reglages_verifications")), "Toutes les vérifications sont passées")
 
-    @override_settings(EMAIL_HOST="")
     def test_lien_documentation(self):
         self.entrer(self.admin)
         url = reverse("reglages_verifications")
@@ -3102,7 +3116,7 @@ class VerificationsTests(Base):
         with patch.object(verifications, "DOCUMENTATION", ""):
             self.assertNotContains(self.client.get(url), ">Documentation</a>")
 
-    @override_settings(EMAIL_HOST="smtp.exemple.org")
+    @avec_mail()
     def test_bouton_de_test(self):
         self.entrer(self.admin)
         ReglageSauvegarde.objects.update_or_create(pk=1, defaults={"destination": "local"})
@@ -3118,6 +3132,81 @@ class VerificationsTests(Base):
                 reponse = self.client.post(url, follow=True)
         self.assertContains(reponse, "Trop d&#x27;essais")
         self.assertEqual(len(mail.outbox), 5)
+
+
+class ReglageEmailTests(Base):
+    ENV = {"SMTP_HOTE": "smtp.exemple.org", "SMTP_PORT": "", "SMTP_UTILISATEUR": "a@exemple.org", "SMTP_MDP": "motdepasse-smtp", "SMTP_EXPEDITEUR": ""}
+
+    def reprendre(self, **env):
+        ReglageEmail.objects.all().delete()
+        with patch.dict(os.environ, self.ENV | env):
+            import_module("socle.migrations.0050_reglage_email").reprendre(apps, None)
+        return ReglageEmail.objects.first()
+
+    def test_reprise_complete(self):
+        reglage = self.reprendre(SMTP_PORT="2525", SMTP_EXPEDITEUR="Musique <musique@exemple.org>")
+        self.assertEqual((reglage.hote, reglage.port, reglage.identifiant), ("smtp.exemple.org", 2525, "a@exemple.org"))
+        self.assertEqual(reglage.adresse_expediteur, "Musique <musique@exemple.org>")
+        self.assertNotIn("motdepasse-smtp", str(list(ReglageEmail.objects.values())) + repr(reglage))
+        self.assertEqual(dechiffrer(reglage.mot_de_passe), "motdepasse-smtp")
+
+    def test_reprise_rien_a_copier(self):
+        self.assertIsNone(self.reprendre(SMTP_HOTE=""))
+        with override_settings(DEMO=True):
+            self.assertIsNone(self.reprendre())
+
+    def test_reprise_port_invalide(self):
+        for port in ("abc", "0", "70000"):
+            with self.assertLogs("socle.migrations.0050_reglage_email", "WARNING") as logs:
+                self.assertEqual(self.reprendre(SMTP_PORT=port).port, 587)
+            self.assertNotIn("motdepasse-smtp", str(logs.output))
+
+    def test_parametres_du_backend(self):
+        cas = (
+            ({}, 587, "a@exemple.org", "motdepasse-smtp", True, False),
+            ({"SMTP_PORT": "465"}, 465, "a@exemple.org", "motdepasse-smtp", False, True),
+            ({"SMTP_UTILISATEUR": "", "SMTP_MDP": ""}, 587, "", "", False, False),
+        )
+        for env, *attendu in cas:
+            self.reprendre(**env)
+            b = mail.get_connection("socle.emails.EmailBackend")
+            self.assertEqual([b.port, b.username, b.password, b.use_tls, b.use_ssl], attendu)
+            self.assertEqual((b.host, b.timeout), ("smtp.exemple.org", 10))
+
+    def test_sans_serveur_pas_de_repli_sur_localhost(self):
+        self.assertEqual(mail.get_connection("socle.emails.EmailBackend").host, "")
+        self.assertFalse(ReglageEmail.objects.exists())  # lire n'écrit rien
+
+    def test_expediteur(self):
+        for champs, attendu in (
+            ({"expediteur": "musique@exemple.org", "identifiant": "a@exemple.org"}, "musique@exemple.org"),
+            ({"expediteur": "", "identifiant": "a@exemple.org"}, "a@exemple.org"),
+            ({"expediteur": "", "identifiant": ""}, "webmaster@localhost"),
+        ):
+            ReglageEmail.objects.update_or_create(pk=1, defaults=champs | {"hote": "smtp.exemple.org"})
+            envoyer_compte("code", "b@exemple.org", "Sujet", "Texte")
+            self.assertEqual(mail.outbox[-1].from_email, attendu)
+
+    def test_mot_de_passe_absent_du_journal(self):
+        jeton = demandeur.set(self.compte("ana@exemple.org"))
+        self.addCleanup(demandeur.reset, jeton)
+        reglage = self.reprendre()
+        ancien = reglage.mot_de_passe
+        reglage.definir_mot_de_passe("autre-secret")
+        reglage.save()
+        journal = str(list(Journal.objects.values()))
+        self.assertIn("mot de passe", journal)
+        for secret in ("autre-secret", ancien, reglage.mot_de_passe):
+            self.assertNotIn(secret, journal)
+
+    def test_cle_changee(self):
+        self.reprendre()
+        def cles():
+            return [r["cle"] for r in verifications._courriels(None)]
+        self.assertEqual(cles(), [])
+        with override_settings(SECRET_KEY="une-autre-cle", SECRET_KEY_FALLBACKS=[]):
+            self.assertEqual(cles(), ["smtp-mot-de-passe"])
+            self.assertEqual(mail.get_connection("socle.emails.EmailBackend").password, "")
 
 
 class PagesDErreurTests(TestCase):

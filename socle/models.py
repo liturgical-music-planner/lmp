@@ -2,6 +2,7 @@ from collections import Counter
 from datetime import timedelta
 from unicodedata import combining, normalize
 
+from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.core.exceptions import ValidationError
@@ -13,7 +14,7 @@ from django.utils.timezone import localdate, now
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop as N
 
-from .chiffrement import chiffrer
+from .chiffrement import chiffrer, dechiffrer
 
 # La couleur finit dans l'attribut `style` des pages : rien d'autre que #rrvvbb.
 COULEUR = [RegexValidator(r"^#[0-9a-fA-F]{6}\Z", _("Couleur attendue sous la forme #rrvvbb."))]
@@ -705,3 +706,52 @@ class ReglageSauvegarde(models.Model):
 
     def definir_mot_de_passe(self, texte):
         self.mot_de_passe = chiffrer(texte)
+
+
+class ReglageEmail(models.Model):
+    """Serveur d'envoi des e-mails : une seule ligne, absente tant que rien n'est réglé."""
+
+    journal_important = True
+    journal_secrets = ("mot_de_passe",)
+
+    SANS_EXPEDITEUR = "webmaster@localhost"
+
+    hote = models.CharField(_("serveur"), max_length=255, blank=True)
+    port = models.PositiveIntegerField(_("port"), default=587, validators=[MinValueValidator(1), MaxValueValidator(65535)])
+    identifiant = models.CharField(_("identifiant"), max_length=320, blank=True)
+    mot_de_passe = models.TextField(_("mot de passe"), blank=True, editable=False)  # chiffré : definir_mot_de_passe()
+    expediteur = models.CharField(_("expéditeur"), max_length=320, blank=True)  # une adresse, ou « Nom <adresse> »
+
+    class Meta:
+        verbose_name = _("serveur d'e-mails")
+        default_permissions = ()
+
+    def __str__(self):
+        return str(self._meta.verbose_name)
+
+    @classmethod
+    def charger(cls):
+        return cls.objects.first() or cls(pk=1)  # sans écrire : lu par des pages publiques
+
+    def definir_mot_de_passe(self, texte):
+        self.mot_de_passe = chiffrer(texte)
+
+    @property
+    def configure(self):
+        return bool(self.hote) and not settings.DEMO
+
+    @property
+    def illisible(self):
+        return bool(self.mot_de_passe) and dechiffrer(self.mot_de_passe) is None
+
+    @property
+    def adresse_expediteur(self):
+        return self.expediteur or self.identifiant or self.SANS_EXPEDITEUR
+
+    def parametres(self):
+        """Arguments du backend SMTP de Django."""
+        ssl = self.port == 465
+        return {
+            "host": self.hote if self.configure else "", "port": self.port, "username": self.identifiant, "password": dechiffrer(self.mot_de_passe) or "",
+            "use_ssl": ssl, "use_tls": bool(self.identifiant) and not ssl,
+        }

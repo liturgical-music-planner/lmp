@@ -42,7 +42,7 @@ from django.utils.timezone import localdate, localtime, now
 from django.utils.translation import gettext as _
 
 from .chiffrement import chiffrer, dechiffrer
-from .emails import envoyer_compte
+from .emails import envoyer_compte, mail_configure
 from .models import Notification, ReglageSauvegarde, Utilisateur
 
 MAGIE = b"MUSAUV1\n"
@@ -311,7 +311,7 @@ def _noter_echec(message):
     texte, lien = _("La sauvegarde a échoué : %s") % message, reverse("reglages_sauvegardes")
     # Genre vide : aucun réglage du profil ne fait taire cet avis.
     Notification.objects.envoyer(Notification(destinataire=p, texte=texte, lien=lien, genre="", importante=True) for p in administrateurs)
-    if settings.EMAIL_HOST:
+    if mail_configure():
         adresse = settings.URL_PUBLIQUE + lien
         for p in administrateurs:
             try:

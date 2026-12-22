@@ -5,22 +5,26 @@ from unittest.mock import patch
 from django.conf import settings
 from django.core import mail
 from django.core.cache import cache
-from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from . import demo
+from .emails import mail_configure
 from .forms import ESSAIS_MAX
-from .models import Journal, Utilisateur
+from .models import Journal, ReglageEmail, Utilisateur
 
 
-class EmailDemoTests(SimpleTestCase):
+class EmailDemoTests(TestCase):
     def test_aucun_email_ne_part(self):
-        env = {"DEMO": "1", "SMTP_HOTE": "smtp.exemple.org", "SMTP_UTILISATEUR": "a@exemple.org", "SMTP_MDP": "x"}
-        with patch.dict(os.environ, env):
+        ReglageEmail.objects.create(pk=1, hote="smtp.exemple.org", identifiant="a@exemple.org")
+        self.assertTrue(mail_configure())
+        with patch.dict(os.environ, {"DEMO": "1"}):
             reglages = runpy.run_path(str(settings.BASE_DIR / "config" / "settings.py"))
-        self.assertEqual(reglages["EMAIL_HOST"], "")
-        with override_settings(EMAIL_BACKEND=reglages["EMAIL_BACKEND"]):
+        with override_settings(DEMO=True, EMAIL_BACKEND=reglages["EMAIL_BACKEND"]), patch("smtplib.SMTP") as serveur:
+            self.assertFalse(mail_configure())
+            self.assertEqual(mail.get_connection("socle.emails.EmailBackend").host, "")
             mail.send_mail("Sujet", "Texte", None, ["b@exemple.org"])
+        serveur.assert_not_called()
         self.assertEqual(mail.outbox, [])
 
 

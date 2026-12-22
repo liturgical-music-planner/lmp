@@ -3,7 +3,6 @@ from collections import Counter
 from datetime import date, datetime, time, timedelta
 from urllib.parse import quote
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import PermissionDenied
@@ -24,6 +23,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from socle import debit
 from socle.droits import code, journaliser
+from socle.emails import mail_configure
 from socle.forms import CouleurInput, Pastilles, PastilleUnique
 from socle.models import LIMITES, PALETTE, Instance, Journal, Notification, Utilisateur, trier
 from socle.views import droit, envoyer_lien, formulaire, ranger, retenir, supprimer
@@ -1224,7 +1224,7 @@ def exterieur_lien(request, pk):
         "jeton": jeton,
         "texte": texte % date_format(expire, "j F Y"),
         "retour": reverse("exterieurs"),
-        "smtp": settings.EMAIL_HOST and objet.email,
+        "smtp": mail_configure() and objet.email,
     }
     if "envoyer" in request.POST and contexte["smtp"]:
         corps = _("Bonjour,\n\nVoici les offices où vous êtes attendu(e). Ce lien vous est personnel, valable jusqu'au %(date)s :\n%(lien)s")
