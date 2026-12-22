@@ -1,5 +1,9 @@
 name: Tests
-on: [push, pull_request]
+# Pas sur les étiquettes : « Publication » y relance déjà la suite.
+on:
+  push:
+    branches: ['**']
+  pull_request:
 permissions:
   contents: read
 jobs:

@@ -58,8 +58,6 @@ def _adresse(request):
             yield _r("hote-different", AVERTISSEMENT, _("Adresse différente de l'adresse publique"), _("Vous consultez %(hote)s, mais URL_PUBLIQUE vaut %(url)s : les liens des e-mails et les QR codes mènent à cette dernière. Corrigez URL_PUBLIQUE si elle est fausse.") % {"hote": request.get_host(), "url": settings.URL_PUBLIQUE})
     if https and not request.is_secure():
         yield _r("proxy-https", ERREUR, _("HTTPS non reconnu"), _("URL_PUBLIQUE est en https mais la requête arrive en http. Le proxy doit transmettre l'en-tête X-Forwarded-Proto."))
-    if https and not settings.SECURE_HSTS_SECONDS:
-        yield _r("hsts", INFO, _("HSTS éteint"), _("Une fois HTTPS stable, réglez HSTS (durée en secondes) dans .env : les navigateurs n'iront plus en http."))
     if not settings.CSP_BLOQUANTE:
         yield _r("csp", AVERTISSEMENT, _("Politique de sécurité du contenu non bloquante"), _("Les contenus interdits sont signalés mais pas bloqués. Retirez CSP=signaler de .env puis redémarrez."))
 
@@ -139,7 +137,7 @@ def _serveur(request):
 def _donnees(request):
     # Les pages légales ont un texte d'origine : un champ vide n'est pas signalé.
     if not Instance.objects.get().apercu_valide_le:
-        yield _r("effacement-donnees", INFO, _("Effacement automatique des données non activé"), _("Les données dépassant leur durée de conservation sont gardées. Réglez les durées puis activez l'effacement."), "reglages_donnees")
+        yield _r("effacement-donnees", AVERTISSEMENT, _("Effacement automatique des données non activé"), _("Les données dépassant leur durée de conservation sont gardées. Réglez les durées puis activez l'effacement."), "reglages_donnees")
 
 
 CONTROLES = (_configuration, _adresse, _proxys, _courriels, _comptes, _sauvegardes, _pg_dump, _serveur, _donnees)

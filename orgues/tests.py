@@ -1643,6 +1643,44 @@ class EffacementDemandesTests(OrguesBase):
         self.passe()
         self.assertFalse(Reservation.objects.filter(pk=vieille.pk).exists())
 
+    def test_les_coordonnees_suivent_la_derniere_reservation_de_la_meme_adresse(self):
+        donnees.valider(Instance.objects.get())
+        ancienne = self.ancienne(200, acceptee=True)
+        recente = self.ancienne(10, acceptee=True, email="A@Exemple.org")
+        a_venir = self.ancienne(-10, acceptee=True, email="c@exemple.org")
+        avant_a_venir = self.ancienne(200, acceptee=True, email="c@exemple.org")
+        parties = [self.ancienne(j, acceptee=True, email="b@exemple.org") for j in (200, 150)]
+        seule = self.ancienne(200, acceptee=True, email="d@exemple.org")
+        self.ancienne(10, refusee=True, traitee_le=now(), email="d@exemple.org")  # ne prolonge pas
+        self.ancienne(10, email="d@exemple.org")  # sans réponse : non plus
+        self.ancienne(10, acceptee=True, publique=False, email="d@exemple.org")  # hors formulaire public
+        marquee = self.ancienne(200, acceptee=True, email="e@exemple.org")
+        self.ancienne(10, acceptee=True, annulee=True, email="e@exemple.org")  # n'a pas eu lieu : ne prolonge pas
+        sans_adresse = self.ancienne(200, acceptee=True, email="")
+        self.ancienne(10, acceptee=True, email="")
+        self.passe()
+        for r in (ancienne, recente, a_venir, avant_a_venir):
+            r.refresh_from_db()
+            self.assertTrue(r.email and r.contact and r.note)
+        for r in (*parties, seule, marquee, sans_adresse):
+            r.refresh_from_db()
+            self.assertEqual((r.email, r.contact, r.note), ("", "", ""))
+
+    def test_nom_et_note_effaces_meme_si_le_groupe_revient(self):
+        from orgues.effacement import EFFACE
+
+        donnees.valider(Instance.objects.get())
+        ancienne = self.ancienne(400, acceptee=True, email="f@exemple.org")  # plus de 12 mois
+        self.ancienne(10, acceptee=True, email="F@exemple.org")  # le groupe revient : garde e-mail et téléphone
+        deja = self.ancienne(400, acceptee=True, groupe=EFFACE, motif="", note="reste", email="g@exemple.org")
+        self.ancienne(10, acceptee=True, email="G@exemple.org")  # garde la note, mais le nom déjà effacé la perd
+        self.passe()
+        ancienne.refresh_from_db()
+        self.assertEqual((ancienne.groupe, ancienne.motif, ancienne.note), (EFFACE, "", ""))
+        self.assertEqual((ancienne.email, ancienne.contact), ("f@exemple.org", "06"))
+        deja.refresh_from_db()
+        self.assertEqual((deja.groupe, deja.note, deja.email), (EFFACE, "", "g@exemple.org"))
+
     def test_effacement_selon_les_durees_et_idempotent(self):
         donnees.valider(Instance.objects.get())
         recente = self.ancienne(10, refusee=True, traitee_le=now())

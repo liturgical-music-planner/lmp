@@ -34,6 +34,10 @@ Phrase secrète des sauvegardes : la page la génère et l'affiche avec un bouto
 
 Restauration : option `--destination`, terminal obligatoire (pas de `-T`), anciens fichiers gardés jusqu'à la réussite. Réglages › Sauvegardes affiche la commande à copier pour chaque sauvegarde. Les envois de sauvegardes sont ensuite suspendus jusqu'à « Reprendre les envois » dans Réglages › Sauvegardes, pour qu'une copie d'essai ne touche pas aux sauvegardes de la vraie instance.
 
+Données des demandes d'orgue : l'e-mail, le téléphone et la note d'une demande acceptée sont comptés depuis la dernière réservation acceptée de la même adresse (formulaire public, sans tenir compte de la casse). Un groupe qui revient garde ses coordonnées. Les demandes refusées, sans réponse ou marquées « n'a pas eu lieu » ne prolongent rien. La note est désormais effacée avec le nom (12 mois par défaut), même si le groupe revient.
+
+Vérifications des réglages : « effacement automatique non activé » devient un avertissement ; l'avis « HSTS éteint » est supprimé, le HTTPS étant assuré par le proxy. HSTS se règle au besoin sur le proxy ou dans `.env`.
+
 ## 0.1.0-beta.2
 
 Mode démonstration (`DEMO=1`) : consultation seulement, aucun e-mail envoyé, comptes d'essai affichés à la connexion, données inventées recréées par `manage.py demo`.

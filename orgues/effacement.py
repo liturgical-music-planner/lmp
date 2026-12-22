@@ -1,6 +1,6 @@
 """Demandes d'orgue du formulaire public : durées de conservation (voir `socle.donnees`)."""
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils.translation import gettext_lazy as _
 
 from socle.donnees import effacement, regle
@@ -9,8 +9,8 @@ from .models import Photo, Reservation, Signalement
 
 regle("orgue_refusee", "Demande d'orgue refusée : effacée après", 3)
 regle("orgue_sans_reponse", "Demande d'orgue sans réponse : effacée après le créneau", 3)
-regle("orgue_coordonnees", "Demande acceptée : e-mail, téléphone et note effacés après le créneau", 3)
-regle("orgue_nom", "Demande acceptée : nom et précision effacés après le créneau", 12)
+regle("orgue_coordonnees", "Demande acceptée : e-mail, téléphone et note effacés après la dernière réservation acceptée (passée ou à venir) avec le même e-mail", 3)
+regle("orgue_nom", "Demande acceptée : nom, précision et note effacés après le créneau", 12)
 regle("signalement_regle", "Signalement réglé : nom et photos effacés après son règlement (le texte reste)", 12)
 
 
@@ -27,7 +27,9 @@ def sans_reponse(limite):
 
 
 def coordonnees(limite):
-    return publiques().filter(acceptee=True, fin__lt=limite).exclude(email="", contact="", note="")
+    # Une réservation acceptée plus récente (ou à venir) de la même adresse garde les coordonnées.
+    revenus = publiques().filter(acceptee=True, annulee=False, fin__gte=limite, email__gt="", email__iexact=OuterRef("email"))
+    return publiques().filter(~Exists(revenus), acceptee=True, fin__lt=limite).exclude(email="", contact="", note="")
 
 
 EFFACE = "(effacé)"  # marque aussi ce qui est déjà fait : la commande reste idempotente
@@ -35,7 +37,7 @@ UTILISATEUR_EFFACE = "(utilisateur effacé)"  # texte d'un signalement dont l'au
 
 
 def noms(limite):
-    return publiques().filter(acceptee=True, fin__lt=limite).exclude(groupe=EFFACE, motif="")
+    return publiques().filter(acceptee=True, fin__lt=limite).exclude(groupe=EFFACE, motif="", note="")
 
 
 def supprimer(liste):
@@ -49,7 +51,7 @@ def vider(champs):
 effacement(_("Demandes refusées, à supprimer"), "orgue_refusee", refusees, supprimer)
 effacement(_("Demandes sans réponse, à supprimer"), "orgue_sans_reponse", sans_reponse, supprimer)
 effacement(_("Demandes acceptées : coordonnées à effacer"), "orgue_coordonnees", coordonnees, vider(lambda: {"email": "", "contact": "", "note": ""}))
-effacement(_("Demandes acceptées : nom à effacer"), "orgue_nom", noms, vider(lambda: {"groupe": EFFACE, "motif": ""}))
+effacement(_("Demandes acceptées : nom et note à effacer"), "orgue_nom", noms, vider(lambda: {"groupe": EFFACE, "motif": "", "note": ""}))
 
 
 def signalements(limite):

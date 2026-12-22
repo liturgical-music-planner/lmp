@@ -4693,6 +4693,12 @@ class VerificationsTests(Base):
         with override_settings(SECRET_KEY="courte"):  # hors client de test : la session serait illisible
             self.assertIn("cle-secrete", [r["cle"] for r in verifications._configuration(None)])
 
+    def test_gravite_effacement_et_pas_d_avis_hsts(self):
+        self.assertEqual([r["gravite"] for r in verifications._donnees(None)], [verifications.AVERTISSEMENT])
+        request = RequestFactory().get("/", secure=True, HTTP_HOST="lmp.exemple.org")
+        with override_settings(**{**self.BON, "SECURE_HSTS_SECONDS": 0}):
+            self.assertEqual(list(verifications._adresse(request)), [])
+
     def test_configuration_correcte(self):
         request = RequestFactory().get("/", secure=True, HTTP_HOST="lmp.exemple.org", HTTP_X_FORWARDED_FOR="203.0.113.5")
         with override_settings(**self.BON), patch.dict(connection.settings_dict, PASSWORD="m" * 16):
