@@ -66,7 +66,7 @@ Docker et Docker Compose sont nécessaires. L'image de l'application est téléc
 
 3. Ouvrez l'adresse indiquée dans `URL_PUBLIQUE` et suivez l'assistant d'installation : compte administrateur, organisation et fuseau horaire, serveur d'e-mails (facultatif). Il demande un jeton : `JETON_INSTALLATION` du fichier `.env` ou, à défaut, celui qu'affiche `docker compose logs app`.
 
-Le premier compte peut aussi être créé avec `docker compose exec app python manage.py creer_responsable votre@email`.
+Le premier compte peut aussi être créé avec `docker compose exec app python manage.py create_admin votre@email`.
 
 L'application n'accepte que le domaine de `URL_PUBLIQUE`.
 
@@ -87,7 +87,7 @@ L'effacement des données personnelles s'active dans Réglages › Données pers
 L'effacement est lancé à la première visite de chaque jour. Pour une heure fixe, ajoutez à la crontab du serveur, depuis le dossier de `compose.yaml` :
 
 ```
-30 3 * * * docker compose exec -T app python manage.py effacer_donnees
+30 3 * * * docker compose exec -T app python manage.py erase_data
 ```
 
 ## Contribuer

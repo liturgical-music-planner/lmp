@@ -4,6 +4,24 @@
 
 **Rupture :** seul le domaine de `URL_PUBLIQUE` est accepté. `localhost`, l'adresse IP ou un autre nom donnent une erreur 400, sauf si `URL_PUBLIQUE` les désigne. Un proxy personnel doit transmettre ce domaine dans l'en-tête `Host` ; avec le proxy fourni, `DOMAINE` doit lui correspondre.
 
+**Rupture : tâches planifiées à modifier.** Les commandes de gestion et leurs options changent de nom, et les anciens noms ne fonctionnent plus. Corriger la crontab du serveur et les scripts :
+
+| Ancien | Nouveau |
+| --- | --- |
+| `sauvegarder` | `backup` |
+| `sauvegarder --si-due` | `backup --if-due` |
+| `sauvegarder --demarrage` | `backup --startup` |
+| `sauvegarder --nouvelle-phrase` | `backup --new-passphrase` |
+| `restaurer` | `restore` |
+| `restaurer --emplacement` | `restore --destination` |
+| `creer_responsable` | `create_admin` |
+| `creer_responsable --prenom --nom` | `create_admin --first-name --last-name` |
+| `creer_responsable --retirer-double-auth` | `create_admin --remove-two-factor` |
+| `effacer_donnees` | `erase_data` |
+| `doublons_email` | `duplicate_emails` |
+
+La commande `demo` ne change pas.
+
 Mise à jour : reprendre le nouveau `compose.yaml` et garder `.env`. Les variables `SMTP_*` et `FUSEAU` sont copiées en base une seule fois, puis ignorées.
 
 Assistant de premier lancement dans le navigateur, protégé par un jeton (`JETON_INSTALLATION` ou journaux du conteneur). Serveur d'e-mails réglé dans Réglages › Serveur d'e-mails, avec essais et mot de passe chiffré. Fuseau horaire réglé dans Réglages › Général. Contrôle de santé du service `app`.
@@ -12,7 +30,7 @@ Après la mise à jour, retirer les variables `SMTP_*` de `.env`, puis lancer `d
 
 Sauvegardes : plusieurs emplacements à la fois (dossier du serveur, Nextcloud, WebDAV, kDrive, pCloud, stockage compatible S3, Dropbox, Google Drive), ajout par étapes avec essai avant enregistrement, dossier au choix (`lmp-backup` proposé). Nextcloud, Dropbox et Google Drive se connectent sur leur page, sans mot de passe à saisir ici ; pour Dropbox et Google Drive, chaque établissement crée sa propre application (voir la documentation). La destination actuelle est reprise. Elles partent sans visite (vérification chaque heure ; après un échec, nouvel essai au bout de 6 heures, au plus un avis par jour). `DOSSIER_HOTE_SAUVEGARDES` choisit le dossier du serveur, à rendre inscriptible : `docker compose run --rm --no-deps -u root app chown app /sauvegardes`.
 
-Restauration : option `--emplacement`, terminal obligatoire (pas de `-T`), anciens fichiers gardés jusqu'à la réussite. Les envois de sauvegardes sont ensuite suspendus jusqu'à « Reprendre les envois » dans Réglages › Sauvegardes, pour qu'une copie d'essai ne touche pas aux sauvegardes de la vraie instance.
+Restauration : option `--destination`, terminal obligatoire (pas de `-T`), anciens fichiers gardés jusqu'à la réussite. Réglages › Sauvegardes affiche la commande à copier pour chaque sauvegarde. Les envois de sauvegardes sont ensuite suspendus jusqu'à « Reprendre les envois » dans Réglages › Sauvegardes, pour qu'une copie d'essai ne touche pas aux sauvegardes de la vraie instance.
 
 ## 0.1.0-beta.2
 

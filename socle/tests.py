@@ -170,7 +170,7 @@ class LienTests(Base):
 
     def test_premier_responsable(self):
         sortie = mock.Mock()
-        call_command("creer_responsable", "chef@exemple.org", "--prenom=Chef", "--nom=Test", stdout=sortie)
+        call_command("create_admin", "chef@exemple.org", "--first-name=Chef", "--last-name=Test", stdout=sortie)
         texte = "".join(a.args[0] for a in sortie.write.call_args_list)
         self.assertTrue(self.choisir(re.search(r"http://[^/]+(\S+)", texte)[1]))
         compte = Utilisateur.objects.get()
@@ -178,7 +178,7 @@ class LienTests(Base):
 
     def test_responsable_devient_administrateur(self):
         compte = self.compte("chef@exemple.org")
-        call_command("creer_responsable", "CHEF@exemple.org", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        call_command("create_admin", "CHEF@exemple.org", "--first-name=Chef", "--last-name=Test", stdout=mock.Mock())
         compte = Utilisateur.objects.get()
         self.assertTrue(compte.is_superuser)
         self.assertEqual(len(droits(compte)), catalogue().count())
@@ -442,7 +442,7 @@ class PagesTests(Base):
                     self.assertEqual(self.client.post(url).status_code, 403)
 
     def test_avec_tous_les_droits(self):
-        call_command("creer_responsable", "chef@exemple.org", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        call_command("create_admin", "chef@exemple.org", "--first-name=Chef", "--last-name=Test", stdout=mock.Mock())
         compte = self.entrer(Utilisateur.objects.get())
         pks = {"lieu": Lieu.objects.create(nom="Chapelle").pk, "modele": Group.objects.first().pk}
         pks |= {"type": TypeOffice.objects.first().pk, "fonction": Fonction.objects.first().pk}
@@ -508,7 +508,7 @@ class PagesTests(Base):
         self.assertEqual(Utilisateur.objects.get(email="bob@exemple.org").couleur, ana.couleur)
 
     def test_ordre_des_personnes_avec_exemple(self):
-        call_command("creer_responsable", "chef@exemple.org", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        call_command("create_admin", "chef@exemple.org", "--first-name=Chef", "--last-name=Test", stdout=mock.Mock())
         self.entrer(Utilisateur.objects.get(email="chef@exemple.org"))
         self.assertContains(self.client.get(reverse("reglages_general")), "Par prénom (Anne Petit")
 
@@ -560,7 +560,7 @@ class ReglagesTests(Base):
 
     def test_tous_les_champs_sont_affiches(self):
         """Ces pages placent leurs champs un par un : un réglage oublié ne se verrait nulle part."""
-        call_command("creer_responsable", "chef@exemple.org", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        call_command("create_admin", "chef@exemple.org", "--first-name=Chef", "--last-name=Test", stdout=mock.Mock())
         self.entrer(Utilisateur.objects.get(email="chef@exemple.org"))
         for cle in RUBRIQUES:
             page = self.client.get(reverse(f"reglages_{cle}"))
@@ -1609,13 +1609,13 @@ class DoubleAuthTests(Base):
     def test_commande_de_depannage(self):
         compte = self.compte("chef@exemple.org")
         self.facteur(compte)
-        call_command("creer_responsable", "chef@exemple.org", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        call_command("create_admin", "chef@exemple.org", "--first-name=Chef", "--last-name=Test", stdout=mock.Mock())
         self.assertTrue(SecondFacteur.objects.exists())
-        call_command("creer_responsable", "chef@exemple.org", "--retirer-double-auth", "--prenom=Chef", "--nom=Test", stdout=mock.Mock())
+        call_command("create_admin", "chef@exemple.org", "--remove-two-factor", "--first-name=Chef", "--last-name=Test", stdout=mock.Mock())
         self.assertFalse(SecondFacteur.objects.exists())
 
     def test_commande_sans_nom_ni_prenom_puis_page_d_identite(self):
-        call_command("creer_responsable", "neuf@exemple.org", stdout=mock.Mock())
+        call_command("create_admin", "neuf@exemple.org", stdout=mock.Mock())
         compte = Utilisateur.objects.get(email="neuf@exemple.org")
         self.assertEqual((compte.nom, compte.prenom), ("", ""))
         self.entrer(compte)
@@ -2476,12 +2476,12 @@ class NettoyageTests(Base):
         Journal.objects.filter(pk=ancien.pk).update(date=vieux)
         Journal.objects.create(acteur="x", action="y", cible="z")
 
-        call_command("effacer_donnees", stdout=mock.Mock())  # aperçu non validé : rien ne part
+        call_command("erase_data", stdout=mock.Mock())  # aperçu non validé : rien ne part
         self.assertEqual((Notification.objects.count(), Lien.objects.count(), Session.objects.count()), (4, 3, 2))
         self.assertTrue(Journal.objects.filter(pk=ancien.pk).exists())
 
         donnees.valider(Instance.objects.get())
-        call_command("effacer_donnees", stdout=mock.Mock())
+        call_command("erase_data", stdout=mock.Mock())
         self.assertEqual(set(Notification.objects.values_list("pk", flat=True)), {recente_lue, non_lue})
         self.assertEqual(set(Lien.objects.values_list("empreinte", flat=True)), {"b", "c"})
         self.assertEqual(list(Session.objects.values_list("session_key", flat=True)), ["valide"])
@@ -2526,7 +2526,7 @@ class DureeZeroTests(Base):
         self.assertNotContains(page, "Voir les durées")
         self.assertContains(page, "0 : jamais effacé")
         donnees.valider(Instance.objects.get())
-        call_command("effacer_donnees", stdout=mock.Mock())
+        call_command("erase_data", stdout=mock.Mock())
         self.assertEqual(Notification.objects.count(), 1)
 
     def test_journal_sans_plafond_global(self):
@@ -2534,7 +2534,7 @@ class DureeZeroTests(Base):
         ligne = Journal.objects.create(acteur="x", action="y", cible="z")
         Journal.objects.filter(pk=ligne.pk).update(date=timezone.now() - timedelta(days=900))
         donnees.valider(Instance.objects.get())
-        call_command("effacer_donnees", stdout=mock.Mock())
+        call_command("erase_data", stdout=mock.Mock())
         purger(Instance.objects.get())
         self.assertTrue(Journal.objects.filter(pk=ligne.pk).exists())
         self.assertIn(("Journal de l'application, niveau Info", "pas d'effacement automatique"), donnees.durees(Instance.objects.get()))
@@ -2851,10 +2851,10 @@ class SauvegardeTests(TransactionTestCase):
 
     def restaurer(self, *arguments, phrase=PHRASE):
         sortie = StringIO()
-        commande = "socle.management.commands.restaurer"
+        commande = "socle.management.commands.restore"
         with patch(f"{commande}.sys.stdin") as clavier, patch("builtins.input", return_value="RESTAURER"), patch(f"{commande}.getpass", return_value=phrase):
             clavier.isatty.return_value = True
-            call_command("restaurer", *arguments, stdout=sortie, stderr=sortie)
+            call_command("restore", *arguments, stdout=sortie, stderr=sortie)
         return sortie.getvalue()
 
     def ajouter_webdav(self, **champs):
@@ -2964,7 +2964,7 @@ class SauvegardeTests(TransactionTestCase):
     def test_lancement_automatique_muet_et_espace_apres_un_echec(self):
         def si_due():
             sortie = StringIO()
-            call_command("sauvegarder", "--si-due", stdout=sortie, stderr=sortie)
+            call_command("backup", "--if-due", stdout=sortie, stderr=sortie)
             return sortie.getvalue()
 
         Utilisateur.objects.create(email="chef@exemple.org", is_superuser=True)
@@ -3073,7 +3073,7 @@ class SauvegardeTests(TransactionTestCase):
         (self.dossier / "lmp-20260101-000000.sauvegarde").write_text("x")
         sortie, erreurs = StringIO(), StringIO()
         with patch("urllib.request.OpenerDirector.open", side_effect=ConnectionResetError(104, "reset")):
-            call_command("restaurer", stdout=sortie, stderr=erreurs)
+            call_command("restore", stdout=sortie, stderr=erreurs)
         self.assertEqual(sortie.getvalue().strip(), "lmp-20260101-000000.sauvegarde  (local)")
         self.assertIn("WebDAV", erreurs.getvalue())
 
@@ -3123,7 +3123,7 @@ class SauvegardeTests(TransactionTestCase):
         self.assertEqual((self.medias / "a.pdf").read_text(), "ancien")
 
         # Mise à jour de la base en échec : les anciens fichiers restent.
-        with patch("socle.management.commands.restaurer.call_command", side_effect=ValueError("panne")), self.assertRaisesMessage(CommandError, "pas finie"):
+        with patch("socle.management.commands.restore.call_command", side_effect=ValueError("panne")), self.assertRaisesMessage(CommandError, "pas finie"):
             self.restaurer(archive)
         self.assertIn("ancien", contenus())
 
@@ -3138,9 +3138,9 @@ class SauvegardeTests(TransactionTestCase):
         EmplacementSauvegarde.objects.update(reussie_le=None)
         (self.medias / f"{sauvegarde.ANCIENS}x").mkdir()
         with self.assertRaisesMessage(CommandError, "relancez-la jusqu'au bout"):
-            call_command("sauvegarder")
+            call_command("backup")
         sortie = StringIO()
-        call_command("sauvegarder", "--si-due", stdout=sortie, stderr=sortie)
+        call_command("backup", "--if-due", stdout=sortie, stderr=sortie)
         self.assertEqual(sortie.getvalue(), "")
         self.assertIn("interrompue", sauvegarde.alerte(ReglageSauvegarde.charger()))
         self.assertEqual(len(sauvegarde.lister(self.local)), 1)
@@ -3159,7 +3159,7 @@ class SauvegardeTests(TransactionTestCase):
                 au_psql.append(bool(sauvegarde.suspension()))
             vrai(programme, *arguments, **env)
 
-        with patch.object(sauvegarde, "postgresql", espion), patch("socle.management.commands.restaurer.call_command", side_effect=ValueError("panne")), self.assertRaisesMessage(CommandError, "pas finie"):
+        with patch.object(sauvegarde, "postgresql", espion), patch("socle.management.commands.restore.call_command", side_effect=ValueError("panne")), self.assertRaisesMessage(CommandError, "pas finie"):
             self.restaurer(nom)
         self.assertEqual(au_psql, [True])
         self.assertTrue(sauvegarde.suspension())
@@ -3182,7 +3182,7 @@ class SauvegardeTests(TransactionTestCase):
         with patch.object(sauvegarde, "lancer") as lancer:
             sauvegarde.lancer_si_due()
         lancer.assert_not_called()
-        call_command("sauvegarder", "--si-due")
+        call_command("backup", "--if-due")
         for action in (sauvegarde.sauvegarder, lambda: sauvegarde.nouvelle_phrase("une autre phrase longue")):
             with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, "Reprendre les envois"):
                 action()
@@ -3210,7 +3210,7 @@ class SauvegardeTests(TransactionTestCase):
         with self.assertRaisesMessage(CommandError, "Rien n'a changé"):
             self.restaurer(nom, phrase="pas la bonne phrase")
         self.assertEqual([p.name for p in self.medias.iterdir()], ["a.pdf"])
-        with patch("socle.management.commands.restaurer.call_command", side_effect=ValueError("panne")), self.assertRaisesMessage(CommandError, f"restaurer {gardee}"):
+        with patch("socle.management.commands.restore.call_command", side_effect=ValueError("panne")), self.assertRaisesMessage(CommandError, f"restore {gardee}"):
             self.restaurer(nom)
         self.assertEqual(gardee.read_bytes(), (self.dossier / nom).read_bytes())
 
@@ -3224,7 +3224,7 @@ class SauvegardeTests(TransactionTestCase):
 
         (self.dossier / nom).unlink()  # l'emplacement ne l'a plus : la copie suffit
         texte = self.restaurer(str(gardee))
-        self.assertIn(f"restaurer {gardee}", texte)
+        self.assertIn(f"restore {gardee}", texte)
         self.assertIn("copie d'essai", texte)
         self.assertEqual(sorted(p.name for p in self.medias.iterdir()), [sauvegarde.SUSPENDUS, "a.pdf"])
 
@@ -3250,7 +3250,7 @@ class SauvegardeTests(TransactionTestCase):
 
     def test_demarrage_oublie_une_sauvegarde_coupee(self):
         ReglageSauvegarde.objects.update(en_cours_depuis=timezone.now())
-        call_command("sauvegarder", "--demarrage")
+        call_command("backup", "--startup")
         self.assertIsNone(ReglageSauvegarde.charger().en_cours_depuis)
         self.assertEqual(sauvegarde.lister(self.local), [])
 
@@ -3264,17 +3264,17 @@ class SauvegardeTests(TransactionTestCase):
         (self.dossier / nom).write_bytes((self.dossier / nom).read_bytes()[:-1])
         with patch.object(sauvegarde, "destination", side_effect=lambda e: sauvegarde.Local() if e.mode == "local" else distant):
             sortie = StringIO()
-            call_command("restaurer", stdout=sortie)
+            call_command("restore", stdout=sortie)
             self.assertEqual(sortie.getvalue().strip(), f"{nom}  (local, webdav)")
-            with self.assertRaisesMessage(CommandError, f"python manage.py restaurer {nom} --emplacement webdav"):
+            with self.assertRaisesMessage(CommandError, f"python manage.py restore {nom} --destination webdav"):
                 self.restaurer(nom)
             with self.assertRaisesMessage(CommandError, "Choisissez parmi : local, webdav"):
-                self.restaurer(nom, "--emplacement", "nextcloud")
-            self.assertIn("prise dans : WebDAV", self.restaurer(nom, "--emplacement", "webdav"))
+                self.restaurer(nom, "--destination", "nextcloud")
+            self.assertIn("prise dans : WebDAV", self.restaurer(nom, "--destination", "webdav"))
 
     def test_restaurer_sans_terminal(self):
-        with patch("socle.management.commands.restaurer.sys.stdin", StringIO("")), self.assertRaisesMessage(CommandError, "sans l'option -T"):
-            call_command("restaurer", "lmp-20260101-000000.sauvegarde")
+        with patch("socle.management.commands.restore.sys.stdin", StringIO("")), self.assertRaisesMessage(CommandError, "sans l'option -T"):
+            call_command("restore", "lmp-20260101-000000.sauvegarde")
 
     def test_restaurer_une_sauvegarde_de_la_version_precedente(self):
         """Ancien schéma (0.1.0-beta.2, sans emplacements) dans une base à jour, puis sur un serveur neuf depuis un fichier."""
@@ -3425,8 +3425,19 @@ class EcransSauvegardeTests(BaseSauvegarde):
             lancer.assert_not_called()
             fin = self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE, notee="on")
         self.assertRedirects(fin, reverse("reglages_sauvegardes"))
-        lancer.assert_called_once_with("--nouvelle-phrase", phrase=self.PHRASE)
+        lancer.assert_called_once_with("--new-passphrase", phrase=self.PHRASE)
         self.assertNotIn(self.PHRASE, str(list(Journal.objects.values())) + str(list(ReglageSauvegarde.objects.values())))
+
+    def test_commande_de_restauration_affichee(self):
+        self.entrer(self.admin)
+        EmplacementSauvegarde.objects.create(mode="local")
+        nom = "lmp-20260101-000000.sauvegarde"
+        (self.dossier / nom).touch()
+        self.assertContains(
+            self.client.get(reverse("reglages_sauvegardes")),
+            f"<code>docker compose run --rm app python manage.py restore {nom} --destination local</code>", html=True,
+        )
+        self.assertIn(" restore 'a b; c' --destination ", sauvegarde.commande_restauration("a b; c", "local"))
 
     def test_phrase_generee_et_regeneration(self):
         self.entrer(self.admin)
@@ -3443,12 +3454,12 @@ class EcransSauvegardeTests(BaseSauvegarde):
 
     def test_la_phrase_passe_par_l_entree_standard(self):
         with mock.patch.object(sauvegarde.subprocess, "Popen") as popen:
-            sauvegarde.lancer("--nouvelle-phrase", phrase=self.PHRASE)
+            sauvegarde.lancer("--new-passphrase", phrase=self.PHRASE)
         self.assertNotIn(self.PHRASE, str(popen.call_args))
         popen.return_value.stdin.write.assert_called_once_with(self.PHRASE.encode())
         entree = mock.Mock(buffer=BytesIO(self.PHRASE.encode()))
         with mock.patch("sys.stdin", entree), mock.patch.object(sauvegarde, "nouvelle_phrase", return_value="nom") as nouvelle:
-            call_command("sauvegarder", "--nouvelle-phrase", stdout=StringIO())
+            call_command("backup", "--new-passphrase", stdout=StringIO())
         nouvelle.assert_called_once_with(self.PHRASE)
 
     def test_destination_webdav_et_etat(self):
@@ -4933,8 +4944,8 @@ class FuseauTests(Base):
             vus.append(timezone.get_current_timezone_name())
 
         activer_fuseau(noter)(None)
-        with patch("socle.management.commands.effacer_donnees.effacer", side_effect=noter):
-            call_command("effacer_donnees", stdout=StringIO())
+        with patch("socle.management.commands.erase_data.effacer", side_effect=noter):
+            call_command("erase_data", stdout=StringIO())
         self.assertEqual(vus, ["Pacific/Noumea"] * 2)
         self.assertEqual(timezone.get_current_timezone_name(), "Europe/Paris")  # rien ne reste activé
 
@@ -5207,8 +5218,8 @@ class InstallationTests(Base):
         self.assertEqual(self.client.get(reverse("installation")).status_code, 404)
         self.assertEqual(self.client.get(reverse("connexion")).status_code, 200)
 
-    def test_commande_creer_responsable_ferme_l_assistant(self):
-        call_command("creer_responsable", "chef@exemple.org", "--prenom", "A", "--nom", "B", stdout=StringIO())
+    def test_commande_create_admin_ferme_l_assistant(self):
+        call_command("create_admin", "chef@exemple.org", "--first-name", "A", "--last-name", "B", stdout=StringIO())
         self.assertEqual(self.client.get(reverse("installation")).status_code, 404)
 
     def test_jeton_annonce_au_demarrage(self):
@@ -5243,5 +5254,5 @@ class LibellesEtErreursTests(TestCase):
 
     def test_erreur_de_sauvegarder_dit_ou_agir(self):
         with self.assertRaisesMessage(CommandError, "Réglages › Sauvegardes"):
-            call_command("sauvegarder", stdout=StringIO())
+            call_command("backup", stdout=StringIO())
 

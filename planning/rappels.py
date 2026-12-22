@@ -43,7 +43,7 @@ def rappeler():
             return
         instance = Instance.objects.get()
         purger(instance)
-        call_command("effacer_donnees", stdout=StringIO())  # sans effet tant que l'aperçu n'est pas validé
+        call_command("erase_data", stdout=StringIO())  # sans effet tant que l'aperçu n'est pas validé
         recapituler()
         transaction.on_commit(lancer_si_due)
 

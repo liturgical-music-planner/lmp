@@ -1593,10 +1593,10 @@ class AbsenceMotifTests(AffectationBase):
         recente = self.absence(now() - timedelta(days=40))
         a_venir = self.absence(now() + timedelta(days=10))
         for _ in range(2):  # idempotent
-            call_command("effacer_donnees", stdout=mock.Mock())
+            call_command("erase_data", stdout=mock.Mock())
         self.assertEqual(set(Absence.objects.all()), {recente, a_venir})
         Instance.objects.update(durees_donnees={"absence_passee": 1})
-        call_command("effacer_donnees", stdout=mock.Mock())
+        call_command("erase_data", stdout=mock.Mock())
         self.assertEqual(set(Absence.objects.all()), {a_venir})
 
 
@@ -1612,7 +1612,7 @@ class EffacementAnciensOfficesTests(AffectationBase):
         Office.objects.filter(pk=recent.pk).update(note="garde", debut=now() - timedelta(days=31, hours=1), fin=now() - timedelta(days=31))
         Poste.objects.filter(office=recent).update(personne=self.ana)
         for _fois in range(2):  # idempotent
-            call_command("effacer_donnees", stdout=mock.Mock())
+            call_command("erase_data", stdout=mock.Mock())
         self.office.refresh_from_db(), recent.refresh_from_db()
         self.assertEqual(self.office.note, "")
         self.assertTrue(self.office.poste_set.exists())

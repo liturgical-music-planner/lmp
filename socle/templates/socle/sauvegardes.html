@@ -26,7 +26,7 @@
 <p>{% if reglage.frequence_jours == 1 %}{% translate "Une sauvegarde chaque jour, envoyée à tous les emplacements." %}{% else %}{% blocktranslate with f=reglage.frequence_jours %}Une sauvegarde tous les {{ f }} jours, envoyée à tous les emplacements.{% endblocktranslate %}{% endif %}</p>
 {% if reglage.cle and not suspension %}<form method="post" action="{% url 'reglages_sauvegardes_maintenant' %}">{% csrf_token %}<div class="actions"><button class="b plein">{% translate "Sauvegarder maintenant" %}</button></div></form>{% endif %}
 <p><a href="{% url 'reglages_sauvegardes_frequence' %}">{% translate "Changer la fréquence" %}</a>{% if reglage.cle and not suspension %} · <a href="{% url 'reglages_sauvegardes_phrase' %}">{% translate "Régénérer la phrase secrète" %}</a>{% endif %}</p>
-<p class="doux">{% translate "La restauration se fait en ligne de commande : voir « Sauvegardes et restauration » dans la documentation." %}</p>
+<p class="doux">{% translate "La restauration remplace toute la base et les fichiers : elle se fait en ligne de commande, sur le serveur, dans le dossier de compose.yaml." %} {% blocktranslate %}Copiez d'abord la commande de la sauvegarde voulue, affichée plus bas avec chaque sauvegarde. Puis arrêtez l'application (<code>docker compose stop app</code>), lancez la commande et redémarrez (<code>docker compose up -d</code>).{% endblocktranslate %} {% translate "Voir « Sauvegardes et restauration » dans la documentation." %}</p>
 </section>
 {% for e in emplacements %}
 <section class="carte champs"><h2>{{ e }}</h2>
@@ -36,7 +36,7 @@
 {% translate "Dernière réussite :" %} {% if e.reussie_le %}{{ e.reussie_le|date:"j F Y, H:i" }}{% else %}{% translate "aucune pour l'instant" %}{% endif %}<br>
 {% if e.conservation_jours %}{% blocktranslate with c=e.conservation_jours %}Conservation : {{ c }} jour(s){% endblocktranslate %}{% else %}{% translate "Conservation : toutes les sauvegardes sont gardées" %}{% endif %}</p>
 {% if e.erreur %}<p class="message error" role="status">{{ e.erreur }}</p>
-{% elif e.liste %}<details><summary>{% blocktranslate with n=e.liste|length %}Sauvegardes disponibles : {{ n }}{% endblocktranslate %}</summary><ul>{% for nom in e.liste %}<li>{{ nom }}</li>{% endfor %}</ul></details>
+{% elif e.liste %}<details><summary>{% blocktranslate with n=e.liste|length %}Sauvegardes disponibles : {{ n }}{% endblocktranslate %}</summary><ul>{% for nom, commande in e.liste %}<li>{{ nom }}<br><code>{{ commande }}</code></li>{% endfor %}</ul></details>
 {% else %}<p class="doux">{% translate "Aucune sauvegarde." %}</p>{% endif %}
 <div class="actions"><a class="b" href="{% url 'reglages_sauvegardes_destination' e.mode %}" aria-label="{% translate 'Modifier' %} : {{ e }}">{% translate "Modifier" %}</a> <a class="b" href="{% url 'reglages_sauvegardes_retirer' e.mode %}" aria-label="{% translate 'Retirer' %} : {{ e }}">{% translate "Retirer" %}</a></div>
 </section>

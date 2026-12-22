@@ -408,7 +408,7 @@ def etat(request, reglage):
         e.alerte = sauvegarde.alerte_emplacement(reglage, e)
         e.dossier = dropbox.separer(e.url)[1] if e.mode in ("dropbox", "google") else ""
         try:
-            e.liste = sauvegarde.lister(e)
+            e.liste = [(nom, sauvegarde.commande_restauration(nom, e.mode)) for nom in sauvegarde.lister(e)]
         except sauvegarde.ErreurSauvegarde as erreur:
             e.erreur = str(erreur)
     return page(
@@ -677,7 +677,7 @@ def phrase(request, reglage):
         elif sauvegarde.en_cours(reglage):
             form.add_error(None, _("Une sauvegarde est déjà en cours : réessayez quand elle sera finie."))
         else:
-            sauvegarde.lancer("--nouvelle-phrase", phrase=form.cleaned_data["phrase"])
+            sauvegarde.lancer("--new-passphrase", phrase=form.cleaned_data["phrase"])
             journaliser(request.user, _("Phrase secrète des sauvegardes changée") if reglage.cle else _("Phrase secrète des sauvegardes définie"), reglage, niveau=Journal.Niveau.WARNING)
             messages.success(request, _("Sauvegarde lancée avec cette phrase : elle sera en service dès que la sauvegarde aura réussi. Actualisez la page dans un instant."))
             return redirect("reglages_sauvegardes")

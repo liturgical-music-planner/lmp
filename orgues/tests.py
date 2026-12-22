@@ -1610,13 +1610,13 @@ class EffacementDemandesTests(OrguesBase):
     def admin(self):
         from django.core.management import call_command
 
-        call_command("creer_responsable", "admin@exemple.org", "--prenom=A", "--nom=B", stdout=mock.Mock())
+        call_command("create_admin", "admin@exemple.org", "--first-name=A", "--last-name=B", stdout=mock.Mock())
         self.entrer(Utilisateur.objects.get(email="admin@exemple.org"))
 
     def passe(self):
         from django.core.management import call_command
 
-        call_command("effacer_donnees", stdout=mock.Mock())
+        call_command("erase_data", stdout=mock.Mock())
 
     def test_supprimer_et_corriger_par_la_gestion(self):
         refusee = self.ancienne(5, refusee=True, traitee_le=now())

@@ -1,7 +1,7 @@
 """Durées de conservation des données personnelles et effacement automatique.
 
 Un module déclare ses durées avec `regle` et ses effacements avec `effacement` (voir `orgues.effacement`) :
-le panneau « Données personnelles » des réglages et la commande `effacer_donnees` les prennent tous.
+le panneau « Données personnelles » des réglages et la commande `erase_data` les prennent tous.
 """
 
 from datetime import timedelta

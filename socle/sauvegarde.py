@@ -15,6 +15,7 @@ import io
 import logging
 import os
 import re
+import shlex
 import shutil
 import socket
 import ssl
@@ -118,7 +119,7 @@ class Dechiffreur:
         self.entree, self.entete = entree, entree.read(ENTETE)
         cout = self.entete[len(MAGIE)] if len(self.entete) == ENTETE else 0
         if not self.entete.startswith(MAGIE) or not 1 <= cout <= 20:
-            raise ErreurSauvegarde(_("Ce fichier n'est pas une sauvegarde. Donnez un fichier « lmp-….sauvegarde » ; « python manage.py restaurer », sans argument, les liste."))
+            raise ErreurSauvegarde(_("Ce fichier n'est pas une sauvegarde. Donnez un fichier « lmp-….sauvegarde » ; « python manage.py restore », sans argument, les liste."))
         sel, alea = self.entete[-32:-16], self.entete[-16:]
         self.aes, self.rang, self.tampon, self.fini = _aes(deriver(phrase, sel, cout), alea), 0, bytearray(), False
         self.suivant = entree.read(BLOC + 16)
@@ -521,7 +522,7 @@ def lancer(*options, phrase=None):
     """Dans un processus à part : la page demandée n'attend pas, et gunicorn ne l'interrompt pas.
     La phrase passe par l'entrée standard : ni dans les arguments, ni sur le disque."""
     processus = subprocess.Popen(
-        [sys.executable, str(settings.BASE_DIR / "manage.py"), "sauvegarder", *options],
+        [sys.executable, str(settings.BASE_DIR / "manage.py"), "backup", *options],
         stdin=subprocess.PIPE if phrase else subprocess.DEVNULL, start_new_session=True,
     )
     if phrase:
@@ -532,7 +533,7 @@ def lancer(*options, phrase=None):
 def lancer_si_due():
     reglage = ReglageSauvegarde.objects.first()
     if reglage and est_due(reglage):
-        lancer("--si-due")
+        lancer("--if-due")
 
 
 def en_cours(reglage):
@@ -570,12 +571,17 @@ def archives_gardees():
     return sorted((Path(settings.MEDIA_ROOT) / ARCHIVE).glob("*"))
 
 
+def commande_restauration(nom, mode):
+    """À copier dans un terminal du serveur : le nom vient d'un emplacement distant, il est donc cité pour le shell."""
+    return f"docker compose run --rm app python manage.py restore {shlex.quote(nom)} --destination {mode}"
+
+
 def restauration_inachevee():
     """Ce qu'il faut faire après une restauration interrompue, ou None."""
     if not anciens_fichiers():
         return None
     archive = next(iter(archives_gardees()), "<sauvegarde>")
-    return _("Une restauration est en cours ou a été interrompue : aucune sauvegarde n'est faite en attendant. Si elle est interrompue, arrêtez l'application (docker compose stop app) et relancez-la jusqu'au bout : docker compose run --rm app python manage.py restaurer %s") % archive
+    return _("Une restauration est en cours ou a été interrompue : aucune sauvegarde n'est faite en attendant. Si elle est interrompue, arrêtez l'application (docker compose stop app) et relancez-la jusqu'au bout : docker compose run --rm app python manage.py restore %s") % archive
 
 
 def suspension():

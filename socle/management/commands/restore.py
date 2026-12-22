@@ -18,7 +18,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("sauvegarde", nargs="?", help="chemin d'un fichier, ou nom dans un des emplacements réglés")
-        parser.add_argument("--emplacement", choices=EmplacementSauvegarde.Mode.values, help="où prendre la sauvegarde, si elle est à plusieurs endroits")
+        parser.add_argument("--destination", choices=EmplacementSauvegarde.Mode.values, help="où prendre la sauvegarde, si elle est à plusieurs endroits")
 
     def handle(self, **options):
         for dossier in sauvegarde.anciens_fichiers():
@@ -30,7 +30,7 @@ class Command(BaseCommand):
             for archive in sauvegarde.archives_gardees():
                 self.stderr.write(self.reprise(archive))
         try:
-            self.restaurer(options["sauvegarde"], options["emplacement"])
+            self.restaurer(options["sauvegarde"], options["destination"])
         except sauvegarde.ErreurSauvegarde as e:
             raise CommandError(e)
         except (EOFError, KeyboardInterrupt):
@@ -38,7 +38,7 @@ class Command(BaseCommand):
             raise CommandError(f"Interrompu : les fichiers n'ont pas changé. Relancez la commande pour restaurer.{suite}")
 
     def reprise(self, archive):
-        return f"La sauvegarde est gardée sur le serveur. Pour reprendre : docker compose run --rm app python manage.py restaurer {archive}"
+        return f"La sauvegarde est gardée sur le serveur. Pour reprendre : docker compose run --rm app python manage.py restore {archive}"
 
     def disponibles(self, voulu):
         """{nom: emplacements}, la plus récente en premier. Un emplacement injoignable est signalé, sans cacher les autres."""
@@ -59,7 +59,7 @@ class Command(BaseCommand):
             except sauvegarde.ErreurSauvegarde as e:
                 echecs.append(f"{emplacement} : {e}")
         if len(echecs) == len(emplacements):
-            raise CommandError(" ; ".join(echecs) + "\nSinon, donnez le chemin d'un fichier : python manage.py restaurer /chemin/du/fichier.sauvegarde")
+            raise CommandError(" ; ".join(echecs) + "\nSinon, donnez le chemin d'un fichier : python manage.py restore /chemin/du/fichier.sauvegarde")
         for echec in echecs:
             self.stderr.write(echec)
         return dict(sorted(trouvees.items(), reverse=True))
@@ -72,7 +72,7 @@ class Command(BaseCommand):
         if not sys.stdin.isatty():
             raise CommandError(
                 "La restauration demande une confirmation et la phrase secrète au clavier, et il n'y a pas de terminal. Rien n'a changé.\n"
-                f"Relancez sans l'option -T, dans un terminal : docker compose run --rm app python manage.py restaurer {voulue}"
+                f"Relancez sans l'option -T, dans un terminal : docker compose run --rm app python manage.py restore {voulue}"
             )
         with sauvegarde.restauration_unique():
             self.remplacer(voulue, voulu)
@@ -87,9 +87,9 @@ class Command(BaseCommand):
                 if voulu or not chemin.is_file():
                     emplacement, *autres = self.disponibles(voulu).get(voulue) or [None]
                     if not emplacement:
-                        raise CommandError(f"Sauvegarde introuvable : {voulue}. Lancez « python manage.py restaurer » sans argument pour les lister, ou donnez le chemin d'un fichier.")
+                        raise CommandError(f"Sauvegarde introuvable : {voulue}. Lancez « python manage.py restore » sans argument pour les lister, ou donnez le chemin d'un fichier.")
                     if autres:
-                        ailleurs = f"\nLa même sauvegarde existe ailleurs : python manage.py restaurer {voulue} --emplacement {autres[0].mode}"
+                        ailleurs = f"\nLa même sauvegarde existe ailleurs : python manage.py restore {voulue} --destination {autres[0].mode}"
                     self.stdout.write(f"Sauvegarde prise dans : {emplacement}.")
                     chemin = Path(travail) / voulue
                     with sauvegarde._erreurs():
@@ -110,7 +110,7 @@ class Command(BaseCommand):
             ReglageSauvegarde.objects.update(en_cours_depuis=None)  # la sauvegarde a été prise verrou posé
             # a_vider est périmé : des sauvegardes plus récentes seraient effacées.
             EmplacementSauvegarde.objects.update(a_vider=False, acces_partage=True)
-            call_command("effacer_donnees", stdout=self.stdout)
+            call_command("erase_data", stdout=self.stdout)
         except (Exception, KeyboardInterrupt) as e:
             raise CommandError(
                 f"La base et les fichiers de la sauvegarde sont en place, mais leur mise à jour n'est pas finie ({type(e).__name__} : {e}).\n"
