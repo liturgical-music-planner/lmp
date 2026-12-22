@@ -707,6 +707,8 @@ class EmplacementSauvegarde(models.Model):
         LOCAL = "local", _("Dossier du serveur")
         NEXTCLOUD = "nextcloud", _("Nextcloud")
         WEBDAV = "webdav", _("WebDAV")
+        KDRIVE = "kdrive", _("kDrive (Infomaniak)")
+        PCLOUD = "pcloud", _("pCloud")
 
     mode = models.CharField(_("mode"), max_length=10, choices=Mode.choices, unique=True)
     conservation_jours = models.PositiveSmallIntegerField(_("conservation (jours, 0 : tout garder)"), default=30)

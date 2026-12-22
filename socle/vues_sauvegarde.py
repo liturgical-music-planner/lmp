@@ -3,6 +3,7 @@
 import secrets
 import time
 from functools import wraps
+from urllib.parse import quote, unquote, urlsplit
 
 from django import forms
 from django.contrib import messages
@@ -27,6 +28,29 @@ ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # sans i, l, o, 0, 1 : la phrase s
 
 ETAT_NEUF = {"reussie_le": None, "echec_le": None, "echec": "", "a_vider": False}  # autre dossier : l'état de l'ancien n'y vaut rien
 ATTENTE = "nextcloud"  # clé de session : la demande de connexion en cours, jamais montrée
+DOSSIER = "lmp-backup"
+
+
+def partage():
+    return _("Ce dossier contient déjà des sauvegardes. Si une autre installation de l'application s'en sert, chacune effacera les sauvegardes de l'autre : choisissez alors un autre dossier. S'il s'agit des vôtres (réinstallation, par exemple), cochez la case et validez de nouveau.")
+
+
+class DossierField(forms.CharField):
+    """Nom de dossier, sous-dossiers permis, sans les barres du début et de la fin."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("label", gettext_lazy("Dossier des sauvegardes"))
+        kwargs.setdefault("help_text", gettext_lazy("Créé s'il n'existe pas. Pour un sous-dossier, séparez par « / » : musique/sauvegardes. Un dossier par installation."))
+        super().__init__(max_length=100, **kwargs)
+
+    def clean(self, value):
+        morceaux = [m.strip() for m in super().clean(value).strip().strip("/").split("/")]
+        if any(m in ("", ".", "..") or not m.isprintable() or set(m) & set('\\:*?"<>|') for m in morceaux):
+            raise forms.ValidationError(_('Nom de dossier refusé. Évitez les caractères \\ : * ? " < > |, les barres doublées et les noms « . » ou « .. ». Par exemple : lmp-backup.'))
+        dossier = "/".join(morceaux)
+        if len(quote(dossier)) > 300:
+            raise forms.ValidationError(_("Nom de dossier trop long : raccourcissez-le."))
+        return dossier
 
 
 class EmplacementForm(MotDePasseForm):
@@ -56,15 +80,33 @@ class EmplacementForm(MotDePasseForm):
         essai = EmplacementSauvegarde(mode=self.actuel.mode, **{"mot_de_passe": self.actuel.mot_de_passe} | self.valeurs)
         try:
             sauvegarde.verifier_destination(essai)
+            # Seulement pour un autre dossier que celui déjà utilisé, sur un autre serveur que celui-ci.
+            occupe = (essai.mode != "local" and essai.url.rstrip("/") != self.actuel.url.rstrip("/")
+                      and not donnees["partager"] and sauvegarde.lister(essai))
         except sauvegarde.ErreurSauvegarde as e:
             raise forms.ValidationError(_("L'essai a échoué, rien n'a été enregistré : %s") % e)
+        if occupe:
+            self.fields["partager"].widget = forms.CheckboxInput()
+            raise forms.ValidationError(partage())
         return donnees
 
     def enregistrer(self):
         EmplacementSauvegarde.objects.update_or_create(mode=self.actuel.mode, defaults=self.valeurs)
 
 
-class WebDAVForm(EmplacementForm):
+class DistantForm(EmplacementForm):
+    """Sur un autre serveur : la case de partage ne se montre que si le dossier choisi contient déjà des sauvegardes."""
+
+    partager = forms.BooleanField(label=gettext_lazy("Utiliser quand même ce dossier, qui contient déjà des sauvegardes"), required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.data.get("partager") == "on":
+            self.fields["partager"].widget = forms.CheckboxInput()
+
+
+class WebDAVForm(DistantForm):
+    field_order = ["url", "identifiant", "mot_de_passe_destination", "conservation_jours", "partager", "mot_de_passe"]
     url = forms.URLField(label=gettext_lazy("Adresse du dossier (https)"), max_length=500, assume_scheme="https",
                          help_text=gettext_lazy("Le dossier doit déjà exister."))
     identifiant = forms.CharField(label=gettext_lazy("Identifiant du compte WebDAV"), max_length=200)
@@ -85,29 +127,89 @@ class WebDAVForm(EmplacementForm):
         if secret := donnees["mot_de_passe_destination"]:
             valeurs["mot_de_passe"] = chiffrer(secret)
         elif not meme:  # un mot de passe enregistré ne part jamais vers une autre adresse
-            raise forms.ValidationError(_("L'adresse ou l'identifiant a changé : saisissez aussi le mot de passe du compte WebDAV."))
+            raise forms.ValidationError(_("L'adresse, le dossier ou l'identifiant a changé : saisissez aussi le mot de passe du stockage en ligne."))
         if not meme:
             valeurs |= ETAT_NEUF
         return valeurs
 
 
-class NextcloudForm(EmplacementForm):
+class SimplifieForm(WebDAVForm):
+    """WebDAV d'un service connu : l'adresse se déduit de quelques champs."""
+
+    url = None
+    dossier = DossierField()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        parties = urlsplit(self.actuel.url)
+        self.initial["dossier"] = unquote(parties.path.strip("/")) or DOSSIER
+        if parties.hostname:
+            self.initial |= self.depuis(parties.hostname)
+
+    def connexion(self, donnees):
+        return super().connexion(donnees | {"url": f"https://{self.hote(donnees)}/{quote(donnees['dossier'])}"})
+
+
+class KDriveForm(SimplifieForm):
+    numero = forms.RegexField(
+        r"^[0-9]{1,20}\Z", label=gettext_lazy("Numéro de votre kDrive"),
+        help_text=gettext_lazy("Ouvrez kDrive dans le navigateur : c'est le nombre qui suit « /drive/ » dans la barre d'adresse."),
+        error_messages={"invalid": gettext_lazy("Saisissez seulement le numéro, en chiffres.")},
+    )
+    identifiant = forms.EmailField(label=gettext_lazy("E-mail de votre compte Infomaniak"), max_length=200)
+    mot_de_passe_destination = forms.CharField(
+        label=gettext_lazy("Mot de passe d'application Infomaniak"), widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+    field_order = ["numero", "dossier", "identifiant", "mot_de_passe_destination", "conservation_jours", "partager", "mot_de_passe"]
+
+    def depuis(self, hote):
+        return {"numero": hote.partition(".")[0]}
+
+    def hote(self, donnees):
+        return f"{donnees['numero']}.connect.kdrive.infomaniak.com"
+
+
+class PCloudForm(SimplifieForm):
+    region = forms.ChoiceField(
+        label=gettext_lazy("Région de votre compte pCloud"),
+        choices=[("ewebdav.pcloud.com", gettext_lazy("Europe")), ("webdav.pcloud.com", gettext_lazy("États-Unis"))],
+    )
+    identifiant = forms.EmailField(label=gettext_lazy("E-mail de votre compte pCloud"), max_length=200)
+    mot_de_passe_destination = forms.CharField(
+        label=gettext_lazy("Mot de passe de votre compte pCloud"), widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+    field_order = ["region", "dossier", "identifiant", "mot_de_passe_destination", "conservation_jours", "partager", "mot_de_passe"]
+
+    def depuis(self, hote):
+        return {"region": hote}
+
+    def hote(self, donnees):
+        return donnees["region"]
+
+
+class NextcloudForm(DistantForm):
     """L'adresse seule : l'accès s'obtient sur la page de Nextcloud (`attente`). Déjà raccordé, seule la conservation change ici."""
 
     url = forms.URLField(label=gettext_lazy("Adresse de votre Nextcloud (https)"), max_length=300, assume_scheme="https",
                          help_text=gettext_lazy("Par exemple https://nuage.exemple.org ou https://exemple.org/nextcloud."))
     reconnecter = forms.BooleanField(label=gettext_lazy("Me connecter de nouveau à Nextcloud (accès refusé, ou autre compte)"), required=False)
-    field_order = ["url", "conservation_jours", "reconnecter", "mot_de_passe"]
+    dossier = DossierField()
+    field_order = ["url", "dossier", "conservation_jours", "reconnecter", "partager", "mot_de_passe"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if self.actuel.url:
             self.initial["url"] = nextcloud.racine(self.actuel.url)
+            self.initial["dossier"] = nextcloud.separer(self.actuel.url)[1]
         else:
+            self.initial["dossier"] = DOSSIER
             del self.fields["reconnecter"]
 
     def connexion(self, donnees):
-        return {"url": self.actuel.url, "identifiant": self.actuel.identifiant}
+        valeurs = {"url": self.actuel.url, "identifiant": self.actuel.identifiant}
+        if donnees["dossier"] != self.initial["dossier"]:
+            valeurs |= {"url": f"{nextcloud.separer(self.actuel.url)[0]}/{quote(donnees['dossier'])}"} | ETAT_NEUF
+        return valeurs
 
     def clean(self):
         donnees = self.cleaned_data
@@ -116,7 +218,7 @@ class NextcloudForm(EmplacementForm):
         try:
             if self.actuel.url and not donnees["reconnecter"] and nextcloud.racine(donnees["url"]) == self.initial["url"]:
                 return super().clean()
-            self.attente = nextcloud.demander(donnees["url"]) | {"conservation_jours": donnees["conservation_jours"]}
+            self.attente = nextcloud.demander(donnees["url"]) | {n: donnees[n] for n in ("conservation_jours", "dossier", "partager")}
         except sauvegarde.ErreurSauvegarde as e:
             raise forms.ValidationError(_("La connexion n'a pas pu commencer, rien n'a été enregistré : %s") % e)
         return donnees
@@ -127,6 +229,8 @@ MODES = {
     "local": (EmplacementForm, gettext_lazy("Un dossier du serveur, choisi à l'installation : rien d'autre à préparer. Attention : une panne du serveur emporterait aussi ces sauvegardes. Ajoutez si possible un second emplacement ailleurs.")),
     "nextcloud": (NextcloudForm, gettext_lazy("Votre espace Nextcloud, sur un autre serveur. Vous donnez son adresse, puis vous vous connectez sur sa page : aucun mot de passe Nextcloud à saisir ici. Un dossier réservé aux sauvegardes y est créé.")),
     "webdav": (WebDAVForm, gettext_lazy("Un espace de stockage en ligne, sur un autre serveur, joint par son adresse WebDAV. Pour Nextcloud, choisissez plutôt « Nextcloud » : c'est plus simple.")),
+    "kdrive": (KDriveForm, gettext_lazy("Le stockage en ligne d'Infomaniak. Créez d'abord un mot de passe d'application dans votre compte Infomaniak. Une offre payante peut être nécessaire.")),
+    "pcloud": (PCloudForm, gettext_lazy("Le stockage en ligne pCloud. Une offre payante peut être nécessaire.")),
 }
 
 
@@ -273,9 +377,22 @@ def nextcloud_connexion(request, reglage):
     demande = request.session.get(ATTENTE)
     recommencer = redirect("reglages_sauvegardes_destination", mode="nextcloud")
     if not demande or time.time() - demande["heure"] > nextcloud.DUREE:
-        request.session.pop(ATTENTE, None)
+        perimee = request.session.pop(ATTENTE, None)
+        if perimee and "recu" in perimee:
+            nextcloud.revoquer(EmplacementSauvegarde(mode="nextcloud", **perimee["recu"]))
         messages.error(request, _("Aucune demande de connexion en cours, ou elle a expiré : recommencez."))
         return recommencer
+    if "recu" in demande:  # accès obtenu : le dossier contient des sauvegardes, à confirmer
+        nouveau = EmplacementSauvegarde(mode="nextcloud", **demande["recu"])
+        if "annuler" in request.POST:
+            del request.session[ATTENTE]
+            if not nextcloud.revoquer(nouveau):
+                messages.warning(request, nextcloud.avis_revocation())
+            return recommencer
+        if request.POST.get("partager"):
+            del request.session[ATTENTE]
+            return _garder_nextcloud(request, reglage, nouveau, demande)
+        return etape(request, None, 2, _("Ce dossier est déjà utilisé"), reglage, partage=partage(), bouton=_("Enregistrer"))
     if request.method == "POST":
         try:
             nouveau = nextcloud.recevoir(demande)
@@ -287,22 +404,30 @@ def nextcloud_connexion(request, reglage):
             return redirect("reglages_sauvegardes_nextcloud")
         del request.session[ATTENTE]  # Nextcloud ne donne l'accès qu'une fois
         try:
-            nextcloud.raccorder(nouveau)
+            occupe = nextcloud.raccorder(nouveau, demande["dossier"])
         except sauvegarde.ErreurSauvegarde as e:
             messages.error(request, _("L'essai a échoué, rien n'a été enregistré : %s") % e)
             return recommencer
         ancien = EmplacementSauvegarde.objects.filter(mode="nextcloud").first()
-        valeurs = {n: getattr(nouveau, n) for n in ("url", "identifiant", "mot_de_passe")} | {"conservation_jours": demande["conservation_jours"]}
-        if not ancien or ancien.url != nouveau.url:
-            valeurs |= ETAT_NEUF
-        EmplacementSauvegarde.objects.update_or_create(mode="nextcloud", defaults=valeurs)
-        messages.success(request, _("%s : essai réussi, emplacement enregistré.") % nouveau)
-        if ancien and sauvegarde.suspension():
-            messages.warning(request, _("Ancien accès : %s") % acces_garde())
-        elif ancien and not nextcloud.revoquer(ancien):
-            messages.warning(request, _("Ancien accès : %s") % nextcloud.avis_revocation())
-        return redirect("reglages_sauvegardes" if reglage.cle else "reglages_sauvegardes_phrase")
+        if occupe and not demande["partager"] and not (ancien and ancien.url == nouveau.url):
+            request.session[ATTENTE] = demande | {"recu": {n: getattr(nouveau, n) for n in ("url", "identifiant", "mot_de_passe")}}
+            return redirect("reglages_sauvegardes_nextcloud")
+        return _garder_nextcloud(request, reglage, nouveau, demande)
     return etape(request, None, 2, _("Autoriser l'application dans Nextcloud"), reglage, connexion=demande["connexion"], bouton=_("J'ai autorisé, vérifier"))
+
+
+def _garder_nextcloud(request, reglage, nouveau, demande):
+    ancien = EmplacementSauvegarde.objects.filter(mode="nextcloud").first()
+    valeurs = {n: getattr(nouveau, n) for n in ("url", "identifiant", "mot_de_passe")} | {"conservation_jours": demande["conservation_jours"]}
+    if not ancien or ancien.url != nouveau.url:
+        valeurs |= ETAT_NEUF
+    EmplacementSauvegarde.objects.update_or_create(mode="nextcloud", defaults=valeurs)
+    messages.success(request, _("%s : essai réussi, emplacement enregistré.") % nouveau)
+    if ancien and sauvegarde.suspension():
+        messages.warning(request, _("Ancien accès : %s") % acces_garde())
+    elif ancien and not nextcloud.revoquer(ancien):
+        messages.warning(request, _("Ancien accès : %s") % nextcloud.avis_revocation())
+    return redirect("reglages_sauvegardes" if reglage.cle else "reglages_sauvegardes_phrase")
 
 
 @sensitive_post_parameters()

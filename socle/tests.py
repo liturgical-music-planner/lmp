@@ -3390,7 +3390,7 @@ class EcransSauvegardeTests(BaseSauvegarde):
         self.assertContains(self.client.get(reverse("reglages_general")), "Les sauvegardes ne sont pas")
         self.assertRedirects(self.client.get(reverse("reglages_sauvegardes_phrase")), reverse("reglages_sauvegardes_ajouter"))
         choix = self.client.get(reverse("reglages_sauvegardes_ajouter"))
-        for mode in ("local", "nextcloud", "webdav"):
+        for mode in ("local", "nextcloud", "webdav", "kdrive", "pcloud"):
             self.assertContains(choix, reverse("reglages_sauvegardes_destination", args=[mode]))
         self.assertEqual(self.client.get(reverse("reglages_sauvegardes_destination", args=["inconnu"])).status_code, 404)
         page = self.client.get(reverse("reglages_sauvegardes_destination", args=["local"]))
@@ -3445,7 +3445,7 @@ class EcransSauvegardeTests(BaseSauvegarde):
         champs = {"url": "https://nuage.exemple.org/d", "identifiant": "a", "mot_de_passe_destination": "secret-distant"}
         with mock.patch.object(sauvegarde, "verifier_destination", side_effect=sauvegarde.ErreurSauvegarde("refus")):
             self.assertContains(self.poster("destination", "webdav", **champs), "refus")
-        with mock.patch.object(sauvegarde, "verifier_destination"):
+        with mock.patch.object(sauvegarde, "verifier_destination"), mock.patch.object(sauvegarde, "lister", return_value=[]):
             self.poster("destination", "webdav", **champs)
             # Autre adresse : le mot de passe enregistré n'y est pas envoyé.
             autre = champs | {"url": "https://ailleurs.exemple.org/", "mot_de_passe_destination": ""}
@@ -3555,6 +3555,58 @@ class EcransSauvegardeTests(BaseSauvegarde):
             self.assertRedirects(self.client.get(reverse("reglages_sauvegardes_phrase")), reverse("reglages_sauvegardes"))
 
 
+class ServicesWebDAVTests(BaseSauvegarde):
+    """kDrive, pCloud et WebDAV : formulaires, création du dossier, dossier déjà occupé."""
+
+    def setUp(self):
+        super().setUp()
+        self.entrer(self.admin)
+        self.demandes, self.dossiers, self.contenu = [], set(), ""
+        reseau = mock.patch("urllib.request.OpenerDirector.open", side_effect=self.repondre)
+        reseau.start()
+        self.addCleanup(reseau.stop)
+
+    def repondre(self, demande, timeout):
+        url = demande.full_url
+        self.demandes.append((demande.method, url))
+        if demande.method == "MKCOL":
+            parent = url.rstrip("/").rsplit("/", 1)[0] + "/"
+            if url in self.dossiers:
+                raise FauxNextcloud.erreur(405)
+            if parent.count("/") > 3 and parent not in self.dossiers:
+                raise FauxNextcloud.erreur(409)
+            self.dossiers.add(url)
+        if demande.method == "PROPFIND":
+            return BytesIO(f'<d:multistatus xmlns:d="DAV:"><d:href>{self.contenu}</d:href></d:multistatus>'.encode())
+        return BytesIO()
+
+    def test_kdrive_et_pcloud(self):
+        champs = {"identifiant": "ana@exemple.org", "mot_de_passe_destination": "secret", "dossier": "a/b"}
+        self.assertContains(self.poster("destination", "kdrive", numero="12.evil.org/", **champs), "en chiffres")
+        self.assertEqual(self.demandes, [])
+        self.poster("destination", "kdrive", numero="123", **champs)
+        self.poster("destination", "pcloud", region="ewebdav.pcloud.com", **champs)
+        self.assertEqual(
+            {e.mode: e.url for e in EmplacementSauvegarde.objects.all()},
+            {"kdrive": "https://123.connect.kdrive.infomaniak.com/a/b", "pcloud": "https://ewebdav.pcloud.com/a/b"},
+        )
+        self.assertIn("https://ewebdav.pcloud.com/a/", self.dossiers)
+        page = self.client.get(reverse("reglages_sauvegardes_destination", args=["kdrive"]))
+        self.assertEqual((page.context["form"]["numero"].value(), page.context["form"]["dossier"].value()), ("123", "a/b"))
+        self.assertNotContains(page, "secret")
+
+    def test_webdav_dossier_occupe(self):
+        champs = {"url": "https://nuage.exemple.org/d", "identifiant": "u", "mot_de_passe_destination": "secret"}
+        self.contenu = "/d/lmp-20260101-000000.sauvegarde"
+        page = self.poster("destination", "webdav", **champs)
+        self.assertContains(page, "contient déjà des sauvegardes")
+        self.assertNotContains(page, "des sauvegardes :")
+        self.assertFalse(EmplacementSauvegarde.objects.exists())
+        self.poster("destination", "webdav", **champs, partager="on")
+        self.assertEqual(self.poster("destination", "webdav", **champs | {"mot_de_passe_destination": ""}).status_code, 302)
+        self.assertNotIn("MKCOL", [m for m, _u in self.demandes])
+
+
 class FauxNextcloud:
     """Nextcloud sous un sous-dossier, à la place du réseau. Le nom de connexion y diffère de l'identifiant du compte."""
 
@@ -3563,6 +3615,7 @@ class FauxNextcloud:
 
     def __init__(self):
         self.autorise, self.acces, self.revoques, self.demandes, self.pannes = False, [], [], [], {}
+        self.contenu = ""  # sauvegarde déjà dans le dossier
         self.annonce = {"login": self.ADRESSE + "/login/v2/flow/abc", "endpoint": self.ADRESSE + "/login/v2/poll", "server": self.ADRESSE}
 
     def __call__(self, demande, timeout):
@@ -3589,9 +3642,9 @@ class FauxNextcloud:
         if chemin == "/nuage/ocs/v2.php/core/apppassword" and demande.method == "DELETE":
             self.revoques.append(secret)
             return BytesIO(b"{}")
-        assert chemin.startswith("/nuage/remote.php/dav/files/ana%20b/musique-liturgique-"), chemin
+        assert chemin.startswith("/nuage/remote.php/dav/files/ana%20b/"), chemin
         if demande.method == "PROPFIND":
-            return BytesIO(b'<d:multistatus xmlns:d="DAV:"/>')
+            return BytesIO(f'<d:multistatus xmlns:d="DAV:"><d:href>{self.contenu}</d:href></d:multistatus>'.encode())
         return BytesIO()
 
     @staticmethod
@@ -3613,7 +3666,7 @@ class NextcloudTests(BaseSauvegarde):
         self.addCleanup(reseau.stop)
 
     def commencer(self, **champs):
-        return self.poster("destination", "nextcloud", **{"url": self.nuage.ADRESSE + "/"} | champs)
+        return self.poster("destination", "nextcloud", **{"url": self.nuage.ADRESSE + "/", "dossier": "lmp-backup"} | champs)
 
     def verifier(self):
         return self.client.post(reverse("reglages_sauvegardes_nextcloud"), follow=True)
@@ -3623,15 +3676,41 @@ class NextcloudTests(BaseSauvegarde):
         self.nuage.autorise = True
         return self.verifier()
 
-    def test_dossier_selon_l_hote_et_le_port(self):
-        for url, dossier in (("https://lmp.exemple.org", "lmp.exemple.org"), ("https://lmp.exemple.org:8443", "lmp.exemple.org-8443")):
-            with self.subTest(url), override_settings(URL_PUBLIQUE=url):
-                self.raccorder(**({"reconnecter": "on"} if EmplacementSauvegarde.objects.exists() else {}))
-                self.assertTrue(EmplacementSauvegarde.objects.get().url.endswith(f"/musique-liturgique-{dossier}"))
+    def test_dossier_au_choix(self):
+        self.assertContains(self.client.get(reverse("reglages_sauvegardes_destination", args=["nextcloud"])), 'value="lmp-backup"')
+        for refuse in ("a/../b", "a//b", "..", "a:b", "x\\y"):
+            with self.subTest(refuse):
+                self.assertContains(self.commencer(dossier=refuse), "Nom de dossier refusé")
+        self.assertEqual(self.nuage.demandes, [])
+        self.raccorder(dossier="/Musique liturgique/copies/")
+        e = EmplacementSauvegarde.objects.get()
+        self.assertTrue(e.url.endswith("/files/ana%20b/Musique%20liturgique/copies"))
+        self.assertEqual(nextcloud.separer(e.url)[1], "Musique liturgique/copies")
+        # Changer de dossier sans se reconnecter ; occupé, il faut cocher la case.
+        self.nuage.contenu = "/x/lmp-20260101-000000.sauvegarde"
+        page = self.commencer(dossier="autre")
+        self.assertContains(page, "contient déjà des sauvegardes")
+        self.assertContains(page, 'type="checkbox" name="partager"')
+        self.assertEqual(EmplacementSauvegarde.objects.get().url, e.url)
+        self.commencer(dossier="autre", partager="on")
+        self.assertTrue(EmplacementSauvegarde.objects.get().url.endswith("/ana%20b/autre"))
+        self.assertEqual(len(self.nuage.acces), 1)
+
+    def test_dossier_occupe_a_la_connexion(self):
+        self.nuage.contenu = "/x/lmp-20260101-000000.sauvegarde"
+        self.assertContains(self.raccorder(), "contient déjà des sauvegardes")
+        self.assertFalse(EmplacementSauvegarde.objects.exists())
+        self.client.post(reverse("reglages_sauvegardes_nextcloud"), {"annuler": "1"})
+        self.assertEqual(self.nuage.revoques, ["acces-secret-1"])
+        self.raccorder()
+        self.client.post(reverse("reglages_sauvegardes_nextcloud"), {"partager": "on"})
+        self.assertEqual(dechiffrer(EmplacementSauvegarde.objects.get().mot_de_passe), "acces-secret-2")
+        # Le même dossier, à la reconnexion : rien à confirmer.
+        self.assertContains(self.raccorder(reconnecter="on"), "essai réussi")
 
     def test_parcours_complet(self):
         page = self.client.get(reverse("reglages_sauvegardes_destination", args=["nextcloud"]))
-        self.assertEqual(list(page.context["form"].fields), ["url", "conservation_jours", "mot_de_passe"])
+        self.assertEqual(list(page.context["form"].fields), ["url", "dossier", "conservation_jours", "partager", "mot_de_passe"])
         self.assertContains(self.commencer(mot_de_passe="faux"), "Mot de passe incorrect.")
         self.assertEqual(self.nuage.demandes, [])
         self.assertRedirects(self.commencer(conservation_jours=12), reverse("reglages_sauvegardes_nextcloud"))
@@ -3646,7 +3725,7 @@ class NextcloudTests(BaseSauvegarde):
         self.assertRedirects(fin, reverse("reglages_sauvegardes_phrase"))
         self.assertContains(fin, "essai réussi")
         e = EmplacementSauvegarde.objects.get()
-        self.assertTrue(e.url.startswith(self.nuage.ADRESSE + "/remote.php/dav/files/ana%20b/musique-liturgique-"))
+        self.assertTrue(e.url.endswith("/remote.php/dav/files/ana%20b/lmp-backup"))
         self.assertEqual((e.mode, e.identifiant, e.conservation_jours, dechiffrer(e.mot_de_passe)), ("nextcloud", "ana@exemple.org", 12, "acces-secret-1"))
         self.assertEqual([m for m, u in self.nuage.demandes if "/dav/" in u][:4], ["MKCOL", "PUT", "MOVE", "DELETE"])
         self.assertEqual(self.nuage.revoques, [])

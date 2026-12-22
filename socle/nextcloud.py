@@ -10,9 +10,8 @@ import time
 import urllib.error
 import urllib.request
 from contextlib import contextmanager
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
-from django.conf import settings
 from django.utils.translation import gettext as _
 
 from . import sauvegarde
@@ -107,8 +106,15 @@ def recevoir(demande):
         return emplacement
 
 
-def raccorder(emplacement):
-    """Trouve le dossier du compte et y fait l'essai. En cas d'échec, l'accès reçu est révoqué : rien ne reste chez Nextcloud."""
+def separer(url):
+    """Adresse d'un dossier enregistré : (adresse des fichiers du compte, dossier lisible)."""
+    debut, fichiers, reste = url.partition(FICHIERS)
+    compte, _barre, dossier = reste.partition("/")
+    return debut + fichiers + compte, unquote(dossier)
+
+
+def raccorder(emplacement, dossier):
+    """Trouve le compte, y crée le dossier et y fait l'essai. Vrai si des sauvegardes s'y trouvent déjà. En cas d'échec, l'accès reçu est révoqué : rien ne reste chez Nextcloud."""
     try:
         with _erreurs():
             serveur = racine(_meme_serveur(emplacement.url, emplacement.serveur))
@@ -116,18 +122,18 @@ def raccorder(emplacement):
             compte = json.loads(_appel("GET", quote(serveur, safe=":/%[]") + "/ocs/v1.php/cloud/user?format=json", acces=acces))["ocs"]["data"]["id"]
             if not compte or not isinstance(compte, str):
                 raise ValueError
-            # L'adresse de l'instance, port compris, dans celui du dossier : deux instances sur un même compte effaceraient sinon leurs sauvegardes.
-            dossier = f"musique-liturgique-{urlsplit(settings.URL_PUBLIQUE).netloc.lower().replace(':', '-')}"
-            url = f"{serveur}{FICHIERS}{quote(compte, safe='')}/{dossier}"
+            url = f"{serveur}{FICHIERS}{quote(compte, safe='')}/{quote(dossier)}"
             if len(url) > 500 or len(emplacement.identifiant) > 200:  # tailles des colonnes
                 raise ValueError
         essai = EmplacementSauvegarde(mode="nextcloud", url=url, identifiant=emplacement.identifiant, mot_de_passe=emplacement.mot_de_passe)
         sauvegarde.verifier_destination(essai)
+        occupe = bool(sauvegarde.lister(essai))
     except ErreurSauvegarde as e:
         if not revoquer(emplacement):
             raise ErreurSauvegarde(f"{e}. {avis_revocation()}") from e
         raise
     emplacement.url = url
+    return occupe
 
 
 def revoquer(emplacement):

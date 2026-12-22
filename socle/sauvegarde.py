@@ -8,6 +8,7 @@ et de l'aléa ; le nonce porte le rang du bloc et « dernier bloc » : troncatur
 """
 
 import base64
+import copy
 import fcntl
 import http.client
 import io
@@ -188,13 +189,20 @@ class WebDAV:
         try:
             self._demande("MKCOL").close()
         except urllib.error.HTTPError as e:
-            if e.code != 405:  # 405 : le dossier existe déjà
+            if e.code == 405:  # le dossier existe déjà
+                return
+            parent = self.url.rstrip("/").rsplit("/", 1)[0] + "/"
+            if e.code != 409 or urlsplit(self.url).path == "/":  # 409 : le dossier parent manque
                 raise
+            dessus = copy.copy(self)
+            dessus.url = parent
+            dessus.creer()
+            self._demande("MKCOL").close()
 
     def noms(self):
         with self._demande("PROPFIND", Depth="1") as reponse:
             arbre = ElementTree.fromstring(reponse.read())
-        return [unquote(e.text.rstrip("/")).rsplit("/", 1)[-1] for e in arbre.iter("{DAV:}href")]
+        return [unquote(e.text.rstrip("/")).rsplit("/", 1)[-1] for e in arbre.iter("{DAV:}href") if e.text]
 
     def envoyer(self, chemin, nom):
         partiel = f"{nom}.partiel"
@@ -218,7 +226,7 @@ class WebDAV:
 def destination(emplacement):
     if emplacement.mode == "local":
         return Local()
-    if emplacement.mode in ("nextcloud", "webdav"):
+    if emplacement.mode in ("nextcloud", "webdav", "kdrive", "pcloud"):
         mot_de_passe = dechiffrer(emplacement.mot_de_passe)
         if mot_de_passe is None:
             raise ErreurSauvegarde(_("Le mot de passe de la destination est à saisir de nouveau dans Réglages › Sauvegardes."))
@@ -272,7 +280,7 @@ def verifier_destination(emplacement):
     """Écrit puis efface un petit fichier : à appeler avant d'enregistrer les réglages."""
     with _erreurs(), tempfile.NamedTemporaryFile() as essai:
         cible = destination(emplacement)
-        if emplacement.mode == "nextcloud":  # dossier choisi par l'application, voir `nextcloud.raccorder()`
+        if emplacement.mode in ("nextcloud", "kdrive", "pcloud"):  # pour ceux-là, le dossier est créé s'il manque
             cible.creer()
         essai.write(b"essai")
         essai.flush()
