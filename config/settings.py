@@ -54,6 +54,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "socle.demo.consultation_seulement",
+    "socle.fuseau.activer_fuseau",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -120,7 +121,7 @@ LOGOUT_REDIRECT_URL = "connexion"
 PASSWORD_RESET_TIMEOUT = 3 * 24 * 3600  # liens d'activation et de réinitialisation : 3 jours
 
 LANGUAGE_CODE = "fr"
-TIME_ZONE = environ.get("FUSEAU", "Europe/Paris")
+TIME_ZONE = "Europe/Paris"  # avant la base ; le fuseau réglé est activé par socle.fuseau
 USE_I18N = True
 USE_TZ = True
 LOCALE_PATHS = [BASE_DIR / "locale"]

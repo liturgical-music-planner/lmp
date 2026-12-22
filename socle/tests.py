@@ -49,7 +49,8 @@ from planning.acces import creer
 from planning.models import Autorisation, Lien, Absence, Celebration, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
 from repertoire.models import Chant, Moment, Partition, Programme, Recueil, Reference, Temps
 
-from .apps import MAITRE, NOUVEAUX, TECHNIQUE, separer_reglages
+from .apps import MAITRE, NOUVEAUX, TECHNIQUE, installer, separer_reglages
+from .fuseau import activer_fuseau
 from .emails import ETATS, MODELES, apercu, composer, envoyer, envoyer_compte, lien_valide, mail_configure, reglages, rendre, verifier_html
 from django.core.mail.backends import smtp
 
@@ -2076,7 +2077,7 @@ class DurcissementTests(Base):
         admin = self.compte("chef@exemple.org")
         Utilisateur.objects.filter(pk=admin.pk).update(is_superuser=True)
         self.entrer(admin)
-        self.client.post(reverse("reglages_general"), champs | {"double_auth": "tous"})
+        self.client.post(reverse("reglages_general"), champs | {"double_auth": "tous", "fuseau": "Europe/Paris"})
         self.assertEqual(Instance.objects.get().double_auth, "tous")
 
 
@@ -3224,7 +3225,8 @@ class PageServeurEmailTests(Base):
         self.url = reverse("reglages_serveur_email")
 
     def poster(self, **champs):
-        return self.client.post(self.url, {"hote": "smtp.exemple.org", "port": 587, "identifiant": "a@exemple.org", "expediteur": ""} | champs)
+        base = {"hote": "smtp.exemple.org", "port": 587, "identifiant": "a@exemple.org", "expediteur": "", "compte-mot_de_passe": MDP}
+        return self.client.post(self.url, base | champs)
 
     def mot_de_passe(self):
         return dechiffrer(ReglageEmail.objects.get().mot_de_passe)
@@ -3234,6 +3236,15 @@ class PageServeurEmailTests(Base):
         self.assertEqual(self.client.get(self.url).status_code, 403)
         self.assertEqual(self.poster(mot_de_passe=self.SECRET).status_code, 403)
         self.assertFalse(ReglageEmail.objects.exists())
+
+    def test_mot_de_passe_du_compte_exige(self):
+        self.entrer(self.admin)
+        with patch.object(smtp.EmailBackend, "open") as ouvrir:
+            for action in ("enregistrer", "tester", "envoyer"):
+                for saisie, texte in (("faux", "Mot de passe incorrect"), ("", "obligatoire")):
+                    self.assertContains(self.poster(action=action, **{"compte-mot_de_passe": saisie}), texte)
+        ouvrir.assert_not_called()
+        self.assertEqual((ReglageEmail.objects.exists(), mail.outbox), (False, []))
 
     def test_mot_de_passe_conserve_efface_ou_ressaisi(self):
         self.entrer(self.admin)
@@ -3320,6 +3331,52 @@ class PageServeurEmailTests(Base):
 
     def test_lien_depuis_la_vue_d_ensemble(self):
         self.assertEqual([r["lien"] for r in verifications._courriels(None)], [self.url])
+
+class FuseauTests(Base):
+    CHAMPS = {"tri_personnes": "nom", "debut_semaine": 0, "ecrire_champ": "to", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0}
+
+    def test_reprise_de_la_variable(self):
+        migration = import_module("socle.migrations.0051_instance_fuseau")
+        for valeur, attendu in (("America/Montreal", "America/Montreal"), ("", "Europe/Paris")):
+            with patch.dict(os.environ, {"FUSEAU": valeur}):
+                migration.reprendre(apps, None)
+            self.assertEqual(Instance.objects.get().fuseau, attendu)
+        with patch.dict(os.environ, {"FUSEAU": "Mars/Olympus"}), self.assertLogs("socle.fuseau", "WARNING"):
+            migration.reprendre(apps, None)
+        self.assertEqual(Instance.objects.get().fuseau, "Europe/Paris")
+
+    def test_installation_neuve(self):
+        Instance.objects.all().delete()
+        with patch.dict(os.environ, {"FUSEAU": "America/Montreal"}):
+            installer("default")
+        self.assertEqual(Instance.objects.get().fuseau, "America/Montreal")
+
+    def test_applique_aux_pages_et_aux_commandes(self):
+        Instance.objects.update(fuseau="Pacific/Noumea")
+        vus = []
+
+        def noter(*args, **kwargs):
+            vus.append(timezone.get_current_timezone_name())
+
+        activer_fuseau(noter)(None)
+        with patch("socle.management.commands.effacer_donnees.effacer", side_effect=noter):
+            call_command("effacer_donnees", stdout=StringIO())
+        self.assertEqual(vus, ["Pacific/Noumea"] * 2)
+        self.assertEqual(timezone.get_current_timezone_name(), "Europe/Paris")  # rien ne reste activé
+
+    def test_reglage_par_un_administrateur(self):
+        admin = self.compte("chef@exemple.org")
+        Utilisateur.objects.filter(pk=admin.pk).update(is_superuser=True, double_auth_depuis=timezone.now())
+        url = reverse("reglages_general")
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        self.client.post(url, self.CHAMPS | {"fuseau": "America/Montreal"})
+        self.assertEqual(Instance.objects.get().fuseau, "Europe/Paris")
+        self.entrer(admin)
+        self.assertContains(self.client.post(url, self.CHAMPS | {"fuseau": "Mars/Olympus"}), "Mars/Olympus")
+        self.assertEqual(Instance.objects.get().fuseau, "Europe/Paris")
+        self.assertRedirects(self.client.post(url, self.CHAMPS | {"fuseau": "America/Montreal"}), url)
+        self.assertEqual(Instance.objects.get().fuseau, "America/Montreal")
+
 
 class PagesDErreurTests(TestCase):
     def test_aucune_page_par_defaut(self):

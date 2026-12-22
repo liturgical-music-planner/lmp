@@ -16,6 +16,7 @@ def installer(using, plan=(), **kwargs):
     from django.contrib.auth.models import Group
 
     from .droits import catalogue
+    from .fuseau import du_env
     from .models import Instance
 
     if Instance.objects.using(using).exists():
@@ -44,7 +45,7 @@ def installer(using, plan=(), **kwargs):
     }
     for nom, permissions in modeles.items():
         Group.objects.using(using).get_or_create(name=nom)[0].permissions.set(permissions)
-    Instance.objects.using(using).create(pk=1)
+    Instance.objects.using(using).create(pk=1, fuseau=du_env())
 
 
 def renommer_droits(app_config, using, **kwargs):

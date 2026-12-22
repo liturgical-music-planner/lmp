@@ -2,12 +2,14 @@ from django.core.management.base import BaseCommand
 
 from socle.donnees import effacer
 from socle.droits import journaliser
+from socle.fuseau import fuseau_de_l_instance
 from socle.models import Instance
 
 
 class Command(BaseCommand):
     help = "Efface les données personnelles qui ont dépassé leur durée (Réglages, Données personnelles). Sans effet tant que l'aperçu n'est pas validé. À lancer chaque jour."
 
+    @fuseau_de_l_instance()
     def handle(self, **options):
         faits = effacer(Instance.objects.get())
         if faits is None:

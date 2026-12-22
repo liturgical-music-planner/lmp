@@ -8,6 +8,7 @@
 <p class="doux">{% translate "Liens d'accès, mots de passe oubliés et avis partent par ce serveur. Les essais utilisent la saisie en cours, sans l'enregistrer : un mot de passe tapé doit être ressaisi pour l'enregistrer ensuite." %}</p>
 {% if form.reglage.illisible %}<p class="message error" role="status">{% translate "Le mot de passe enregistré est illisible : ressaisissez-le." %}</p>{% endif %}
 {{ form.as_div }}
+{{ confirmation.as_div }}
 <div class="actions"><button class="b plein" name="action" value="enregistrer">{% translate "Enregistrer" %}</button> <button class="b" name="action" value="tester">{% translate "Tester la connexion" %}</button> <button class="b" name="action" value="envoyer">{% translate "Envoyer un essai" %}</button></div>
 </form>
 {% endblock %}

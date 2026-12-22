@@ -19,6 +19,7 @@ from .droits import journaliser
 from .forms import ServeurEmailForm
 from .models import ReglageEmail
 from .views import ESSAIS_EMAIL_DUREE, ESSAIS_EMAIL_MAX, onglets_reglages
+from .vues_double_auth import MotDePasseForm
 
 DELAI = 10  # secondes : la page attend la réponse du serveur
 
@@ -76,8 +77,10 @@ def serveur(request):
     if not request.user.is_superuser:
         raise PermissionDenied
     form = ServeurEmailForm(request.POST or None, reglage=ReglageEmail.charger())
+    # À part : le formulaire du serveur sert aussi sans compte ; le préfixe distingue les deux mots de passe.
+    confirmation = MotDePasseForm(request.POST or None, compte=request.user, prefix="compte")
     action = request.POST.get("action")
-    if form.is_valid():
+    if confirmation.is_valid() and form.is_valid():  # aucun essai réseau sans le mot de passe du compte
         if action in ("tester", "envoyer"):
             essayer(request, form.reglage, action == "envoyer")
         else:
@@ -85,4 +88,4 @@ def serveur(request):
             messages.success(request, _("Réglages enregistrés.") if form.reglage.hote else _("Serveur retiré : aucun e-mail ne part."))
             return redirect("reglages_serveur_email")
     onglets = onglets_reglages(request.user, "serveur_email")
-    return render(request, "socle/serveur_email.html", {"form": form, "onglets": onglets})
+    return render(request, "socle/serveur_email.html", {"form": form, "confirmation": confirmation, "onglets": onglets})

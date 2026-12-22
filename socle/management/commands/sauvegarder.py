@@ -3,6 +3,7 @@ import sys
 from django.core.management.base import BaseCommand, CommandError
 
 from socle import sauvegarde
+from socle.fuseau import fuseau_de_l_instance
 from socle.models import ReglageSauvegarde
 
 
@@ -13,6 +14,7 @@ class Command(BaseCommand):
         parser.add_argument("--si-due", action="store_true")
         parser.add_argument("--nouvelle-phrase", action="store_true", help="installe la phrase secrète lue sur l'entrée standard")
 
+    @fuseau_de_l_instance()
     def handle(self, si_due, nouvelle_phrase, **options):
         if si_due and not sauvegarde.est_due(ReglageSauvegarde.charger()):
             return

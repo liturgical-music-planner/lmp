@@ -22,6 +22,7 @@ from . import debit, demo, donnees
 from .confirmations import ACTIONS
 from .droits import catalogue, code, dernier_administrateur, droits, journaliser, par_categorie
 from .emails import CHOIX, CONFIRMABLES, ETATS, GROUPES, HTML_MAX, LIENS_MAX, MODELES, ORANGE, ORIGINE, PIED_MAX, ROUGE, VERT, action, actuel, envoyer_compte, lien_valide, mail_configure, permises, reglages, variables_inconnues, verifier_html
+from .fuseau import valides as fuseaux
 from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Niveau, Notification, ReglageEmail, Semaine, Utilisateur
 
 
@@ -287,6 +288,7 @@ CONSERVATION = ["journal_debug", "journal_info", "journal_warning", "journal_cri
 
 
 class GeneralForm(forms.ModelForm):
+    fuseau = forms.ChoiceField(label=gettext_lazy("Fuseau horaire"), help_text=Instance._meta.get_field("fuseau").help_text)
     confirmations = forms.MultipleChoiceField(
         label=gettext_lazy("Demander confirmation avant de"),
         choices=ACTIONS.items(),
@@ -297,7 +299,7 @@ class GeneralForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "double_auth", "journal_niveau", *CONSERVATION]
+        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "fuseau", "double_auth", "journal_niveau", *CONSERVATION]
         widgets = {n: PastilleUnique for n in ("tri_personnes", "debut_semaine", "ecrire_champ", "double_auth", "journal_niveau")}
         help_texts = {**{c: gettext_lazy("En jours ; 0 : ne jamais effacer.") for c in CONSERVATION}, "copie_debug": gettext_lazy("Débogage : reçoit en copie cachée les e-mails d'orgue (jamais ceux de compte : codes, liens, mot de passe). Vide : aucune.")}
 
@@ -308,6 +310,7 @@ class GeneralForm(forms.ModelForm):
             (Instance.Tri.NOM, gettext_lazy("Par nom (Martin Claire avant Petit Anne)")),
             (Instance.Tri.PRENOM, gettext_lazy("Par prénom (Anne Petit avant Claire Martin)")),
         ]
+        self.fields["fuseau"].choices = [(nom, nom) for nom in fuseaux()]
         self.initial["confirmations"] = [a for a in ACTIONS if a not in self.instance.sans_confirmation]
 
     def save(self):

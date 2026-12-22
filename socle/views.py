@@ -506,9 +506,10 @@ def reglages(request, rubrique=None):
     if rubrique not in permises:
         raise PermissionDenied
     form = RUBRIQUES[rubrique][2](request.POST or None, request.FILES or None, instance=Instance.objects.get())
-    if "double_auth" in form.fields and not request.user.is_superuser:  # désactivé : la valeur postée est ignorée
-        form.fields["double_auth"].disabled = True
-        form.fields["double_auth"].help_text = _("Seul un administrateur peut changer ce réglage.")
+    for nom in ("double_auth", "fuseau"):  # désactivé : la valeur postée est ignorée
+        if nom in form.fields and not request.user.is_superuser:
+            form.fields[nom].disabled = True
+            form.fields[nom].help_text = _("Seul un administrateur peut changer ce réglage.")
     if "copie_debug" in form.fields and not request.user.has_perm("socle.regler_copie_debug"):  # sans ce droit, la valeur postée est ignorée
         form.fields["copie_debug"].disabled = True
         form.fields["copie_debug"].help_text = _("Réservé à qui a le droit « Régler la copie de débogage des e-mails ».")

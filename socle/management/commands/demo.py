@@ -19,6 +19,7 @@ from repertoire.models import Chant, Moment, Partition, Temps
 from socle import sauvegarde
 from socle.apps import MAITRE
 from socle.demo import CHEF, JETON_EXTERIEUR, MDP, MUSICIEN
+from socle.fuseau import fuseau_de_l_instance
 from socle.models import Instance, Lieu, Utilisateur
 
 
@@ -62,6 +63,7 @@ def pdf():
     return out + b"trailer\n<</Size 4/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % x
 
 
+@fuseau_de_l_instance()  # après `migrate`, qui recrée l'instance
 def creer_donnees():
     aujourdhui = localdate()
     Instance.objects.update(nom="LMP")
