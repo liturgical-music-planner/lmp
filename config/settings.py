@@ -18,7 +18,7 @@ DEMO = environ.get("DEMO") == "1"
 
 URL_PUBLIQUE = environ.get("URL_PUBLIQUE", "http://localhost:8000").rstrip("/")
 _url = urlsplit(URL_PUBLIQUE)
-ALLOWED_HOSTS = [_url.hostname, "localhost", "127.0.0.1"]
+ALLOWED_HOSTS = [_url.hostname]  # seul ce domaine est servi (400 sinon), y compris pour localhost
 CSRF_TRUSTED_ORIGINS = [URL_PUBLIQUE]
 if _url.scheme == "https":
     # Le HTTPS est assuré par le proxy placé devant l'application.
@@ -54,6 +54,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "socle.entetes.politique_de_contenu",
     "socle.entetes.pages_d_erreur",
+    "socle.entetes.hote_attendu",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",

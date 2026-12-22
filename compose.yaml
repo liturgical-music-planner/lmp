@@ -38,6 +38,20 @@ services:
       SMTP_EXPEDITEUR: ${SMTP_EXPEDITEUR:-}
     ports:
       - "${ECOUTE:-127.0.0.1:8000}:8000"
+    # Seul le domaine de URL_PUBLIQUE est servi : le contrôle l'annonce. Une icône suffit, sans compte ni base.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, urllib.request as u
+          from urllib.parse import urlsplit
+          hote = urlsplit(os.environ["URL_PUBLIQUE"]).netloc
+          u.urlopen(u.Request("http://127.0.0.1:8000/favicon.ico", headers={"Host": hote, "X-Forwarded-Proto": "https"}), timeout=5)
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
     volumes:
       - fichiers:/fichiers
       - sauvegardes:/sauvegardes

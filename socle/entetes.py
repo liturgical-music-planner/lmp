@@ -32,6 +32,15 @@ def politique_de_contenu(get_response):
     return middleware
 
 
+def hote_attendu(get_response):
+    """Refuse les autres domaines dès l'entrée : WhiteNoise servirait ses fichiers sans regarder l'en-tête Host."""
+    def middleware(request):
+        request.get_host()  # lève DisallowedHost : réponse 400
+        return get_response(request)
+
+    return middleware
+
+
 def pages_d_erreur(get_response):
     """Une réponse d'erreur vide (405, 400) laisserait le navigateur afficher sa propre page."""
     def middleware(request):

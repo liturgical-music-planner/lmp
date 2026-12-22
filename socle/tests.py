@@ -2778,6 +2778,17 @@ class EntetesTests(Base):
         self.assertEqual(reglages(URL_PUBLIQUE="https://exemple.org", **demande), (3600, True))
         self.assertEqual(reglages(URL_PUBLIQUE="http://exemple.org", **demande), (0, False))
 
+    def test_seul_le_domaine_public_est_accepte(self):
+        for url, hote in (("https://lmp.exemple.org", "lmp.exemple.org"), ("http://localhost:8000", "localhost")):
+            with mock.patch.dict(os.environ, {"URL_PUBLIQUE": url}):
+                self.assertEqual(runpy.run_path(str(settings.BASE_DIR / "config/settings.py"))["ALLOWED_HOSTS"], [hote])
+        with override_settings(ALLOWED_HOSTS=["lmp.exemple.org"]):
+            # Pages comme fichiers servis sans connexion, dont celui du contrôle de santé.
+            for chemin in ("/login/", "/favicon.ico"):
+                for hote in ("localhost:8000", "127.0.0.1:8000", "inconnu.example"):
+                    self.assertEqual(self.client.get(chemin, headers={"host": hote}).status_code, 400, (chemin, hote))
+            self.assertEqual(self.client.get("/favicon.ico", headers={"host": "lmp.exemple.org"}).status_code, 200)
+
 
 class DebitParAdresseTests(Base):
     def adresse(self, proxys, chaine, distante="10.0.0.1"):
