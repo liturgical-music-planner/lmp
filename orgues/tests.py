@@ -157,6 +157,14 @@ class FichesTests(OrguesBase):
         self.assertEqual(list(Orgue.objects.all()), [self.orgue])
 
 
+    def test_liens_vers_l_inventaire(self):
+        self.entrer(self.gestion)
+        self.assertContains(self.lire("orgue_creer"), '<a href="https://inventaire-des-orgues.fr/" target="_blank" rel="noopener noreferrer">', count=2)
+        Orgue.objects.filter(pk=self.orgue.pk).update(inventaire="https://inventaire-des-orgues.fr/detail/exemple/")
+        page = self.lire("orgue", self.orgue.pk)
+        self.assertContains(page, "#sortant")
+        self.assertNotContains(page, "↗")
+
     def test_inventaire(self):
         self.entrer(self.gestion)
         bonne = "https://inventaire-des-orgues.fr/detail/orgue-exemple-eglise-saint-jean-fr-00000-exempl-stjean1-t/"

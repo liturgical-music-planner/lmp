@@ -14,6 +14,7 @@ from django.forms.utils import from_current_timezone
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.utils.timezone import localdate, localtime, now
 from django.utils.translation import gettext as _
@@ -27,6 +28,7 @@ from socle.droits import titulaires
 from socle.emails import a_confirmer_envoi, envoyer
 from socle.forms import PastilleUnique
 from socle.models import Instance, Lieu, Notification
+from socle.templatetags.socle import lien_externe
 from socle.views import droit, formulaire, ranger, retenir, supprimer
 
 from . import inventaire, precisions
@@ -527,6 +529,9 @@ def orgue_editer(request, pk=None):
     retour = reverse("orgue", args=[pk]) if pk else reverse("orgues_fiches")
     if pk:
         return formulaire(request, form, _("Orgue"), retour)
+    champ = form.fields["inventaire"]
+    site = "inventaire-des-orgues.fr"
+    champ.help_text = mark_safe(escape(champ.help_text).replace(site, lien_externe(f"https://{site}/", site)))
     repliees = [form[nom] for nom in ("facteur", "nouveau_facteur", "contact", "composition", "caracteristiques", "historique")]
     contexte = {"form": form, "titre": _("Nouvel orgue"), "retour": retour, "repliees": repliees, "ouvert": any(c.errors for c in repliees)}
     return render(request, "orgues/orgue_form.html", contexte)

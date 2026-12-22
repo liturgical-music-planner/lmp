@@ -2,7 +2,7 @@
 {% block titre %}{% translate "Connexion" %}{% endblock %}
 {% block h1 %}{% translate "Connexion" %}{% endblock %}
 {% block contenu %}
-{% if demo %}<section class="carte" aria-labelledby="demo-titre"><h2 id="demo-titre">{% translate "Démonstration" %}</h2>
+{% if demo %}<section class="carte demo" aria-labelledby="demo-titre"><h2 id="demo-titre">{% translate "Démonstration" %}</h2>
 <p>{% translate "Consultation seulement : rien ne peut être modifié. Les données sont remises à zéro chaque nuit." %}</p>
 <dl><dt>{% translate "Compte responsable" %}</dt><dd><code>{{ demo.CHEF }}</code></dd>
 <dt>{% translate "Compte musicien" %}</dt><dd><code>{{ demo.MUSICIEN }}</code></dd>

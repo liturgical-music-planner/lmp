@@ -10,7 +10,7 @@
 <section class="carte"><h2>{% translate "Fiche" %}</h2><dl class="infos"><dt>{% translate "Lieu" %}</dt><dd>{{ orgue.lieu }}</dd>
 {% if orgue.facteur %}<dt>{% translate "Facteur" %}</dt><dd>{{ orgue.facteur }}</dd>{% endif %}
 {% if orgue.contact and perms.orgues.gerer_orgues %}<dt>{% translate "Coordonnées du facteur" %}</dt><dd>{{ orgue.contact }}</dd>{% endif %}
-{% if orgue.inventaire %}<dt>{% translate "En savoir plus" %}</dt><dd><a href="{{ orgue.inventaire }}" target="_blank" rel="noopener noreferrer">{% translate "Fiche de l'Inventaire des orgues" %} ↗</a></dd>{% endif %}</dl>
+{% if orgue.inventaire %}<dt>{% translate "En savoir plus" %}</dt><dd>{% translate "Fiche de l'Inventaire des orgues" as fiche %}{% lien_externe orgue.inventaire fiche %}</dd>{% endif %}</dl>
 {% if orgue.importe_le %}<p class="doux">{% blocktranslate with date=orgue.importe_le|date:"j F Y" %}Informations reprises de l'Inventaire national des orgues le {{ date }} (Licence Ouverte 2.0), parfois corrigées ici.{% endblocktranslate %}</p>{% endif %}</section>
 {% if orgue.consignes %}<section class="carte"><h2>{% translate "Consignes" %}</h2>{{ orgue.consignes|linebreaks }}</section>{% endif %}
 </div>{% if orgue.note and perms.orgues.gerer_orgues %}<div class="col"><section class="carte"><h2>{% translate "Note" %}</h2>{{ orgue.note|linebreaks }}</section></div>{% endif %}</div>

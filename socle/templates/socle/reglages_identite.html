@@ -6,6 +6,8 @@
 <div>{{ form.logo.as_field_group }}</div>
 {% if form.ancien_logo %}<div><span class="apercu"><img src="{% url 'logo' %}?{{ form.ancien_logo }}" alt="{% translate 'Logo actuel' %}"{% if instance.logo_fond %} class="fond"{% endif %}><button class="b al" form="retirer-logo">{% translate "Retirer le logo" %}</button></span></div>{% endif %}
 <div>{{ form.logo_fond.as_field_group }}</div>
+<div>{{ form.favicon.as_field_group }}</div>
+{% if form.ancien_favicon %}<div><span class="apercu"><img src="{% url 'icone' %}?{{ form.ancien_favicon }}" alt="{% translate 'Icône actuelle' %}"><button class="b al" form="retirer-icone">{% translate "Revenir à l'icône par défaut" %}</button></span></div>{% endif %}
 </section>
 <section class="carte champs"><h2>{% translate "Menu" %}</h2>
 <div>{{ form.entete.as_field_group }}</div>
@@ -20,4 +22,4 @@
 <div>{{ form.couleur.as_field_group }}</div>
 </section>
 {% endblock %}
-{% block suite %}<form id="retirer-logo" method="post" action="{% url 'logo_retirer' %}" {% confirmer "retirer_logo" _("Retirer le logo ?") %}>{% csrf_token %}</form>{% endblock %}
+{% block suite %}<form id="retirer-logo" method="post" action="{% url 'logo_retirer' %}" {% confirmer "retirer_logo" _("Retirer le logo ?") %}>{% csrf_token %}</form><form id="retirer-icone" method="post" action="{% url 'icone_retirer' %}" {% confirmer "retirer_icone" _("Revenir à l'icône par défaut ?") %}>{% csrf_token %}</form>{% endblock %}

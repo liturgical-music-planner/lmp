@@ -40,6 +40,15 @@ def avec_icone(icone, texte):
     return format_html('<svg class="icone" aria-hidden="true"><use href="{}#{}"/></svg><span>{}</span>', static("socle/icones.svg"), icone, texte)
 
 
+@register.simple_tag
+def lien_externe(url, texte):
+    """Lien vers un autre site, ouvert dans un nouvel onglet et suivi de la flèche."""
+    return format_html(
+        '<a href="{}" target="_blank" rel="noopener noreferrer">{} <svg class="sortant" aria-hidden="true"><use href="{}#sortant"/></svg><span class="cache">{}</span></a>',
+        url, texte, static("socle/icones.svg"), _("(nouvel onglet)"),
+    )
+
+
 @register.simple_tag(takes_context=True)
 def confirmer(context, action, texte):
     """Attribut d'un formulaire : `socle.js` demande alors confirmation avant de l'envoyer."""

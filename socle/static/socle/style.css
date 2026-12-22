@@ -39,6 +39,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--lien); outline-offset: 2px; }
 svg { display: block; flex: none; inline-size: 1.2rem; block-size: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sortant { display: inline-block; inline-size: .85em; block-size: .85em; stroke-width: 1.8; }
 .cache:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .cache:focus { position: absolute; inset: .5rem auto auto .5rem; z-index: 9; padding: .5rem 1rem; border-radius: .6rem; background: var(--carte); }
 .doux { color: var(--doux); }
@@ -198,6 +199,7 @@ textarea { display: block; field-sizing: content; min-block-size: 4.5rem; }
 .champs { display: grid; gap: .9rem; max-inline-size: 48rem; }
 .blocs { display: grid; gap: 1rem; }
 form.blocs + .carte { margin-block-start: 1rem; }
+.carte.demo { margin-block-end: 1rem; }
 .pastilles { gap: .6rem; padding-block: .3rem; }
 .pastilles button { inline-size: 2.1rem; block-size: 2.1rem; border: 0; border-radius: 50%; }
 .pastilles [aria-pressed=true] { outline: 2px solid var(--encre); outline-offset: 3px; }

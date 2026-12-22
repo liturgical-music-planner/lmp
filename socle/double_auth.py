@@ -41,7 +41,7 @@ DUREE = 10 * 60  # validité d'une attente et d'un code envoyé
 APPAREIL = timedelta(days=30)
 DELAI = timedelta(days=14)
 PLAFOND_JOUR, JOUR = 30, 24 * 60 * 60  # codes refusés par compte
-PERMISES = {"double_auth", "double_auth_activer", "double_auth_confirmer", "deconnexion", "logo"}  # une fois le délai passé
+PERMISES = {"double_auth", "double_auth_activer", "double_auth_confirmer", "deconnexion", "logo", "icone"}  # une fois le délai passé
 LETTRES = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # sans I, L, O, 0, 1
 EMAIL, APPLICATION = SecondFacteur.Moyen.EMAIL, SecondFacteur.Moyen.APPLICATION
 

@@ -655,13 +655,32 @@ def logo_retirer(request):
     return redirect("reglages_identite")
 
 
+@require_POST
+@droit("socle.regler_identite")
+def icone_retirer(request):
+    instance = Instance.objects.get()
+    ancien, instance.favicon = instance.favicon.name, ""
+    instance.save(update_fields=["favicon"])
+    effacer_logo(instance, ancien)
+    messages.success(request, _("Icône d'onglet par défaut rétablie."))
+    return redirect("reglages_identite")
+
+
 @login_not_required  # affiché dès la page de connexion
 def logo(request):
-    fichier = Instance.objects.get().logo
+    return _image_publique(Instance.objects.get().logo)
+
+
+@login_not_required
+def icone(request):
+    return _image_publique(Instance.objects.get().favicon)
+
+
+def _image_publique(fichier):
     if not fichier or not fichier.storage.exists(fichier.name):
         raise Http404
     reponse = FileResponse(fichier.open())
-    # L'adresse contient le nom du fichier, qui change avec chaque logo.
+    # L'adresse contient le nom du fichier, qui change avec chaque image.
     reponse["Cache-Control"] = "public, max-age=31536000, immutable"
     return reponse
 

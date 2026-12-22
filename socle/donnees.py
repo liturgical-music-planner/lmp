@@ -129,7 +129,7 @@ def ajouter_accord(form):
 class AccordMiddleware:
     """Un compte qui n'a pas donné son accord (ou l'a retiré) le donne avant tout le reste, si l'instance le demande."""
 
-    PERMISES = {"accord", "page_mentions", "page_donnees", "page_cookies", "deconnexion", "logo"}
+    PERMISES = {"accord", "page_mentions", "page_donnees", "page_cookies", "deconnexion", "logo", "icone"}
 
     def __init__(self, get_response):
         self.get_response = get_response

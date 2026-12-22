@@ -12,7 +12,7 @@ from socle.forms import ChampLangues, Pastilles, PastilleUnique
 from socle.models import Instance
 
 from .devine import devinettes
-from .langues import LANGUES
+from .langues import COURANTES, LANGUES
 from .models import Chant, Etiquette, Moment, Partition, Recueil, Reference, indispensables, retirer
 from .pdf import controler
 
@@ -53,7 +53,7 @@ class ChantForm(forms.ModelForm):
         widget=Pastilles,
     )
 
-    langue = ChampLangues([(n, n) for n in LANGUES], separateur=", ")
+    langue = ChampLangues([(n, n) for n in LANGUES], separateur=", ", principales=len(COURANTES))
 
     class Meta:
         model = Chant
@@ -106,8 +106,8 @@ class ChantFusionForm(forms.Form):
 
     def __init__(self, *args, chant, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["vers"].queryset = Chant.objects.exclude(pk=chant.pk)
-        self.fields["vers"].label_from_instance = lambda c: f"{c} – {c.signature}" if c.signature else str(c)
+        self.fields["vers"].queryset = Chant.objects.exclude(pk=chant.pk).prefetch_related("reference_set__recueil")
+        self.fields["vers"].label_from_instance = lambda c: f"{c.nom_complet} – {c.signature}" if c.signature else c.nom_complet
 
 
 class FichierForm(forms.ModelForm):

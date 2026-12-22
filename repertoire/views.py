@@ -414,7 +414,7 @@ def reference_supprimer(request, pk):
 def chants_chercher(request):
     """Chants à choisir pendant la saisie d'un sommaire."""
     q = request.GET.get("q", "").strip()[:200]
-    trouves = Chant.objects.filter(archive=False).chercher(q)[:8] if q else []
+    trouves = Chant.objects.filter(archive=False).chercher(q).prefetch_related("reference_set__recueil")[:8] if q else []
     return render(request, "repertoire/_chercher.html", {"q": q, "chants": trouves})
 
 
@@ -459,7 +459,7 @@ def depots(request):
     attente = Depot.objects.filter(auteur=request.user)
     lignes = list(attente[:LOT])
     for d in lignes:
-        d.proches = list(Chant.objects.ressemblants(d.titre)[:5])
+        d.proches = list(Chant.objects.ressemblants(d.titre).prefetch_related("reference_set__recueil")[:5])
     contexte = {"lignes": lignes, "reste": attente.count() - len(lignes), "retour": reverse("chants")}
     return render(request, "repertoire/depots.html", contexte)
 
@@ -684,7 +684,7 @@ def programme_ligne(request, acces):
 @require_GET
 def programme_chercher(request, acces):
     q = request.GET.get("q", "").strip()[:200]
-    trouves = Chant.objects.filter(archive=False).chercher(q).avec_usage()
+    trouves = Chant.objects.filter(archive=False).chercher(q).avec_usage().prefetch_related("reference_set__recueil")
     moment, tout = nombre(request.GET.get("moment")), "all" in request.GET
     trouves = trouves.proposes(moment, temps_du_jour(acces.office), jour_liturgique(acces.office), tout)
     contexte = {"acces": acces, "q": q, "moment": moment, "tout": tout, "chants": trouves[: 100 if tout else 12]}

@@ -507,6 +507,15 @@ class MoisTests(PlanningBase):
 
 
 class TypeTests(PlanningBase):
+    def test_groupe_cree_depuis_un_type(self):
+        adresse = f"{reverse('groupe_creer')}?retour=type"
+        self.assertContains(self.client.get(reverse("type_creer")), f'href="{adresse}"')
+        reponse = self.client.post(adresse, {"nom": "Veillées"})
+        self.assertRedirects(reponse, f"{reverse('type_creer')}?group={GroupeOffice.objects.get(nom='Veillées').pk}")
+
+    def test_boutons_des_fonctions_a_icone(self):
+        self.assertContains(self.client.get(reverse("fonctions")), "#transferer")
+
     def test_groupes(self):
         self.client.post(reverse("groupe_creer"), {"nom": "Eucharistie"})
         self.messe.refresh_from_db()

@@ -2,7 +2,7 @@
 {% block contenu %}
 {% if form.instance.pk and form.instance.est_passe %}{% confirmer "modifier_passe" _("Vous modifiez quelque chose de passé : l'action sera enregistrée.") as passe %}{% endif %}
 <form class="blocs" {{ passe }} method="post">{% csrf_token %}{{ form.non_field_errors }}
-<section class="carte champs">{% for champ in form.principaux %}<div>{{ champ.as_field_group }}</div>{% endfor %}</section>
+<section class="carte champs">{% for champ in form.principaux %}<div>{{ champ.as_field_group }}{% if champ.name == "groupe" and not form.instance.pk %}<a class="b" href="{% url 'groupe_creer' %}?retour=type">{% translate "Nouveau groupe" %}</a>{% endif %}</div>{% endfor %}</section>
 {% if form.REPETITION %}<section class="carte" style="max-inline-size:48rem"><h2>{% translate "Répétition" %}</h2><div class="champs"><div>{{ form.repetition.as_field_group }}</div></div>
 <div class="rangee"><div>{{ form.jusqu_au.as_field_group }}</div><div>{{ form.occurrences.as_field_group }}</div></div>
 <details{% if form.repetition_ouverte %} open{% endif %}><summary class="b">{% translate "Réglages personnalisés" %}</summary><div class="rangee"><div>{{ form.intervalle.as_field_group }}</div><div>{{ form.unite.as_field_group }}</div><div>{{ form.jours_semaine.as_field_group }}</div><div>{{ form.mensuel.as_field_group }}</div></div></details></section>{% endif %}

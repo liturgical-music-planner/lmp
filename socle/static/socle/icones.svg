@@ -22,6 +22,8 @@
 <symbol id="interdit" viewBox="0 0 24 24"><path d="M12 4a8 8 0 100 16 8 8 0 000-16zM6.3 6.3l11.4 11.4"/></symbol>
 <symbol id="croix" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 <symbol id="fleche" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="transferer" viewBox="0 0 24 24"><path d="M4 8h15l-4-4M20 16H5l4 4"/></symbol>
+<symbol id="sortant" viewBox="0 0 16 16"><path d="M5 3h8v8M13 3 3 13"/></symbol>
 <symbol id="modeles" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.5-8 9-4.8-1.5-8-4.5-8-9V6zM9 12l2 2 4-4"/></symbol>
 <symbol id="lieux" viewBox="0 0 24 24"><path d="M12 21s7-6.5 7-11.5a7 7 0 0 0-14 0C5 14.5 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.3"/></symbol>
 <symbol id="journal" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/></symbol>

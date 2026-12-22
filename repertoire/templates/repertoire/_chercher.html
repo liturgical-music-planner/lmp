@@ -1,3 +1,3 @@
 {% load i18n %}{# Choisir remplace la recherche par le chant retenu ; rien n'est envoyé avant « Valider ». #}
-{% if q %}<div class="choisir" data-q="{{ q }}">{% for c in chants %}<button type="button" hx-get="{% url 'chant_choisir' %}?song={{ c.pk }}" hx-target="#choix"><b>{{ c }}</b> <span>{{ c.signature }}</span></button>{% endfor %}
+{% if q %}<div class="choisir" data-q="{{ q }}">{% for c in chants %}<button type="button" hx-get="{% url 'chant_choisir' %}?song={{ c.pk }}" hx-target="#choix"><b>{% include "repertoire/_titre.html" with chant=c ref=c.premiere_reference %}</b> <span>{{ c.details }}</span></button>{% endfor %}
 <button type="button" hx-get="{% url 'chant_choisir' %}?new={{ q|urlencode:'' }}" hx-target="#choix"><b>{% blocktranslate %}Créer « {{ q }} »{% endblocktranslate %}</b></button></div>{% endif %}

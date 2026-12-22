@@ -866,10 +866,12 @@ def type_supprimer(request, pk):
 def groupe_editer(request, pk=None):
     objet = get_object_or_404(GroupeOffice, pk=pk) if pk else None
     form = modelform_factory(GroupeOffice, fields=["nom"])(request.POST or None, instance=objet)
+    # Venu de la création d'un type : on y retourne. Un drapeau, pas une adresse : rien à rediriger ailleurs.
+    vers_type = not pk and request.GET.get("retour") == "type"
     if form.is_valid():
-        form.save()
-        return redirect("types")
-    return formulaire(request, form, _("Groupe d'offices"), "types")
+        groupe = form.save()
+        return redirect(f"{reverse('type_creer')}?group={groupe.pk}" if vers_type else "types")
+    return formulaire(request, form, _("Groupe d'offices"), "type_creer" if vers_type else "types")
 
 
 @droit("planning.gerer_types")

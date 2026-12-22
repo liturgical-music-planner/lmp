@@ -149,7 +149,7 @@ class ChantQuerySet(models.QuerySet):
         par_reference = models.Q(pk__in=references.values("chant")) if texte else models.Q()
         for mot in texte.split():
             trouve = models.Q()
-            for champ in ("titre", *Chant.CREDITS, "cote"):
+            for champ in ("titre", *Chant.CREDITS, "cote", "note"):
                 trouve |= models.Q(**{f"{champ}__unaccent__icontains": mot})
             chants = chants.filter(trouve | par_reference)
         return chants
@@ -224,6 +224,21 @@ class Chant(models.Model):
         """« Auteur / compositeur / arrangeur · cote », sans répéter un nom identique."""
         noms = " / ".join(dict.fromkeys(n for n in (getattr(self, champ) for champ in self.CREDITS) if n))
         return " · ".join(t for t in (noms, self.cote) if t)
+
+    @property
+    def premiere_reference(self):
+        """Celle montrée devant le titre, pour distinguer les homonymes."""
+        return next(iter(self.reference_set.all()), None)
+
+    @property
+    def nom_complet(self):
+        """« Sigle numéro · titre », pour les listes en texte seul."""
+        return f"{self.premiere_reference} · {self}" if self.premiere_reference else str(self)
+
+    @property
+    def details(self):
+        """La signature et les autres références, sous la première montrée devant le titre."""
+        return " · ".join(t for t in (self.signature, *map(str, self.reference_set.all()[1:])) if t)
 
     @property
     def usage(self):

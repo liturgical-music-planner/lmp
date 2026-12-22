@@ -173,7 +173,7 @@ def sans_fonction(compte):
 class GroupeOffice(models.Model):
     """Réunit plusieurs types dans un même onglet du planning."""
 
-    nom = models.CharField(_("nom"), max_length=100, unique=True, help_text=_("Ex. : Office des heures, Processions."))
+    nom = models.CharField(_("nom"), max_length=100, unique=True, help_text=_("Ex. : Office des heures, Messes."))
 
     class Meta:
         verbose_name = _("groupe d'offices")

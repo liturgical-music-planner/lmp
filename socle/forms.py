@@ -232,16 +232,18 @@ class IdentiteForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["service", "nom", "logo", "logo_fond", "entete", "entete_centre", "connexion_entete", "connexion_centre"]
+        fields = ["service", "nom", "logo", "logo_fond", "favicon", "entete", "entete_centre", "connexion_entete", "connexion_centre"]
         fields += ["couleur", "menu_colore"]
         widgets = {
             "logo": forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+            "favicon": forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
             "couleur": CouleurInput(COULEURS),
             "entete": PastilleUnique,
             "connexion_entete": PastilleUnique,
         }
         help_texts = {
             "logo": gettext_lazy("PNG, JPEG ou WebP, 1 Mo au plus."),
+            "favicon": gettext_lazy("Image carrée de préférence : PNG, JPEG ou WebP, 1 Mo au plus."),
             "couleur": gettext_lazy("La couleur du texte s'adapte pour rester lisible."),
         }
 
@@ -250,10 +252,17 @@ class IdentiteForm(forms.ModelForm):
         for nom in ("logo_fond", "entete_centre", "connexion_centre", "menu_colore"):
             self.fields[nom].label_suffix = ""
         self.ancien_logo = self.instance.logo.name
+        self.ancien_favicon = self.instance.favicon.name
 
     def clean_logo(self):
-        logo = self.cleaned_data["logo"]
-        if "logo" not in self.changed_data:
+        return self._image("logo")
+
+    def clean_favicon(self):
+        return self._image("favicon")
+
+    def _image(self, champ):
+        logo = self.cleaned_data[champ]
+        if champ not in self.changed_data:
             return logo
         if logo.size > self.LOGO_MAX:
             raise ValidationError(_("Cette image dépasse 1 Mo. Réduisez-la puis recommencez."))
@@ -268,13 +277,15 @@ class IdentiteForm(forms.ModelForm):
             extension = "webp"
         else:
             raise ValidationError(_("Ce format n'est pas accepté. Choisissez une image PNG, JPEG ou WebP."))
-        logo.name = f"logo-{get_random_string(8)}.{extension}"
+        logo.name = f"{champ}-{get_random_string(8)}.{extension}"
         return logo
 
     def save(self):
         instance = super().save()
         if self.ancien_logo != instance.logo.name:
             effacer_logo(instance, self.ancien_logo)
+        if self.ancien_favicon != instance.favicon.name:
+            effacer_logo(instance, self.ancien_favicon)
         return instance
 
 
@@ -305,10 +316,10 @@ class GeneralForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Les deux ordres, avec leur exemple : l'affichage des noms, lui, est toujours « Prénom Nom ».
+        # Les deux ordres de tri : l'affichage des noms, lui, est toujours « Prénom Nom ».
         self.fields["tri_personnes"].choices = [
-            (Instance.Tri.NOM, gettext_lazy("Par nom (Martin Claire avant Petit Anne)")),
-            (Instance.Tri.PRENOM, gettext_lazy("Par prénom (Anne Petit avant Claire Martin)")),
+            (Instance.Tri.NOM, gettext_lazy("Par nom")),
+            (Instance.Tri.PRENOM, gettext_lazy("Par prénom")),
         ]
         self.fields["fuseau"].choices = [(nom, nom) for nom in fuseaux()]
         self.initial["confirmations"] = [a for a in ACTIONS if a not in self.instance.sans_confirmation]

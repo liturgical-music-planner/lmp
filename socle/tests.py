@@ -412,7 +412,7 @@ class AnnuaireInstallationTests(TestCase):
 class PagesTests(Base):
     """Toute nouvelle page doit être ajoutée à PUBLIQUES ou PERSONNELLES, ou exiger un droit."""
 
-    PUBLIQUES = {"connexion", "password_reset", "password_reset_confirm", "acces", "acces_proposer", "agenda", "logo", "demander_orgue", "verification", "page_mentions", "page_donnees", "page_cookies", "installation"}
+    PUBLIQUES = {"connexion", "password_reset", "password_reset_confirm", "acces", "acces_proposer", "agenda", "logo", "icone", "demander_orgue", "verification", "page_mentions", "page_donnees", "page_cookies", "installation"}
     PUBLIQUES |= {route.name for route in urlpatterns if route.name.endswith("_lien") and "jeton" in str(route.pattern)}
     PERSONNELLES = {"accueil", "deconnexion", "profil", "identite", "accord", "accord_retirer", "export_profil", "password_change", "notifications", "notifications_nouvelles", "notifications_tout", "notification_ouvrir", "notification_agir"}
     PERSONNELLES |= {n for n in ("double_auth", "double_auth_activer", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom")}
@@ -467,7 +467,7 @@ class PagesTests(Base):
         EmplacementSauvegarde.objects.create(mode="local")
         for route in urlpatterns:
             ignorees = {"deconnexion", "utilisateur_activer", "utilisateur_lien", "password_reset_confirm", "connexion", "signaler_lien", "signalement_supprimer", "verification", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom", "double_auth_retirer", "reserver_orgue_lien", "annuler_orgue_lien", "demander_orgue"}
-            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "calendrier_importer", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester"} or route.name.startswith(("poste_", "programme_", "installation")):
+            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "calendrier_importer", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester"} or route.name.startswith(("poste_", "programme_", "installation")):
                 continue
             args = [pks.get(route.name.split("_")[0], compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else []
             with self.subTest(route.name):
@@ -507,10 +507,12 @@ class PagesTests(Base):
         self.client.post(reverse("utilisateur_creer"), donnees)
         self.assertEqual(Utilisateur.objects.get(email="bob@exemple.org").couleur, ana.couleur)
 
-    def test_ordre_des_personnes_avec_exemple(self):
+    def test_ordre_des_personnes_sans_exemple(self):
         call_command("create_admin", "chef@exemple.org", "--first-name=Chef", "--last-name=Test", stdout=mock.Mock())
         self.entrer(Utilisateur.objects.get(email="chef@exemple.org"))
-        self.assertContains(self.client.get(reverse("reglages_general")), "Par prénom (Anne Petit")
+        page = self.client.get(reverse("reglages_general"))
+        self.assertContains(page, "Par prénom")
+        self.assertNotContains(page, "Anne Petit")
 
     def test_pages_d_erreur_dans_la_mise_en_page(self):
         self.entrer(self.compte("ana@exemple.org"))
@@ -552,6 +554,25 @@ class PagesTests(Base):
                 self.client.post(reverse("logo_retirer"))
             self.assertEqual((os.listdir(dossier.name), Instance.objects.get().logo.name), ([], ""))
 
+            # Icône d'onglet : mêmes contrôles ; sans elle, les icônes fournies.
+            def envoyer_icone(contenu):
+                return envoyer(favicon=SimpleUploadedFile("x.svg", contenu, "image/svg+xml"))
+
+            self.assertTrue(envoyer_icone(b"<svg onload='alert(1)'/>").context["form"].errors["favicon"])
+            self.assertContains(self.client.get(reverse("connexion"), follow=True), 'href="/favicon.svg"')
+            envoyer_icone(png)
+            envoyer_icone(webp)
+            self.assertEqual(len(os.listdir(dossier.name)), 1)
+            self.client.logout()
+            self.assertEqual(self.client.get(reverse("icone")).getvalue(), webp)
+            page = self.client.get(reverse("connexion"))
+            self.assertContains(page, f'href="{reverse("icone")}?favicon-')
+            self.assertNotContains(page, "/favicon.svg")
+            self.entrer(Utilisateur.objects.get())
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(reverse("icone_retirer"))
+            self.assertEqual((os.listdir(dossier.name), Instance.objects.get().favicon.name), ([], ""))
+
 
 class ReglagesTests(Base):
     def test_adresses_des_rubriques_en_anglais(self):
@@ -577,6 +598,7 @@ class ReglagesTests(Base):
         self.entrer(self.compte("bob@exemple.org"))
         self.assertEqual(self.client.get(reverse("reglages")).status_code, 403)
         self.assertEqual(self.client.post(reverse("logo_retirer")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("icone_retirer")).status_code, 403)
 
     def test_l_ancien_droit_donne_chaque_rubrique(self):
         nouveaux = [permission("regler_identite"), permission("regler_planning")]

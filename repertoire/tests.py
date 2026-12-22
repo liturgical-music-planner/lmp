@@ -109,6 +109,27 @@ class ChantTests(RepertoireBase):
         self.assertEqual(self.trouves(archived=1), ["Ancien"])
         self.assertEqual(len(self.trouves(moment="x", season="9" * 30, page="z")), 2)
 
+    def test_recherche_dans_les_notes(self):
+        Chant.objects.create(titre="Kyrie", note="Messe des anges")
+        self.assertEqual(self.trouves(q="anges"), ["Kyrie"])
+
+    def test_homonymes_distingues_par_leur_reference(self):
+        recueil = Recueil.objects.create(nom="Recueil d'essai", sigle="ABC")
+        chants = [Chant.objects.create(titre="Kyrie") for _ in range(2)]
+        for numero, chant in zip(("12", "34"), chants):
+            Reference.objects.create(recueil=recueil, chant=chant, numero=numero)
+        page = self.lire("chants_chercher", q="kyrie")
+        for numero, chant in zip(("12", "34"), chants):
+            self.assertContains(page, f"ABC {numero}</small> · Kyrie")
+            self.assertContains(page, f"?song={chant.pk}")
+        self.assertContains(page, "?new=kyrie")
+        self.assertContains(self.lire("chant_choisir", song=chants[1].pk), "ABC 34</small> · Kyrie")
+
+    def test_langues_courantes_avant_le_plus(self):
+        page = self.lire("chant_creer").content.decode()
+        self.assertLess(page.index('value="Latin"'), page.index("<details"))
+        self.assertGreater(page.index('value="Abkhaze"'), page.index("<details"))
+
     def test_signale_un_titre_ressemblant(self):
         page = self.envoyer("chant_creer", titre="Preparez le chemin !")
         self.assertEqual(page.context["doublons"], [self.chant])
@@ -852,7 +873,7 @@ class ProgrammeTests(ProgrammeBase):
         poste.save()
         self.assertContains(self.lire("acces", jeton), "Composer")
         self.assertIsNotNone(self.composer((self.entree, self.ave, "", ""), jeton=jeton, publier="1"))
-        self.assertEqual(self.lire("programme_chercher_lien", jeton, self.office.pk, q="ave").status_code, 200)
+        self.assertNotContains(self.lire("programme_chercher_lien", jeton, self.office.pk, q="ave"), reverse("chant_creer"))
         self.assertContains(self.lire("acces", jeton), "Ave Maria")
         self.assertEqual(self.lire("programme_chercher_lien", "faux", self.office.pk).status_code, 404)
         self.assertEqual(self.lire("chants").status_code, 302)
@@ -872,6 +893,8 @@ class ProgrammeTests(ProgrammeBase):
         self.composer((self.entree, self.ave, "", ""), (self.envoi, self.ave, "", ""), office=passe, publier="1")
         self.composer((self.entree, self.ave, "", ""), office=self.creer_office(-9, annule=True), publier="1")
         self.composer((self.entree, self.ave, "", ""), office=self.creer_office(-9))  # brouillon
+        lien = reverse("chant_creer") + "?title=xyz"
+        self.assertContains(self.lire("programme_chercher", self.office.pk, q="xyz"), lien)
         page = self.lire("programme_chercher", self.office.pk, moment=self.entree.pk)
         self.assertEqual([c.titre for c in page.context["chants"]], ["Viens", "Ave Maria"])
         self.assertContains(page, "Chanté 1 fois, le")

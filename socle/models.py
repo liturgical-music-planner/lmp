@@ -466,6 +466,7 @@ class Instance(models.Model):
         default=False,
         help_text=_("Pour un logo foncé à fond transparent, peu lisible en mode sombre ou sur un menu coloré."),
     )
+    favicon = models.FileField(_("icône d'onglet"), blank=True)
     entete = models.CharField(_("en haut du menu"), max_length=10, choices=Entete.choices, default=Entete.DEUX)
     entete_centre = models.BooleanField(_("centrer le logo et le nom"), default=False)
     connexion_entete = models.CharField(

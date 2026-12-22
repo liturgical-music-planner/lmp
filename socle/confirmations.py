@@ -9,6 +9,7 @@ ACTIONS = {
     "supprimer": _("Supprimer un autre élément (type, fonction, lieu, extérieur, absence…)"),
     "annuler_office": _("Annuler un office (la confirmation permet d'indiquer un motif)"),
     "retirer_logo": _("Retirer le logo"),
+    "retirer_icone": _("Retirer l'icône d'onglet"),
     "retablir_mise_en_page": _("Rétablir la mise en page des e-mails"),
     "desactiver_compte": _("Désactiver un compte"),
     "vider_notifications": _("Supprimer toutes ses notifications"),
