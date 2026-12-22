@@ -87,6 +87,8 @@ def _courriels(request):
             yield _r("smtp-mot-de-passe", ERREUR, _("Mot de passe du serveur d'e-mails illisible"), _("La clé secrète a changé depuis son enregistrement : les e-mails risquent de ne plus partir. Ressaisissez-le dans les Réglages."), "reglages_serveur_email")
         if reglage.adresse_expediteur == ReglageEmail.SANS_EXPEDITEUR:
             yield _r("expediteur", AVERTISSEMENT, _("Adresse d'expéditeur non réglée"), _("Les e-mails partent de webmaster@localhost et risquent d'être refusés. Renseignez l'expéditeur dans les Réglages."), "reglages_serveur_email")
+    if os.environ.get("SMTP_MDP") and not settings.DEMO and ReglageEmail.objects.exists():
+        yield _r("smtp-env", AVERTISSEMENT, _("Mot de passe d'e-mails encore dans le fichier .env"), _("Les variables SMTP_* ont été reprises dans les Réglages et ne servent plus. Retirez-les du fichier .env, puis lancez docker compose up -d."), "reglages_serveur_email")
     if Instance.objects.get().copie_debug:
         yield _r("copie-debug", AVERTISSEMENT, _("Copie de débogage des e-mails active"), _("Une adresse reçoit en copie cachée les e-mails d'orgue. Videz le réglage une fois le problème résolu."), "reglages_general")
 

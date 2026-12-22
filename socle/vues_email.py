@@ -1,5 +1,6 @@
 """Réglages › Serveur d'e-mails, réservé aux administrateurs : saisie, essai de connexion, e-mail d'essai."""
 
+import logging
 import smtplib
 import socket
 import ssl
@@ -38,11 +39,13 @@ ERREURS = (
 )
 
 
-def expliquer(erreur):
+def expliquer(erreur, secret=""):
     for genre, texte in ERREURS:
         if isinstance(erreur, genre):
             return str(texte)
-    return f"{type(erreur).__name__} : {erreur}"[:300]
+    detail = str(erreur).replace(secret, "***") if secret else str(erreur)  # un serveur peut répéter ce qu'il reçoit
+    logging.getLogger(__name__).warning("Serveur d'e-mails, erreur non reconnue (%s) : %r", type(erreur).__name__, detail[:300])
+    return _("erreur inattendue ; le détail est dans les journaux du serveur")
 
 
 def essayer(request, reglage, envoi):
@@ -66,7 +69,7 @@ def essayer(request, reglage, envoi):
             connexion.open()
             connexion.close()
     except (OSError, ValueError) as e:  # OSError comprend les erreurs SMTP
-        messages.error(request, _("Échec : %s.") % expliquer(e))
+        messages.error(request, _("Échec : %s.") % expliquer(e, parametres["password"]))
     else:
         messages.success(request, _("Essai envoyé à votre adresse.") if envoi else _("Connexion réussie."))
 

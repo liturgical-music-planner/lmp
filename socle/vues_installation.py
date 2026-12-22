@@ -6,6 +6,7 @@ qu'à l'administrateur qu'il vient de créer, dans la même session ; sinon, tou
 """
 
 import sys
+import time
 from functools import wraps
 
 from django import forms
@@ -32,7 +33,8 @@ from .fuseau import valides as fuseaux
 from .models import Instance, Journal, ReglageEmail, Utilisateur
 
 ESSAIS = 10  # par heure et par adresse ; le jeton (96 bits) ne se devine pas, la limite freine seulement
-SESSION = "installation"  # pk de l'administrateur créé : lui seul voit les étapes suivantes
+SESSION = "installation"  # [pk de l'administrateur créé, heure] : lui seul voit les étapes suivantes
+DUREE = 3600  # secondes : un navigateur laissé ouvert ne garde pas l'accès au serveur d'e-mails sans mot de passe
 
 
 def ouvert():
@@ -135,7 +137,7 @@ def compte(request):
             nouveau.groups.add(*Group.objects.filter(name__in=[TECHNIQUE, MAITRE]))
             journaliser(nouveau, _("Compte administrateur créé par l'assistant d'installation"), nouveau, niveau=Journal.Niveau.WARNING)
         login(request, nouveau)  # nouvelle session
-        request.session[SESSION] = nouveau.pk
+        request.session[SESSION] = [nouveau.pk, time.time()]
         return redirect("installation_organisation")
     intro = _("Bienvenue. Saisissez le jeton d'installation, puis créez le compte administrateur : il aura tous les droits.")
     return page(request, 1, form, intro)
@@ -144,7 +146,11 @@ def compte(request):
 def reserve(vue):
     @wraps(vue)
     def garde(request):
-        if not request.user.is_superuser or request.session.get(SESSION) != request.user.pk:
+        pk, heure = request.session.get(SESSION, (None, 0))
+        if not request.user.is_superuser or pk != request.user.pk:
+            raise Http404
+        if time.time() - heure > DUREE:
+            del request.session[SESSION]
             raise Http404
         return vue(request)
 
@@ -152,6 +158,7 @@ def reserve(vue):
 
 
 @reserve
+@never_cache
 def organisation(request):
     form = OrganisationForm(request.POST or None, instance=Instance.objects.get())
     if form.is_valid():
@@ -173,6 +180,7 @@ def email(request):
 
 
 @reserve
+@never_cache
 def fin(request):
     del request.session[SESSION]
     return page(request, 4, None, _("Votre instance est prête. Pour continuer :"))

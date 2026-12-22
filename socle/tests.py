@@ -3233,6 +3233,18 @@ class ReglageEmailTests(Base):
             self.assertEqual(cles(), ["smtp-mot-de-passe"])
             self.assertEqual(mail.get_connection("socle.emails.EmailBackend").password, "")
 
+    def test_variables_smtp_encore_dans_le_env(self):
+        def cles():
+            return [r["cle"] for r in verifications._courriels(None)]
+        with patch.dict(os.environ, {"SMTP_MDP": "motdepasse-smtp"}):
+            self.assertEqual(cles(), ["smtp"])  # rien n'est encore en base : ne pas faire retirer les variables
+            self.reprendre()
+            self.assertEqual(cles(), ["smtp-env"])
+            with override_settings(DEMO=True):
+                self.assertNotIn("smtp-env", cles())
+        with patch.dict(os.environ, {"SMTP_MDP": ""}):
+            self.assertEqual(cles(), [])
+
 
 
 class PageServeurEmailTests(Base):
@@ -3319,6 +3331,16 @@ class PageServeurEmailTests(Base):
             ouvrir.assert_not_called()  # l'ancien mot de passe ne part pas vers un autre serveur
         self.assertIn("Connexion au serveur d", str(list(Journal.objects.values())))
         self.assertNotIn(self.SECRET, str(list(Journal.objects.values())))
+
+    def test_erreur_non_reconnue_sans_texte_brut(self):
+        self.entrer(self.admin)
+        erreur = smtplib.SMTPDataError(554, f"interne.exemple.org {self.SECRET}".encode())
+        with patch.object(smtp.EmailBackend, "open", side_effect=erreur), self.assertLogs("socle.vues_email", "WARNING") as logs:
+            reponse = self.poster(action="tester", mot_de_passe=self.SECRET)
+        self.assertContains(reponse, "erreur inattendue")
+        self.assertNotContains(reponse, "interne.exemple.org")
+        self.assertIn("interne.exemple.org", str(logs.output))
+        self.assertNotIn(self.SECRET, str(logs.output))
 
     def test_envoyer_un_essai(self):
         self.entrer(self.admin)
@@ -3620,6 +3642,15 @@ class InstallationTests(Base):
             self.assertEqual(self.client.get(reverse(nom)).status_code, 404, nom)
         self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
         self.assertEqual(Utilisateur.objects.count(), 1)
+
+    def test_etapes_fermees_au_bout_d_une_heure(self):
+        self.creer()
+        self.assertIn("no-store", self.client.get(reverse("installation_organisation"))["Cache-Control"])
+        session = self.client.session
+        session["installation"] = [session["installation"][0], time.time() - 3601]
+        session.save()
+        self.assertEqual(self.client.get(reverse("installation_email")).status_code, 404)
+        self.assertNotIn("installation", self.client.session)
 
     def test_etapes_reservees_a_l_administrateur_cree(self):
         self.entrer(self.compte("chef@exemple.org"))

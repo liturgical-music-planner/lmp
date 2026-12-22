@@ -8,6 +8,8 @@ Mise à jour : reprendre le nouveau `compose.yaml` et garder `.env`. Les variabl
 
 Assistant de premier lancement dans le navigateur, protégé par un jeton (`JETON_INSTALLATION` ou journaux du conteneur). Serveur d'e-mails réglé dans Réglages › Serveur d'e-mails, avec essais et mot de passe chiffré. Fuseau horaire réglé dans Réglages › Général. Contrôle de santé du service `app`.
 
+Après la mise à jour, retirer les variables `SMTP_*` de `.env`, puis lancer `docker compose up -d` : la vue d'ensemble le signale tant que `SMTP_MDP` est remplie.
+
 ## 0.1.0-beta.2
 
 Mode démonstration (`DEMO=1`) : consultation seulement, aucun e-mail envoyé, comptes d'essai affichés à la connexion, données inventées recréées par `manage.py demo`.
