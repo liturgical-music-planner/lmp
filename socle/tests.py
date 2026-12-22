@@ -48,7 +48,7 @@ from django.utils.http import urlsafe_base64_encode
 from django.utils import timezone
 from PIL import Image as Pil
 
-from socle import debit, donnees, dropbox, nextcloud, s3, sauvegarde, verifications
+from socle import debit, donnees, dropbox, google, nextcloud, s3, sauvegarde, verifications
 from config.urls import urlpatterns as modules
 from orgues.models import Entretien, Facteur, Orgue, Reservation, Signalement, Usage
 from planning.acces import creer
@@ -472,7 +472,7 @@ class PagesTests(Base):
             args = [pks.get(route.name.split("_")[0], compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else []
             with self.subTest(route.name):
                 # « Réglages » renvoie un administrateur sur son premier onglet, une connexion sans demande en cours au formulaire.
-                self.assertEqual(self.client.get(reverse(route.name, args=args), follow=route.name in ("reglages", "reglages_sauvegardes_connexion")).status_code, 200)
+                self.assertEqual(self.client.get(reverse(route.name, args=args), follow=route.name in ("reglages", "reglages_sauvegardes_connexion", "reglages_sauvegardes_google")).status_code, 200)
         self.assertContains(self.client.post(reverse("utilisateur_lien", args=[compte.pk])), "/password/set/")
 
     def test_lieux_et_reglages(self):
@@ -3392,7 +3392,7 @@ class EcransSauvegardeTests(BaseSauvegarde):
         self.assertContains(self.client.get(reverse("reglages_general")), "Les sauvegardes ne sont pas")
         self.assertRedirects(self.client.get(reverse("reglages_sauvegardes_phrase")), reverse("reglages_sauvegardes_ajouter"))
         choix = self.client.get(reverse("reglages_sauvegardes_ajouter"))
-        for mode in ("local", "nextcloud", "webdav", "kdrive", "pcloud", "s3", "dropbox"):
+        for mode in ("local", "nextcloud", "webdav", "kdrive", "pcloud", "s3", "dropbox", "google"):
             self.assertContains(choix, reverse("reglages_sauvegardes_destination", args=[mode]))
         self.assertEqual(self.client.get(reverse("reglages_sauvegardes_destination", args=["inconnu"])).status_code, 404)
         page = self.client.get(reverse("reglages_sauvegardes_destination", args=["local"]))
@@ -4025,6 +4025,320 @@ class DropboxTests(BaseSauvegarde):
         with mock.patch.object(dropbox, "MORCEAU", 10), self.assertRaises(sauvegarde.ErreurSauvegarde):
             sauvegarde.destination(self.lieu()).envoyer(self.dossier / "source", "x")
         self.assertEqual(self.service.fichiers, {})
+
+
+class FauxGoogle:
+    """Google à la place du réseau : révocation par compte, pages de deux fichiers, morceaux parfois reçus en partie."""
+
+    CLE, SECRET, CODE = "123456-abc.apps.googleusercontent.com", "code-secret-client", "code-de-retour"
+    ENVOI = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=1"
+
+    class Reponse(BytesIO):
+        def __init__(self, contenu=b"", status=200, **entetes):
+            super().__init__(contenu)
+            self.status, self.headers = status, entetes
+
+    def __init__(self):
+        self.fichiers, self.demandes, self.pannes, self.corps = {}, [], {}, []
+        self.jetons, self.revoques, self.empreinte, self.compte = {}, [], "", "1111"
+        self.portee, self.adresse, self.garde = google.PORTEE, self.ENVOI, None
+
+    @staticmethod
+    def erreur(http, code):
+        corps = {"error": {"code": http, "message": "cite-par-le-service", "errors": [{"reason": code, "message": "cite-par-le-service"}]}}
+        return urllib.error.HTTPError("https://www.googleapis.com", http, "x", {}, BytesIO(json.dumps(corps).encode()))
+
+    @staticmethod
+    def refus(code):
+        return urllib.error.HTTPError("https://oauth2.googleapis.com", 400, "x", {}, BytesIO(json.dumps({"error": code, "error_description": "cite-par-le-service"}).encode()))
+
+    def json(self, **champs):
+        return self.Reponse(json.dumps(champs).encode())
+
+    def deposer(self, nom, contenu, **plus):
+        identifiant = f"id{len(self.demandes)}-{len(self.fichiers)}"
+        self.fichiers[identifiant] = {"name": nom, "contenu": contenu, "parents": [], "mimeType": "", "appProperties": {}} | plus
+        return identifiant
+
+    def noms(self):
+        return [f["name"] for f in self.fichiers.values() if f["mimeType"] != google.DOSSIER]
+
+    def __call__(self, demande, timeout):
+        parties = urlsplit(demande.full_url)
+        geste = f"{demande.method} {parties.path.removeprefix('/drive/v3/')}"
+        self.demandes.append(geste)
+        assert timeout and parties.scheme == "https"
+        if geste in self.pannes:
+            panne = self.pannes[geste]
+            if isinstance(panne, Exception):
+                raise panne
+            return self.Reponse(panne)
+        if parties.netloc == "oauth2.googleapis.com":
+            assert not parties.query and not demande.get_header("Authorization")
+            champs = dict(parse_qsl(demande.data.decode()))
+            if geste == "POST /revoke":
+                if champs["token"] in self.revoques:
+                    raise self.refus("invalid_token")
+                self.revoques += [j for j, compte in self.jetons.items() if compte == self.jetons[champs["token"]] and j not in self.revoques]
+                return self.Reponse()
+            assert geste == "POST /token" and (champs["client_id"], champs["client_secret"]) == (self.CLE, self.SECRET)
+            if champs["grant_type"] == "refresh_token":
+                if champs["refresh_token"] not in self.jetons or champs["refresh_token"] in self.revoques:
+                    raise self.refus("invalid_grant")
+                return self.json(access_token="acces-" + champs["refresh_token"], expires_in=3600)
+            empreinte = base64.urlsafe_b64encode(hashlib.sha256(champs["code_verifier"].encode()).digest()).decode().rstrip("=")
+            if (champs["code"], empreinte, champs["redirect_uri"]) != (self.CODE, self.empreinte, google.adresse_retour()):
+                raise self.refus("invalid_grant")
+            jeton = f"jeton-secret-{len(self.jetons) + 1}"
+            self.jetons[jeton] = self.compte
+            return self.json(access_token="inutile", expires_in=3600, refresh_token=jeton, scope=self.portee)
+        assert parties.netloc == "www.googleapis.com"
+        jeton = demande.get_header("Authorization").removeprefix("Bearer acces-")
+        if jeton not in self.jetons or jeton in self.revoques:
+            raise self.erreur(401, "authError")
+        parametres = dict(parse_qsl(parties.query))
+        if geste == "GET about":
+            return self.json(user={"permissionId": self.jetons[jeton]})
+        if geste == "GET files":
+            assert parametres["q"].endswith(" and trashed = false")
+            if marque := re.search("value='([0-9a-f]{64})'", parametres["q"]):
+                trouves = [i for i, f in self.fichiers.items() if f["appProperties"] == {"lmp": marque[1]}]
+            else:
+                parent = re.match("'([^']+)' in parents", parametres["q"])[1]
+                trouves = [i for i, f in self.fichiers.items() if parent in f["parents"] and f["mimeType"] != google.DOSSIER]
+            debut = int(parametres.get("pageToken", 0))
+            suite = {"nextPageToken": str(debut + 2)} if trouves[debut + 2:] else {}
+            return self.json(files=[{"id": i, "name": self.fichiers[i]["name"]} for i in trouves[debut:debut + 2]], **suite)
+        if geste == "POST files":
+            return self.json(id=self.deposer(contenu=b"", nom="", **json.loads(demande.data)))
+        if geste == "POST /upload/drive/v3/files":
+            self.envoi, self.corps = json.loads(demande.data), b""
+            return self.Reponse(Location=self.adresse)
+        if geste == "PUT /upload/drive/v3/files":
+            plage, taille = demande.get_header("Content-range").removeprefix("bytes ").split("/")
+            if plage != "*":
+                debut, fin = map(int, plage.split("-"))
+                assert debut == len(self.corps) and fin - debut + 1 == len(demande.data)
+                self.corps += demande.data[:self.garde]
+            if len(self.corps) == int(taille):
+                return self.json(id=self.deposer(self.envoi["name"], self.corps, parents=self.envoi["parents"]))
+            raise urllib.error.HTTPError(demande.full_url, 308, "x", {"Range": f"bytes=0-{len(self.corps) - 1}"} if self.corps else {}, BytesIO())
+        identifiant = geste.rsplit("/", 1)[1]
+        if demande.method == "DELETE":
+            del self.fichiers[identifiant]
+            return self.Reponse(status=204)
+        assert parametres == {"alt": "media"}
+        return self.Reponse(self.fichiers[identifiant]["contenu"])
+
+
+class GoogleTests(BaseSauvegarde):
+    def setUp(self):
+        super().setUp()
+        self.entrer(self.admin)
+        self.service = FauxGoogle()
+        reseau = mock.patch("urllib.request.OpenerDirector.open", side_effect=self.service)
+        reseau.start()
+        self.addCleanup(reseau.stop)
+
+    CONNEXION = "/settings/backups/destination/google/connect/"
+
+    def commencer(self, **champs):
+        return self.poster("destination", "google", **{"identifiant": FauxGoogle.CLE, "secret": FauxGoogle.SECRET, "dossier": "équipe a/lmp"} | champs)
+
+    def demande(self):
+        """Ce que Google reçoit quand l'administrateur clique."""
+        return dict(parse_qsl(urlsplit(self.client.session["connexion_sauvegarde"]["connexion"]).query))
+
+    def revenir(self, **champs):
+        demande = self.demande()
+        self.service.empreinte = demande["code_challenge"]
+        return self.client.get(reverse("reglages_sauvegardes_google"), {"state": demande["state"], "code": FauxGoogle.CODE} | champs, follow=True)
+
+    def raccorder(self, **champs):
+        self.commencer(**champs)
+        return self.revenir()
+
+    def secrets(self):
+        return json.loads(dechiffrer(EmplacementSauvegarde.objects.get().mot_de_passe))
+
+    def test_parcours(self):
+        self.assertEqual(settings.SESSION_COOKIE_SAMESITE, "Lax")  # « Strict » ferait perdre la session au retour de Google
+        page = self.client.get(reverse("reglages_sauvegardes_destination", args=["google"]))
+        self.assertEqual(list(page.context["form"].fields), ["identifiant", "secret", "dossier", "conservation_jours", "partager", "mot_de_passe"])
+        self.assertContains(page, f"<code>{settings.URL_PUBLIQUE}/settings/backups/google/return/</code>")
+        self.assertContains(self.commencer(identifiant="abc"), "ID client refusé")
+        self.assertContains(self.commencer(mot_de_passe="faux"), "Mot de passe incorrect.")
+        self.assertRedirects(self.commencer(conservation_jours=12), self.CONNEXION)
+        demande = self.demande()
+        self.assertEqual({n: demande[n] for n in ("client_id", "redirect_uri", "response_type", "scope", "access_type", "prompt", "code_challenge_method")}, {
+            "client_id": FauxGoogle.CLE, "redirect_uri": google.adresse_retour(), "response_type": "code", "scope": "https://www.googleapis.com/auth/drive.file",
+            "access_type": "offline", "prompt": "consent", "code_challenge_method": "S256",
+        })
+        page = self.client.get(self.CONNEXION)
+        self.assertContains(page, "Se connecter avec Google")
+        self.assertNotIn(FauxGoogle.SECRET, page.content.decode() + str(dict(self.client.session)))
+        self.client.post(self.CONNEXION, {"code": FauxGoogle.CODE})  # rien ne s'échange sans le state
+        self.assertEqual(self.service.demandes, [])
+        fin = self.revenir()
+        self.assertRedirects(fin, reverse("reglages_sauvegardes_phrase"))
+        self.assertContains(fin, "essai réussi")
+        e = EmplacementSauvegarde.objects.get()
+        self.assertEqual((e.mode, e.url, e.identifiant, e.conservation_jours), ("google", "https://drive.google.com/123456/1111/%C3%A9quipe%20a/lmp", FauxGoogle.CLE, 12))
+        self.assertEqual((self.secrets(), self.service.revoques, self.service.noms()), ([FauxGoogle.SECRET, "jeton-secret-1"], [], []))
+        visible = fin.content.decode() + str(list(Journal.objects.values())) + e.mot_de_passe + str(dict(self.client.session))
+        self.assertNotIn("jeton-secret", visible)
+        self.assertNotIn(FauxGoogle.SECRET, visible)
+        self.assertContains(self.client.get(reverse("reglages_sauvegardes_google"), {"state": demande["state"], "code": FauxGoogle.CODE}, follow=True), "Aucune demande de connexion en cours")
+
+    def test_retour_refuse(self):
+        self.commencer()
+        premier = self.demande()["state"]
+        for etat in ("", "faux", "é"):
+            self.assertContains(self.revenir(state=etat), "ne correspond pas à la demande en cours")
+        self.assertEqual((self.demande()["state"], self.service.demandes), (premier, []))
+        self.assertContains(self.revenir(error="access_denied", code=""), "pas donné l&#x27;accès")
+        self.assertNotEqual(self.demande()["state"], premier)
+        self.assertContains(self.revenir(state=premier), "ne correspond pas à la demande en cours")  # ne sert qu'une fois
+        self.assertContains(self.revenir(code="faux"), "a expiré : cliquez de nouveau")
+        self.assertEqual(self.service.demandes, ["POST /token"])
+        autre = Client()
+        self.assertIn(reverse("connexion"), autre.get(reverse("reglages_sauvegardes_google"), {"state": self.demande()["state"], "code": "x"}).headers["Location"])
+        autre.force_login(self.compte("ana@exemple.org", "modifier_instance"))
+        self.assertEqual(autre.get(reverse("reglages_sauvegardes_google")).status_code, 403)
+        with mock.patch("socle.vues_sauvegarde.time.time", return_value=time.time() + google.DUREE + 1):
+            self.assertContains(self.revenir(), "elle a expiré")
+        self.commencer()
+        self.assertContains(self.revenir(), "essai réussi")
+
+    def test_adresse_publique_sans_https(self):
+        with override_settings(URL_PUBLIQUE="http://musique.exemple.org"):
+            self.assertContains(self.commencer(), "Google exige une adresse en https")
+
+    def test_echec_au_raccordement(self):
+        self.service.portee = "openid"
+        self.assertContains(self.raccorder(), "n&#x27;a pas été accordé")
+        self.assertEqual(self.service.revoques, ["jeton-secret-1"])
+        self.service.portee = google.PORTEE
+        self.service.pannes = {"GET about": self.service.erreur(403, "accessNotConfigured")}
+        page = self.revenir()  # sans tout ressaisir
+        self.assertContains(page, "cliquez sur « Enable »")
+        self.assertNotContains(page, "cite-par-le-service")
+        self.service.pannes = {"PUT /upload/drive/v3/files": self.service.erreur(403, "storageQuotaExceeded"), "POST /revoke": self.service.erreur(500, "x")}
+        page = self.revenir()
+        self.assertContains(page, "plus de place dans Google Drive")
+        self.assertContains(page, "myaccount.google.com/connections")
+        self.assertEqual((self.service.revoques, EmplacementSauvegarde.objects.exists()), (["jeton-secret-1", "jeton-secret-2"], False))
+
+    def test_modifier_puis_remplacer(self):
+        self.raccorder()
+        EmplacementSauvegarde.objects.update(reussie_le=timezone.now())
+        page = self.client.get(reverse("reglages_sauvegardes_destination", args=["google"]))
+        self.assertNotContains(page, FauxGoogle.SECRET)
+        self.assertNotContains(page, "autre compte) :")
+        self.commencer(secret="", conservation_jours=5)  # pas de nouvelle connexion
+        e = EmplacementSauvegarde.objects.get()
+        self.assertEqual((e.conservation_jours, len(self.service.jetons), e.reussie_le is None), (5, 1, False))
+        etat = self.client.get(reverse("reglages_sauvegardes"))
+        self.assertContains(etat, "Dossier dans Google Drive : équipe a/lmp")
+        self.assertNotContains(etat, e.url)
+        self.assertContains(self.commencer(secret="", identifiant="9-z.apps.googleusercontent.com"), "Saisissez le code secret")
+        # Même compte : ni l'échec ni la réussite ne révoquent, Google couperait aussi l'accès enregistré.
+        self.service.pannes = {"PUT /upload/drive/v3/files": self.service.erreur(500, "backendError")}
+        self.assertContains(self.raccorder(secret="", reconnecter="on"), "réessayez plus tard")
+        self.service.pannes = {}
+        self.assertEqual((self.service.revoques, self.secrets()[1]), ([], "jeton-secret-1"))
+        self.assertContains(self.raccorder(secret="", reconnecter="on"), "essai réussi")
+        self.assertEqual((self.service.revoques, self.secrets()), ([], [FauxGoogle.SECRET, "jeton-secret-3"]))
+        # Autre compte, dossier déjà utilisé : à confirmer ; abandonné, seul ce compte est révoqué.
+        parent = next(i for i, f in self.service.fichiers.items() if f["name"] == "lmp")
+        self.service.deposer("lmp-20260101-000000.sauvegarde", b"x", parents=[parent])
+        self.service.compte = "2222"
+        self.assertContains(self.raccorder(reconnecter="on"), "contient déjà des sauvegardes")
+        self.client.post(self.CONNEXION, {"annuler": "1"})
+        self.assertEqual((self.service.revoques, self.secrets()[1]), (["jeton-secret-4"], "jeton-secret-3"))
+        self.raccorder(reconnecter="on")
+        self.client.post(self.CONNEXION, {"partager": "on"})
+        self.assertEqual((self.secrets()[1], self.service.revoques), ("jeton-secret-5", ["jeton-secret-4", "jeton-secret-1", "jeton-secret-2", "jeton-secret-3"]))
+
+    def test_retirer(self):
+        for cas, avis, revoques in (("", False, 1), ("panne", True, 0), ("deja", False, 1), ("suspendu", True, 0)):
+            with self.subTest(cas), tempfile.TemporaryDirectory() as medias, override_settings(MEDIA_ROOT=medias):
+                self.service.pannes, self.service.revoques, self.service.jetons = {}, [], {}
+                self.raccorder()
+                if cas == "panne":
+                    self.service.pannes = {"POST /revoke": self.service.erreur(503, "x")}
+                elif cas == "deja":
+                    self.service.revoques = list(self.service.jetons)
+                elif cas == "suspendu":
+                    Path(medias, sauvegarde.SUSPENDUS).touch()
+                fin = self.client.post(reverse("reglages_sauvegardes_retirer", args=["google"]), {"mot_de_passe": MDP}, follow=True)
+                self.assertFalse(EmplacementSauvegarde.objects.exists())
+                self.assertEqual(("myaccount.google.com" in fin.content.decode(), len(self.service.revoques)), (avis, revoques))
+
+    def test_envois_suspendus(self):
+        """Une copie d'essai partage le projet Google de la vraie instance : même un raccordement raté ne révoque rien."""
+        with tempfile.TemporaryDirectory() as medias, override_settings(MEDIA_ROOT=medias):
+            Path(medias, sauvegarde.SUSPENDUS).touch()
+            self.service.pannes = {"PUT /upload/drive/v3/files": self.service.erreur(500, "x")}
+            self.assertContains(self.raccorder(), "pas été révoqué")
+            self.service.pannes = {}
+            self.raccorder()
+            self.assertContains(self.raccorder(reconnecter="on"), "pas été révoqué")
+        self.assertEqual(self.service.revoques, [])
+
+    def lieu(self, dossier="%C3%A9quipe"):
+        self.service.jetons = {"jeton": "1111"}
+        lieu = EmplacementSauvegarde(mode="google", url=f"https://drive.google.com/123456/1111/{dossier}", identifiant=FauxGoogle.CLE)
+        lieu.definir_mot_de_passe(json.dumps([FauxGoogle.SECRET, "jeton"]))
+        return lieu
+
+    def test_envoyer_lister_recevoir_effacer(self):
+        lieu, source, retour = self.lieu(), self.dossier / "source", self.dossier / "retour"
+        self.assertEqual(sauvegarde.lister(lieu), [])
+        self.assertEqual(self.service.fichiers, {})  # lire ne crée pas le dossier
+        noms = [f"lmp-2026010{j}-000000.sauvegarde" for j in range(1, 6)]
+        source.write_bytes(b"ailleurs")
+        sauvegarde.destination(self.lieu("autre")).envoyer(source, noms[0])
+        cible = sauvegarde.destination(lieu)
+        with mock.patch.object(google, "MORCEAU", 10):
+            for nom, contenu, garde in zip(noms, (b"", b"x" * 10, b"abcdefghij" * 2 + b"k", b"y" * 20, b"0123456789abc"), (None, None, None, None, 7)):
+                self.service.garde = garde  # Google ne garde parfois que le début d'un morceau
+                source.write_bytes(contenu)
+                cible.envoyer(source, nom)
+                cible.recevoir(nom, retour)
+                self.assertEqual(retour.read_bytes(), contenu)
+        self.assertEqual(sauvegarde.lister(lieu), noms[::-1])  # sur plusieurs pages
+        cible.fin = 0  # accès expiré : renouvelé
+        cible.supprimer(noms[0])
+        self.assertEqual(sauvegarde.lister(lieu), noms[:0:-1])
+        self.assertEqual(sauvegarde.lister(self.lieu("autre")), [noms[0]])
+        with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, "plus dans Google Drive"):
+            cible.recevoir(noms[0], retour)
+        self.assertEqual([f["name"] for f in self.service.fichiers.values() if f["mimeType"]], ["autre", "équipe"])
+
+    def test_echecs(self):
+        for geste, panne, attendu in (
+            ("GET files", self.service.erreur(401, "authError"), "Me connecter de nouveau à Google"),
+            ("GET files", self.service.erreur(403, "domainPolicy"), "l'administrateur Google"),
+            ("GET files", self.service.erreur(429, "rateLimitExceeded"), "réessayez plus tard (HTTP 429, rateLimitExceeded)"),
+            ("GET files", urllib.error.HTTPError("u", 302, "x", {}, BytesIO(b"<html>")), "HTTP 302"),
+            ("GET files", b"[]", "incompréhensible"),
+            ("GET files", ConnectionResetError(104, "reset"), "accès à Internet"),
+            ("POST /token", self.service.refus("invalid_grant"), "In production"),
+            ("POST /token", self.service.refus("invalid_client"), "saisissez de nouveau l'ID client"),
+        ):
+            with self.subTest(attendu):
+                self.service.pannes = {geste: panne}
+                with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, attendu) as leve:
+                    sauvegarde.lister(self.lieu())
+                self.assertNotIn("cite-par-le-service", str(leve.exception))
+        self.service.pannes = {}
+        source = self.dossier / "source"
+        source.write_bytes(b"x" * 25)
+        for champ, valeur, attendu in (("garde", 0, "interrompu l'envoi"), ("adresse", "https://exemple.org/upload", "incompréhensible"), ("adresse", "http://www.googleapis.com/upload", "incompréhensible")):
+            with self.subTest(valeur), mock.patch.object(self.service, champ, valeur), self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, attendu):
+                sauvegarde.destination(self.lieu()).envoyer(source, "x")
+        self.assertEqual(self.service.noms(), [])
 
 
 class FauxNextcloud:

@@ -122,7 +122,7 @@ class Command(BaseCommand):
             "Les emplacements et la phrase secrète des sauvegardes sont redevenus ceux de cette date.\n"
             "Les envois de sauvegardes sont SUSPENDUS : rien ne sera envoyé ni effacé avant votre accord. Démarrez l'application (docker compose up -d), puis ouvrez Réglages › Sauvegardes :\n"
             "- vraie instance : vérifiez les emplacements, puis cliquez sur « Reprendre les envois » ;\n"
-            "- copie d'essai : retirez les emplacements. L'accès de la vraie instance à Nextcloud ou à Dropbox n'est pas coupé."
+            "- copie d'essai : retirez les emplacements. L'accès de la vraie instance à Nextcloud, à Dropbox ou à Google Drive n'est pas coupé."
         )
         try:
             sauvegarde.effacer_restes()

@@ -1,4 +1,4 @@
-"""Sauvegardes chiffrées de la base et des fichiers envoyés, déposées à chaque `EmplacementSauvegarde` (dossier local, Nextcloud, WebDAV, S3, Dropbox).
+"""Sauvegardes chiffrées de la base et des fichiers envoyés, déposées à chaque `EmplacementSauvegarde` (dossier local, Nextcloud, WebDAV, S3, Dropbox, Google Drive).
 
 Interface : `ReglageSauvegarde.charger()`, `EmplacementSauvegarde`, `verifier_destination()`, `nouvelle_phrase()`,
 `sauvegarder()`, `lister()`. Tout échec prévisible lève `ErreurSauvegarde`, avec un message à montrer.
@@ -233,7 +233,7 @@ def destination(emplacement):
         return Local()
     secret = dechiffrer(emplacement.mot_de_passe)
     if secret is None:
-        raise ErreurSauvegarde(_("Le mot de passe ou la clé secrète de la destination est à saisir de nouveau dans Réglages › Sauvegardes (pour Nextcloud ou Dropbox, connectez-vous de nouveau)."))
+        raise ErreurSauvegarde(_("Le mot de passe ou la clé secrète de la destination est à saisir de nouveau dans Réglages › Sauvegardes (pour Nextcloud, Dropbox ou Google Drive, connectez-vous de nouveau)."))
     if emplacement.mode in ("nextcloud", "webdav", "kdrive", "pcloud"):
         return WebDAV(emplacement.url, emplacement.identifiant, secret)
     if emplacement.mode == "s3":
@@ -244,6 +244,10 @@ def destination(emplacement):
         from .dropbox import Dropbox  # dropbox importe ce module
 
         return Dropbox(emplacement.url, emplacement.identifiant, secret)
+    if emplacement.mode == "google":
+        from .google import Google  # google importe ce module
+
+        return Google(emplacement.url, emplacement.identifiant, secret)
     raise ErreurSauvegarde(_("Ce mode de sauvegarde n'est pas pris en charge. Choisissez la destination dans Réglages › Sauvegardes."))
 
 

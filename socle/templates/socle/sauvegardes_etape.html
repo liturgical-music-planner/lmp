@@ -20,16 +20,20 @@
 {% if generee %}<input type="hidden" name="generee" value="1"><p class="doux">{% translate "Phrase générée, déjà saisie dans les deux champs : notez-la maintenant, elle ne sera plus affichée." %}</p>
 {% else %}<p><a href="?generate=1">{% translate "Générer une phrase" %}</a></p>{% endif %}
 {% endif %}
-{% if connexion %}<ol>
+{% if retour %}<p>{% translate "Dans la console Google, cette adresse doit figurer dans « Authorized redirect URIs », à l'identique :" %}<br><code>{{ retour }}</code></p>
+<p>{% translate "Connectez-vous ensuite au compte Google qui recevra les sauvegardes et acceptez l'accès. Vous reviendrez ici automatiquement. La demande est valable 20 minutes." %}</p>
+<p><a class="b plein" href="{{ connexion }}" rel="noreferrer">{% translate "Se connecter avec Google" %}</a></p>
+<p><a href="{% url 'reglages_sauvegardes_destination' 'google' %}">{% translate "Corriger l'ID client ou le code secret" %}</a></p>
+{% elif connexion %}<ol>
 {% if code %}<li>{% translate "Ouvrez la page de Dropbox, connectez-vous et autorisez votre application. Dropbox affiche alors un code." %}<br><a class="b" href="{{ connexion }}" target="_blank" rel="noopener noreferrer">{% translate "Ouvrir Dropbox (nouvel onglet)" %}</a></li>
 <li><label for="code">{% translate "Copiez ce code et collez-le ici." %}</label> <input id="code" name="code" required maxlength="500" autocomplete="off" spellcheck="false"><br>{% translate "La demande est valable 20 minutes." %}</li>
 {% else %}<li>{% translate "Ouvrez la page de votre Nextcloud, connectez-vous et autorisez l'accès." %}<br><a class="b" href="{{ connexion }}" target="_blank" rel="noopener noreferrer">{% translate "Ouvrir Nextcloud (nouvel onglet)" %}</a></li>
 <li>{% translate "Revenez sur cette page et vérifiez. La demande est valable 20 minutes." %}</li>{% endif %}
-</ol>
-<p class="doux">{% translate "Un petit fichier d'essai est écrit puis effacé. Rien n'est enregistré si l'essai échoue." %}</p>{% endif %}
+</ol>{% endif %}
+{% if connexion %}<p class="doux">{% translate "Un petit fichier d'essai est écrit puis effacé. Rien n'est enregistré si l'essai échoue." %}</p>{% endif %}
 {% if partage %}<p class="message warning" role="status">{{ partage }}</p>
 <p><label><input type="checkbox" name="partager" required> {% translate "Utiliser quand même ce dossier, qui contient déjà des sauvegardes" %}</label></p>{% endif %}
 {% if form %}{{ form.as_div }}{% endif %}
-<div class="actions"><button class="b plein">{{ bouton }}</button> {% if partage %}<button class="b" name="annuler" value="1" formnovalidate>{% translate "Choisir un autre dossier" %}</button>{% else %}<a class="b" href="{% url 'reglages_sauvegardes' %}">{% translate "Annuler" %}</a>{% endif %}</div>
+<div class="actions">{% if bouton %}<button class="b plein">{{ bouton }}</button> {% endif %}{% if partage %}<button class="b" name="annuler" value="1" formnovalidate>{% translate "Choisir un autre dossier" %}</button>{% else %}<a class="b" href="{% url 'reglages_sauvegardes' %}">{% translate "Annuler" %}</a>{% endif %}</div>
 </form>
 {% endblock %}

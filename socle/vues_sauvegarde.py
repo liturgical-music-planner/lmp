@@ -11,13 +11,14 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
-from . import dropbox, nextcloud, sauvegarde
+from . import dropbox, google, nextcloud, sauvegarde
 from .chiffrement import chiffrer
 from .droits import journaliser
 from .models import EmplacementSauvegarde, Journal, ReglageSauvegarde
@@ -29,7 +30,7 @@ ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # sans i, l, o, 0, 1 : la phrase s
 ETAT_NEUF = {"reussie_le": None, "echec_le": None, "echec": "", "a_vider": False}  # autre dossier : l'état de l'ancien n'y vaut rien
 ATTENTE = "connexion_sauvegarde"  # clé de session : la demande de connexion en cours, jamais montrée
 DOSSIER = "lmp-backup"
-SERVICES = {"nextcloud": nextcloud, "dropbox": dropbox}  # ceux où l'administrateur autorise l'application sur leur page
+SERVICES = {"nextcloud": nextcloud, "dropbox": dropbox, "google": google}  # ceux où l'administrateur autorise l'application sur leur page
 
 
 def partage():
@@ -298,6 +299,44 @@ class DropboxForm(AutorisationForm):
         return donnees["identifiant"] == self.actuel.identifiant
 
 
+class GoogleForm(AutorisationForm):
+    cle = "client"  # l'ID client et son code secret, réunis par clean()
+    identifiant = forms.RegexField(
+        r"^[0-9]+(-[a-z0-9]+)?\.apps\.googleusercontent\.com\Z", max_length=200, label=gettext_lazy("ID client de votre application Google (« Client ID »)"),
+        error_messages={"invalid": gettext_lazy("ID client refusé : recopiez-le en entier depuis la console Google. Il finit par .apps.googleusercontent.com.")},
+    )
+    secret = forms.CharField(label=gettext_lazy("Code secret de votre application Google (« Client secret »)"), max_length=200,
+                             widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+    dossier = DossierField(help_text=gettext_lazy("Créé dans Google Drive par l'application, qui ne voit pas vos autres fichiers. Pour un sous-dossier, séparez par « / » : musique/sauvegardes. Un dossier par installation."))
+    reconnecter = forms.BooleanField(label=gettext_lazy("Me connecter de nouveau à Google (accès refusé, ou autre compte)"), required=False)
+    field_order = ["identifiant", "secret", "dossier", "conservation_jours", "reconnecter", "partager", "mot_de_passe"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["identifiant"].help_text = format_html(
+            _("Dans la console Google, créez un client de type « Web application » et copiez cette adresse dans « Authorized redirect URIs » : {}"), format_html("<code>{}</code>", google.adresse_retour()),
+        )
+        if self.actuel.mot_de_passe:
+            self.fields["secret"].required = False
+            self.fields["secret"].help_text = _("Laissez vide pour garder celui enregistré, si l'ID client ne change pas.")
+
+    def clean(self):
+        donnees = self.cleaned_data
+        if not self.errors:
+            secret = donnees["secret"] or (google.code_secret(self.actuel) if self.meme_client(donnees) else "")
+            if secret:
+                donnees["client"] = (donnees["identifiant"], secret)
+            else:
+                self.add_error("secret", _("Saisissez le code secret affiché par la console Google avec cet ID client."))
+        return super().clean()
+
+    def meme_client(self, donnees):
+        return donnees["identifiant"] == self.actuel.identifiant
+
+    def inchange(self, donnees):
+        return self.meme_client(donnees) and not donnees["secret"]
+
+
 # Modes proposés, dans l'ordre d'affichage : formulaire et présentation. Un mode absent d'ici ne peut pas être ajouté.
 MODES = {
     "local": (EmplacementForm, gettext_lazy("Un dossier du serveur, choisi à l'installation : rien d'autre à préparer. Attention : une panne du serveur emporterait aussi ces sauvegardes. Ajoutez si possible un second emplacement ailleurs.")),
@@ -307,6 +346,7 @@ MODES = {
     "pcloud": (PCloudForm, gettext_lazy("Le stockage en ligne pCloud. Une offre payante peut être nécessaire.")),
     "s3": (S3Form, gettext_lazy("Un espace de stockage loué chez OVHcloud, Scaleway ou un autre fournisseur compatible S3. Créez d'abord l'espace (« bucket ») et une paire de clés chez lui.")),
     "dropbox": (DropboxForm, gettext_lazy("Votre espace Dropbox. Créez d'abord votre propre application Dropbox, gratuitement : la documentation (« Sauvegardes et restauration ») donne les étapes. Aucun mot de passe Dropbox à saisir ici.")),
+    "google": (GoogleForm, gettext_lazy("Votre espace Google Drive. Créez d'abord votre propre application Google, gratuitement : la documentation (« Sauvegardes et restauration ») donne les étapes. Aucun mot de passe Google à saisir ici.")),
 }
 
 
@@ -362,7 +402,7 @@ def etat(request, reglage):
     emplacements = EmplacementSauvegarde.objects.all()
     for e in emplacements:
         e.alerte = sauvegarde.alerte_emplacement(reglage, e)
-        e.dossier = dropbox.separer(e.url)[1] if e.mode == "dropbox" else ""
+        e.dossier = dropbox.separer(e.url)[1] if e.mode in ("dropbox", "google") else ""
         try:
             e.liste = sauvegarde.lister(e)
         except sauvegarde.ErreurSauvegarde as erreur:
@@ -474,28 +514,53 @@ def connexion(request, reglage, mode):
             del request.session[ATTENTE]
             return _garder(request, reglage, nouveau, demande)
         return etape(request, None, 2, _("Ce dossier est déjà utilisé"), reglage, partage=partage(), bouton=_("Enregistrer"))
+    if mode == "google":  # l'accord revient par `retour_google`
+        return etape(request, None, 2, _("Autoriser l'application dans Google Drive"), reglage, connexion=demande["connexion"], retour=google.adresse_retour())
     if request.method == "POST":
-        try:
-            nouveau = service.recevoir(demande | {"code": request.POST.get("code", "").strip()})
-        except sauvegarde.ErreurSauvegarde as e:  # la demande reste valable
-            messages.error(request, _("Vérification impossible : %s") % e)
-            return redirect("reglages_sauvegardes_connexion", mode=mode)
-        if nouveau is None:
-            messages.warning(request, _("%s n'a pas encore reçu votre autorisation. Terminez sur sa page, puis vérifiez de nouveau.") % EmplacementSauvegarde.Mode(mode).label)
-            return redirect("reglages_sauvegardes_connexion", mode=mode)
-        del request.session[ATTENTE]  # le service ne donne l'accès qu'une fois
-        try:
-            occupe = service.raccorder(nouveau, demande["dossier"])
-        except sauvegarde.ErreurSauvegarde as e:
-            messages.error(request, _("L'essai a échoué, rien n'a été enregistré : %s") % e)
-            return recommencer
-        ancien = EmplacementSauvegarde.objects.filter(mode=nouveau.mode).first()
-        if occupe and not demande["partager"] and not (ancien and ancien.url == nouveau.url):
-            request.session[ATTENTE] = demande | {"recu": {n: getattr(nouveau, n) for n in ("url", "identifiant", "mot_de_passe")}}
-            return redirect("reglages_sauvegardes_connexion", mode=mode)
-        return _garder(request, reglage, nouveau, demande)
+        return _recevoir(request, reglage, demande, request.POST.get("code", "").strip())
     return etape(request, None, 2, _("Autoriser l'application dans %s") % EmplacementSauvegarde.Mode(mode).label, reglage, connexion=demande["connexion"], code=mode == "dropbox",
                  bouton=_("Valider le code") if mode == "dropbox" else _("J'ai autorisé, vérifier"))
+
+
+@never_cache
+@administrateur
+def retour_google(request, reglage):
+    """Google y renvoie l'administrateur. Le `state`, gardé dans sa session et valable une fois, prouve que la demande vient de lui."""
+    page_connexion = redirect("reglages_sauvegardes_connexion", mode="google")
+    demande = request.session.get(ATTENTE)
+    if not demande or demande.get("mode") != "google" or "recu" in demande or time.time() - demande["heure"] > google.DUREE:
+        return page_connexion  # elle explique et fait le ménage
+    if not google.etat_valide(demande, request.GET.get("state", "")):
+        messages.error(request, _("Cette réponse de Google ne correspond pas à la demande en cours : cliquez de nouveau sur « Se connecter avec Google »."))
+        return page_connexion
+    request.session[ATTENTE] = google.renouveler(demande)  # pour un nouvel essai, sans tout ressaisir
+    if request.GET.get("error"):
+        messages.error(request, _("Google n'a pas donné l'accès, rien n'a été enregistré. Pour réessayer, cliquez sur « Se connecter avec Google » et acceptez. Si Google bloque l'accès, vérifiez votre application dans la console Google (voir la documentation)."))
+        return page_connexion
+    return _recevoir(request, reglage, demande, request.GET.get("code", ""))
+
+
+def _recevoir(request, reglage, demande, code):
+    mode, service = demande["mode"], SERVICES[demande["mode"]]
+    try:
+        nouveau = service.recevoir(demande | {"code": code})
+    except sauvegarde.ErreurSauvegarde as e:  # la demande reste valable
+        messages.error(request, _("Vérification impossible : %s") % e)
+        return redirect("reglages_sauvegardes_connexion", mode=mode)
+    if nouveau is None:
+        messages.warning(request, _("%s n'a pas encore reçu votre autorisation. Terminez sur sa page, puis vérifiez de nouveau.") % EmplacementSauvegarde.Mode(mode).label)
+        return redirect("reglages_sauvegardes_connexion", mode=mode)
+    del request.session[ATTENTE]  # le service ne donne l'accès qu'une fois
+    try:
+        occupe = service.raccorder(nouveau, demande["dossier"])
+    except sauvegarde.ErreurSauvegarde as e:
+        messages.error(request, _("L'essai a échoué, rien n'a été enregistré : %s") % e)
+        return redirect("reglages_sauvegardes_destination", mode=mode)
+    ancien = EmplacementSauvegarde.objects.filter(mode=mode).first()
+    if occupe and not demande["partager"] and not (ancien and ancien.url == nouveau.url):
+        request.session[ATTENTE] = demande | {"recu": {n: getattr(nouveau, n) for n in ("url", "identifiant", "mot_de_passe")}}
+        return redirect("reglages_sauvegardes_connexion", mode=mode)
+    return _garder(request, reglage, nouveau, demande)
 
 
 def _garder(request, reglage, nouveau, demande):
