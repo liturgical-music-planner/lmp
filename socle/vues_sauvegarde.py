@@ -197,6 +197,8 @@ def etat(request, reglage):
 def maintenant(request, reglage):
     if not (reglage.cle and EmplacementSauvegarde.objects.exists()):
         messages.error(request, _("Terminez d'abord la configuration."))
+    elif texte := sauvegarde.restauration_inachevee():
+        messages.error(request, texte)
     elif sauvegarde.en_cours(reglage):
         messages.error(request, _("Une sauvegarde est déjà en cours."))
     else:
@@ -317,20 +319,27 @@ def phrase(request, reglage):
     emplacements = EmplacementSauvegarde.objects.all()
     if not emplacements:
         return redirect("reglages_sauvegardes_ajouter")
-    existantes = 0
+    existantes, injoignables = 0, []
     for e in emplacements:
         try:
             existantes += len(sauvegarde.lister(e))
         except sauvegarde.ErreurSauvegarde as erreur:
-            messages.error(request, _("%(emplacement)s est inaccessible : %(erreur)s") % {"emplacement": e, "erreur": erreur})
-            return redirect("reglages_sauvegardes")
+            injoignables.append(_("%(emplacement)s est inaccessible : %(erreur)s") % {"emplacement": e, "erreur": erreur})
+    for texte in injoignables:
+        messages.warning(request, texte)
+    if len(injoignables) == len(emplacements):
+        return redirect("reglages_sauvegardes")
+    if injoignables:
+        messages.warning(request, _("Vous pouvez continuer : les autres emplacements recevront la sauvegarde. Celui qui ne répond pas la recevra quand il répondra, et ses anciennes sauvegardes seront alors effacées."))
     generee = "generate" in request.GET or "generee" in request.POST
     initial = {}
     if generee and request.method == "GET":
         initial["phrase"] = initial["confirmation"] = "-".join("".join(secrets.choice(ALPHABET) for _i in range(5)) for _j in range(5))
-    form = PhraseForm(request.POST or None, compte=request.user, initial=initial, generee=generee, effacement=bool(reglage.cle or existantes))
+    form = PhraseForm(request.POST or None, compte=request.user, initial=initial, generee=generee, effacement=bool(reglage.cle or existantes or injoignables))
     if form.is_valid():
-        if sauvegarde.en_cours(reglage):
+        if texte := sauvegarde.restauration_inachevee():
+            form.add_error(None, texte)
+        elif sauvegarde.en_cours(reglage):
             form.add_error(None, _("Une sauvegarde est déjà en cours : réessayez quand elle sera finie."))
         else:
             sauvegarde.lancer("--nouvelle-phrase", phrase=form.cleaned_data["phrase"])

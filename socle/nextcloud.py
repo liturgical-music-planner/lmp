@@ -116,8 +116,8 @@ def raccorder(emplacement):
             compte = json.loads(_appel("GET", quote(serveur, safe=":/%[]") + "/ocs/v1.php/cloud/user?format=json", acces=acces))["ocs"]["data"]["id"]
             if not compte or not isinstance(compte, str):
                 raise ValueError
-            # Le nom de l'instance dans celui du dossier : deux instances sur un même compte effaceraient sinon leurs sauvegardes.
-            dossier = f"musique-liturgique-{urlsplit(settings.URL_PUBLIQUE).hostname}"
+            # L'adresse de l'instance, port compris, dans celui du dossier : deux instances sur un même compte effaceraient sinon leurs sauvegardes.
+            dossier = f"musique-liturgique-{urlsplit(settings.URL_PUBLIQUE).netloc.lower().replace(':', '-')}"
             url = f"{serveur}{FICHIERS}{quote(compte, safe='')}/{dossier}"
             if len(url) > 500 or len(emplacement.identifiant) > 200:  # tailles des colonnes
                 raise ValueError

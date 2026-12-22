@@ -54,6 +54,7 @@ PHRASE_MIN = 12
 NOM = re.compile(r"lmp-(\d{8}-\d{6})\.sauvegarde(\.partiel)?")
 TEMPORAIRE = ".restauration"  # sous-dossier de travail dans les fichiers envoyés, jamais sauvegardé
 ANCIENS = f"{TEMPORAIRE}-anciens-"  # les fichiers remplacés, gardés jusqu'à la fin de la restauration
+ARCHIVE = f"{TEMPORAIRE}-archive"  # la sauvegarde à reprendre si la restauration est interrompue, encore chiffrée
 DELAI_NOUVEL_ESSAI = timedelta(hours=6)  # après un échec, pour les lancements automatiques
 
 
@@ -300,7 +301,8 @@ def _ecrire(chemin, travail, cle, sel):
     postgresql("pg_dump", "--format=custom", "--exclude-table-data=django_session", f"--file={dump}")
     with open(chemin, "wb") as sortie:
         chiffreur = Chiffreur(sortie, cle, sel)
-        with tarfile.open(fileobj=chiffreur, mode="w|") as archive:
+        # dereference : contenu des liens plutôt que liens, refusés à la restauration.
+        with tarfile.open(fileobj=chiffreur, mode="w|", dereference=True) as archive:
             archive.add(dump, "base.dump")
             if os.path.isdir(settings.MEDIA_ROOT):
                 archive.add(settings.MEDIA_ROOT, "fichiers", filter=_sans_temporaires)
@@ -309,7 +311,16 @@ def _ecrire(chemin, travail, cle, sel):
 
 @contextmanager
 def _verrou():
-    """Une seule sauvegarde à la fois ; un verrou de plus de 6 heures vient d'un processus mort."""
+    """Une seule sauvegarde à la fois, et jamais pendant une restauration ; un verrou de plus de 6 heures vient d'un processus mort."""
+    with restauration_unique():
+        if texte := restauration_inachevee():
+            raise ErreurSauvegarde(texte)
+        with _verrou_en_base() as reglage:
+            yield reglage
+
+
+@contextmanager
+def _verrou_en_base():
     ReglageSauvegarde.charger()
     libre = Q(en_cours_depuis=None) | Q(en_cours_depuis__lt=now() - timedelta(hours=6))
     if not ReglageSauvegarde.objects.filter(libre).update(en_cours_depuis=now()):
@@ -327,7 +338,7 @@ def _resume(echecs):
 def _noter_echecs(echecs):
     """Note l'échec de chaque emplacement ({emplacement: message}) et prévient les administrateurs, dans l'application et par e-mail."""
     # Au plus un avis par jour : une panne est retentée plusieurs fois (DELAI_NOUVEL_ESSAI).
-    deja_prevenus = EmplacementSauvegarde.objects.filter(echec_le__date=localdate()).exists()
+    deja_prevenus = EmplacementSauvegarde.objects.filter(pk__in=[e.pk for e in echecs], echec_le__date=localdate()).count() == len(echecs)
     for emplacement, message in echecs.items():
         EmplacementSauvegarde.objects.filter(pk=emplacement.pk).update(echec_le=now(), echec=message)
     logging.getLogger(__name__).error("Sauvegarde en échec : %s", _resume(echecs))
@@ -443,7 +454,7 @@ def _dus(reglage):
 
 
 def est_due(reglage):
-    return bool(not settings.DEMO and reglage.cle and _dus(reglage))
+    return bool(not settings.DEMO and reglage.cle and not anciens_fichiers() and _dus(reglage))
 
 
 def lancer(*options, phrase=None):
@@ -479,6 +490,8 @@ def alerte_emplacement(reglage, emplacement):
 
 def alerte(reglage):
     """Ce qu'un administrateur doit savoir, tous emplacements réunis, ou None."""
+    if texte := restauration_inachevee():
+        return texte
     emplacements = EmplacementSauvegarde.objects.all()
     if not (reglage and reglage.cle and emplacements):
         return _("Les sauvegardes ne sont pas configurées.")
@@ -493,35 +506,58 @@ def anciens_fichiers():
     return sorted(Path(settings.MEDIA_ROOT).glob(f"{ANCIENS}*"))
 
 
+def archives_gardees():
+    return sorted((Path(settings.MEDIA_ROOT) / ARCHIVE).glob("*"))
+
+
+def restauration_inachevee():
+    """Ce qu'il faut faire après une restauration interrompue, ou None."""
+    if not anciens_fichiers():
+        return None
+    archive = next(iter(archives_gardees()), "<sauvegarde>")
+    return _("Une restauration est en cours ou a été interrompue : aucune sauvegarde n'est faite en attendant. Si elle est interrompue, arrêtez l'application (docker compose stop app) et relancez-la jusqu'au bout : docker compose run --rm app python manage.py restaurer %s") % archive
+
+
 @contextmanager
 def restauration_unique():
-    """Verrou sur le dossier et non dans la base, que la restauration remplace. Libéré par le système si le processus meurt."""
+    """Ni deux restaurations, ni une sauvegarde pendant une restauration. Verrou sur le dossier et non dans la base, que la restauration remplace. Libéré par le système si le processus meurt."""
     with _erreurs():
         dossier = os.open(settings.MEDIA_ROOT, os.O_RDONLY)
     try:
         try:
             fcntl.flock(dossier, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise ErreurSauvegarde(_("Une restauration est déjà en cours, peut-être lancée depuis une connexion coupée. Attendez qu'elle se termine, puis recommencez. Si elle ne finit pas, « docker ps » montre son conteneur : arrêtez-le avec « docker stop ».")) from None
+            raise ErreurSauvegarde(_("Une sauvegarde ou une restauration est déjà en cours, peut-être lancée depuis une connexion coupée. Attendez qu'elle se termine, puis recommencez. Si elle ne finit pas, arrêtez l'application (docker compose stop app) ; pour une restauration, « docker ps » montre son conteneur : arrêtez-le avec « docker stop ».")) from None
         yield
     finally:
         os.close(dossier)
 
 
-def restaurer(chemin, phrase):
+def _sans_lien(membre, dossier):
+    """Un lien pourrait faire lire ou écrire hors du dossier ; les sauvegardes de l'application n'en contiennent pas."""
+    if membre.issym() or membre.islnk():
+        raise ErreurSauvegarde(_("Cette sauvegarde contient un lien (%s), ce que l'application n'écrit pas : elle est refusée. Ne restaurez que vos propres sauvegardes.") % membre.name)
+    return tarfile.data_filter(membre, dossier)
+
+
+def restaurer(chemin, phrase, garder=False):
     """Remplace la base et les fichiers. Tout est déchiffré et vérifié avant de toucher à quoi que ce soit.
-    Les fichiers remplacés restent dans `anciens_fichiers()` : à l'appelant de finir par `effacer_restes()`."""
+    Les fichiers remplacés restent dans `anciens_fichiers()` : à l'appelant de finir par `effacer_restes()`.
+    `garder` : `chemin` est une copie passagère, déplacée dans ARCHIVE pour pouvoir recommencer."""
     medias = Path(settings.MEDIA_ROOT)
     with _erreurs(), tempfile.TemporaryDirectory(prefix=TEMPORAIRE, dir=medias, ignore_cleanup_errors=True) as travail:
         travail = Path(travail)
         with open(chemin, "rb") as source:
             clair = Dechiffreur(source, phrase)
             with tarfile.open(fileobj=clair, mode="r|") as archive:
-                archive.extractall(travail, filter="data")
+                archive.extractall(travail, filter=_sans_lien)
             while clair.read():  # jusqu'au dernier bloc : une fin coupée doit se voir
                 pass
         sql = travail / "base.sql"
         postgresql("pg_restore", "--no-owner", "--no-privileges", f"--file={sql}", str(travail / "base.dump"))
+        if garder:
+            (medias / ARCHIVE).mkdir(exist_ok=True)
+            os.replace(chemin, medias / ARCHIVE / Path(chemin).name)
         os.sync()  # coupure de courant : les nouveaux fichiers doivent être sur le disque avant que les anciens s'effacent
         connection.close()
         anciens = medias / f"{ANCIENS}{datetime.now():%Y%m%d-%H%M%S-%f}"
@@ -535,6 +571,8 @@ def restaurer(chemin, phrase):
             )
         except BaseException:
             anciens.rmdir()
+            if garder and not anciens_fichiers():
+                shutil.rmtree(medias / ARCHIVE)
             raise
         try:
             for ancien in list(medias.iterdir()):
@@ -553,5 +591,5 @@ def restaurer(chemin, phrase):
 def effacer_restes():
     """Après une restauration complète : fichiers remplacés et restes de restaurations interrompues."""
     with _erreurs():
-        for reste in Path(settings.MEDIA_ROOT).glob(f"{TEMPORAIRE}*"):
+        for reste in sorted(Path(settings.MEDIA_ROOT).glob(f"{TEMPORAIRE}*")):  # les anciens fichiers avant l'archive qui permet de reprendre
             shutil.rmtree(reste)

@@ -10,6 +10,7 @@ import smtplib
 import socket
 import ssl
 import urllib.error
+import tarfile
 import tempfile
 import time
 from io import StringIO
@@ -3080,7 +3081,7 @@ class SauvegardeTests(TransactionTestCase):
         vrai = Path.rename
 
         def contenus():
-            return sorted(p.read_text() for p in self.medias.rglob("*") if p.is_file())
+            return sorted(p.read_text() for p in self.medias.rglob("*.pdf"))
 
         for rang in range(1, 5):  # deux anciens à mettre de côté, puis deux nouveaux à mettre en place
             with self.subTest(rang):
@@ -3122,8 +3123,74 @@ class SauvegardeTests(TransactionTestCase):
             self.restaurer(archive)
         self.assertIn("ancien", contenus())
 
-        with sauvegarde.restauration_unique(), self.assertRaisesMessage(CommandError, "déjà en cours"):
-            self.restaurer(archive)
+        with sauvegarde.restauration_unique():
+            with self.assertRaisesMessage(CommandError, "déjà en cours"):
+                self.restaurer(archive)
+            with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, "déjà en cours"):
+                sauvegarde.sauvegarder()
+
+    def test_pas_de_sauvegarde_apres_une_restauration_interrompue(self):
+        sauvegarde.nouvelle_phrase(self.PHRASE)
+        EmplacementSauvegarde.objects.update(reussie_le=None)
+        (self.medias / f"{sauvegarde.ANCIENS}x").mkdir()
+        with self.assertRaisesMessage(CommandError, "relancez-la jusqu'au bout"):
+            call_command("sauvegarder")
+        sortie = StringIO()
+        call_command("sauvegarder", "--si-due", stdout=sortie, stderr=sortie)
+        self.assertEqual(sortie.getvalue(), "")
+        self.assertIn("interrompue", sauvegarde.alerte(ReglageSauvegarde.charger()))
+        self.assertEqual(len(sauvegarde.lister(self.local)), 1)
+
+    def test_archive_telechargee_gardee_jusqu_a_la_reussite(self):
+        (self.medias / "a.pdf").write_text("sauvegardé")
+        nom = sauvegarde.nouvelle_phrase(self.PHRASE)
+        gardee = self.medias / sauvegarde.ARCHIVE / nom
+        with self.assertRaisesMessage(CommandError, "Rien n'a changé"):
+            self.restaurer(nom, phrase="pas la bonne phrase")
+        self.assertEqual([p.name for p in self.medias.iterdir()], ["a.pdf"])
+        with patch("socle.management.commands.restaurer.call_command", side_effect=ValueError("panne")), self.assertRaisesMessage(CommandError, f"restaurer {gardee}"):
+            self.restaurer(nom)
+        self.assertEqual(gardee.read_bytes(), (self.dossier / nom).read_bytes())
+
+        # Exclue des sauvegardes.
+        with tempfile.TemporaryDirectory() as travail:
+            travail, noms = Path(travail), []
+            vrai = tarfile.TarFile.addfile
+            with patch.object(tarfile.TarFile, "addfile", lambda a, m, f=None: (noms.append(m.name), vrai(a, m, f))):
+                sauvegarde._ecrire(travail / "x", travail, bytes(32), bytes(16))
+        self.assertEqual(noms, ["base.dump", "fichiers", "fichiers/a.pdf"])
+
+        (self.dossier / nom).unlink()  # l'emplacement ne l'a plus : la copie suffit
+        texte = self.restaurer(str(gardee))
+        self.assertIn(f"restaurer {gardee}", texte)
+        self.assertIn("COPIE D'ESSAI", texte)
+        self.assertEqual([p.name for p in self.medias.iterdir()], ["a.pdf"])
+
+    def test_liens_refuses_a_la_restauration(self):
+        sel = os.urandom(16)
+        cle, fichier = sauvegarde.deriver(self.PHRASE, sel), self.dossier / "x"
+        for genre in (tarfile.SYMTYPE, tarfile.LNKTYPE):
+            with open(fichier, "wb") as sortie:
+                chiffreur = sauvegarde.Chiffreur(sortie, cle, sel)
+                with tarfile.open(fileobj=chiffreur, mode="w|") as archive:
+                    lien = tarfile.TarInfo("fichiers/lien")
+                    lien.type, lien.linkname = genre, "base.dump"
+                    archive.addfile(lien)
+                chiffreur.fermer()
+            with self.subTest(genre), self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, "contient un lien"):
+                sauvegarde.restaurer(fichier, self.PHRASE)
+
+        # Un fichier en double (lien dur) dans les fichiers envoyés reste restaurable.
+        (self.medias / "a.pdf").write_text("a")
+        os.link(self.medias / "a.pdf", self.medias / "b.pdf")
+        self.restaurer(sauvegarde.nouvelle_phrase(self.PHRASE))
+        self.assertEqual((self.medias / "b.pdf").read_text(), "a")
+
+    def test_demarrage_oublie_une_sauvegarde_coupee(self):
+        ReglageSauvegarde.objects.update(en_cours_depuis=timezone.now())
+        call_command("sauvegarder", "--demarrage")
+        self.assertIsNone(ReglageSauvegarde.charger().en_cours_depuis)
+        self.assertEqual(sauvegarde.lister(self.local), [])
 
     def test_restaurer_depuis_l_emplacement_choisi(self):
         nom = sauvegarde.nouvelle_phrase(self.PHRASE)
@@ -3378,6 +3445,29 @@ class EcransSauvegardeTests(BaseSauvegarde):
             sauvegarde._noter_echecs({local: "disque plein"})
         self.assertEqual(self.admin.notification_set.count(), 1)
         self.assertEqual([m.to for m in mail.outbox], [[self.admin.email]])
+        # Le même jour : un autre emplacement en panne se dit, le même non.
+        webdav = EmplacementSauvegarde.objects.create(mode="webdav")
+        for attendu in (2, 2):
+            sauvegarde._noter_echecs({local: "disque plein", webdav: "refus"})
+            self.assertEqual(self.admin.notification_set.count(), attendu)
+
+    def test_phrase_malgre_un_emplacement_injoignable(self):
+        self.entrer(self.admin)
+        EmplacementSauvegarde.objects.create(mode="local")
+        webdav = EmplacementSauvegarde(mode="webdav", url="https://nuage.exemple.org/d", identifiant="u")
+        webdav.definir_mot_de_passe("secret")
+        webdav.save()
+        with mock.patch("urllib.request.OpenerDirector.open", side_effect=ConnectionResetError(104, "reset")), mock.patch.object(sauvegarde, "lancer") as lancer:
+            page = self.client.get(reverse("reglages_sauvegardes_phrase"))
+            self.assertContains(page, "WebDAV est inaccessible")
+            self.assertIn("effacer", page.context["form"].fields)
+            champs = {"phrase": self.PHRASE, "confirmation": self.PHRASE, "notee": "on"}
+            self.poster("phrase", **champs)
+            lancer.assert_not_called()  # sans l'accord d'effacement
+            self.poster("phrase", **champs, effacer="on")
+            lancer.assert_called_once()
+            EmplacementSauvegarde.objects.filter(mode="local").delete()
+            self.assertRedirects(self.client.get(reverse("reglages_sauvegardes_phrase")), reverse("reglages_sauvegardes"))
 
 
 class FauxNextcloud:
@@ -3447,6 +3537,12 @@ class NextcloudTests(BaseSauvegarde):
         self.commencer(**champs)
         self.nuage.autorise = True
         return self.verifier()
+
+    def test_dossier_selon_l_hote_et_le_port(self):
+        for url, dossier in (("https://lmp.exemple.org", "lmp.exemple.org"), ("https://lmp.exemple.org:8443", "lmp.exemple.org-8443")):
+            with self.subTest(url), override_settings(URL_PUBLIQUE=url):
+                self.raccorder(**({"reconnecter": "on"} if EmplacementSauvegarde.objects.exists() else {}))
+                self.assertTrue(EmplacementSauvegarde.objects.get().url.endswith(f"/musique-liturgique-{dossier}"))
 
     def test_parcours_complet(self):
         page = self.client.get(reverse("reglages_sauvegardes_destination", args=["nextcloud"]))

@@ -4,12 +4,18 @@ from datetime import datetime
 from getpass import getpass
 from pathlib import Path
 
+from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError
 
 from socle import sauvegarde
 from socle.models import EmplacementSauvegarde, ReglageSauvegarde
+
+COUPER = (
+    "docker compose run --rm app python manage.py shell -c "
+    "\"from socle.models import EmplacementSauvegarde as E; E.objects.exclude(mode='local').delete()\""
+)
 
 
 class Command(BaseCommand):
@@ -26,12 +32,17 @@ class Command(BaseCommand):
                 "Relancez une restauration jusqu'au bout : elle remet tout en ordre, puis efface ce dossier.\n"
                 f"Pour en garder une copie avant : docker compose cp app:{dossier} ./anciens-fichiers"
             )
+            for archive in sauvegarde.archives_gardees():
+                self.stderr.write(self.reprise(archive))
         try:
             self.restaurer(options["sauvegarde"], options["emplacement"])
         except sauvegarde.ErreurSauvegarde as e:
             raise CommandError(e)
         except (EOFError, KeyboardInterrupt):
             raise CommandError("Interrompu : les fichiers n'ont pas changé. Relancez la commande pour restaurer.")
+
+    def reprise(self, archive):
+        return f"La sauvegarde est gardée sur le serveur. Pour reprendre : docker compose run --rm app python manage.py restaurer {archive}"
 
     def disponibles(self, voulu):
         """{nom: emplacements}, la plus récente en premier. Un emplacement injoignable est signalé, sans cacher les autres."""
@@ -71,8 +82,10 @@ class Command(BaseCommand):
             self.remplacer(voulue, voulu)
 
     def remplacer(self, voulue, voulu):
-        ailleurs = ""
-        with tempfile.TemporaryDirectory() as travail:
+        ailleurs, telechargee = "", False
+        reprise = "Pour reprendre, relancez la même commande."
+        # Dans les fichiers envoyés : la copie y sera gardée jusqu'à la réussite (sauvegarde.ARCHIVE).
+        with sauvegarde._erreurs(), tempfile.TemporaryDirectory(prefix=sauvegarde.TEMPORAIRE, dir=settings.MEDIA_ROOT, ignore_cleanup_errors=True) as travail:
             chemin = Path(voulue)
             try:
                 if voulu or not chemin.is_file():
@@ -85,12 +98,15 @@ class Command(BaseCommand):
                     chemin = Path(travail) / voulue
                     with sauvegarde._erreurs():
                         sauvegarde.destination(emplacement).recevoir(voulue, chemin)
+                    telechargee = True
+                    reprise = self.reprise(Path(settings.MEDIA_ROOT, sauvegarde.ARCHIVE, voulue))
                 self.stdout.write("La base et les fichiers actuels seront REMPLACÉS et ce qui a été saisi depuis sera perdu.")
+                self.stdout.write("L'application doit être arrêtée : docker compose stop app")
                 if input("Tapez RESTAURER pour confirmer : ") != "RESTAURER":
                     raise CommandError("Abandon : rien n'a changé. Relancez la commande et tapez RESTAURER pour confirmer.")
-                sauvegarde.restaurer(chemin, getpass("Phrase secrète : "))
-            except sauvegarde.RestaurationInterrompue:
-                raise
+                sauvegarde.restaurer(chemin, getpass("Phrase secrète : "), garder=telechargee)
+            except sauvegarde.RestaurationInterrompue as e:
+                raise CommandError(f"{e}\n{reprise}")
             except sauvegarde.ErreurSauvegarde as e:
                 raise CommandError(f"{e}\nRien n'a changé : la base et les fichiers sont ceux d'avant.{ailleurs}")
         try:
@@ -101,15 +117,21 @@ class Command(BaseCommand):
         except (Exception, KeyboardInterrupt) as e:
             raise CommandError(
                 f"La base et les fichiers de la sauvegarde sont en place, mais leur mise à jour n'est pas finie ({type(e).__name__} : {e}).\n"
-                "Relancez la même restauration. Si l'erreur revient, consultez le journal : docker compose logs app"
+                f"{reprise}\nSi l'erreur revient, consultez le journal : docker compose logs app"
             ) from e
         trouvee = sauvegarde.NOM.search(Path(voulue).name)
         date = f"le {datetime.strptime(trouvee[1], '%Y%m%d-%H%M%S'):%d/%m/%Y à %H:%M}" if trouvee else "à la date de la sauvegarde"
         self.stdout.write(
             f"Restauration faite.\nATTENTION : les anonymisations et effacements faits à la main après {date} sont à refaire.\n"
-            "Les emplacements et la phrase secrète des sauvegardes sont redevenus ceux de cette date : vérifiez-les dans Réglages › Sauvegardes."
+            "Les emplacements et la phrase secrète des sauvegardes sont redevenus ceux de cette date : vérifiez-les dans Réglages › Sauvegardes.\n"
+            "COPIE D'ESSAI ? Avant de démarrer l'application, coupez ses emplacements distants, sinon elle écrira dans les sauvegardes de la vraie instance et en effacera :\n"
+            f"{COUPER}\n"
+            "N'utilisez pas « Retirer » dans ses réglages : cela couperait aussi l'accès de la vraie instance à Nextcloud."
         )
         try:
             sauvegarde.effacer_restes()
         except sauvegarde.ErreurSauvegarde as e:
-            raise CommandError(f"La restauration est complète, mais les fichiers remplacés n'ont pas pu être effacés. {e}")
+            raise CommandError(
+                f"La restauration est complète, mais les fichiers remplacés n'ont pas pu être effacés, et aucune sauvegarde ne partira avant. {e}\n"
+                f"Effacez-les : docker compose run --rm -u root app sh -c 'rm -rf {settings.MEDIA_ROOT}/{sauvegarde.TEMPORAIRE}*'"
+            )
