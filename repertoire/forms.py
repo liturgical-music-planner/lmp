@@ -13,7 +13,7 @@ from socle.models import Instance
 
 from .devine import devinettes
 from .langues import COURANTES, LANGUES
-from .models import Chant, Etiquette, Moment, Partition, Recueil, Reference, indispensables, retirer
+from .models import Chant, Etiquette, Moment, Partition, ProgrammePdf, Recueil, Reference, indispensables, retirer
 from .pdf import controler
 
 
@@ -143,6 +143,13 @@ class PartitionForm(FichierForm):
             del self.fields["fichier"]  # ses pages se choisissent dans le sommaire du recueil
         if self.instance.etat != Partition.Etat.PUBLIEE:
             del self.fields["fonctions"]  # une partition personnelle ne sert qu'à son propriétaire
+
+
+class ProgrammePdfForm(FichierForm):
+    class Meta:
+        model = ProgrammePdf
+        fields = ["fichier"]
+        widgets = {"fichier": forms.FileInput(attrs={"accept": "application/pdf"})}
 
 
 class RecueilForm(FichierForm):

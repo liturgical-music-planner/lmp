@@ -44,6 +44,8 @@ Offices en plusieurs langues : l'option se règle dans Réglages › Général, 
 
 Programme des chants : un moment peut reprendre la partition d'un autre, par exemple l'acclamation celle du psaume. Cela se règle sur le moment (« reprend la partition de »), est proposé dans les programmes et se modifie à chaque ligne. Le PDF n'imprime la page qu'une fois ; de même quand deux chants ont les mêmes pages d'un recueil. Une nouvelle installation relie l'acclamation au psaume ; après une mise à jour, c'est à régler soi-même.
 
+Programme en PDF : un programme fait hors de l'application peut être envoyé pour un office, en un seul PDF, par les personnes qui composent les programmes. Il masque le programme saisi, qui revient quand le PDF est retiré. Il est visible dès l'envoi par les personnes connectées qui ont accès à l'office et par les extérieurs affectés, avec leur lien ; jamais sans l'un des deux.
+
 Les liens d'aide de l'application ouvrent la documentation de sa version (0.2).
 
 Le générateur d'installation ne demande plus le serveur d'e-mails ni le fuseau horaire : ils se règlent dans l'application.

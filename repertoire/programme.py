@@ -22,7 +22,7 @@ from planning.models import Exterieur, Office, Poste
 from socle.droits import journaliser
 from socle.models import Journal, Notification, Utilisateur
 
-from .models import Chant, Lectures, Ligne, Moment, Partition, Programme, ProgrammeType, Temps, relier
+from .models import Chant, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Temps, relier
 
 LIGNES_MAX = 200
 LIBRE = "custom"  # moment « Personnalisé » : son nom se tape à la main
@@ -45,10 +45,16 @@ class Acces:
             champ == "personne" and self.titulaire.has_perm("repertoire.composer_programmes")
         )
         self.programme = Programme.objects.filter(office=self.office).first()
+        self.pdf = ProgrammePdf.objects.filter(office=self.office).first()  # masque `programme`
+
+    @property
+    def diffuse(self):
+        """L'équipe voit déjà un programme."""
+        return bool(self.pdf or self.programme and self.programme.publie)
 
     @property
     def visible(self):
-        return bool(self.programme and (self.programme.publie or self.compose))
+        return self.diffuse or bool(self.programme and self.compose)
 
     @property
     def telechargeable(self):
@@ -61,7 +67,7 @@ class Acces:
 
     @property
     def adresses(self):
-        return {nom: self.adresse(f"programme_{nom}") for nom in ("composer", "ligne", "chercher", "publier", "depublier", "pdf", "lectures")}
+        return {nom: self.adresse(f"programme_{nom}") for nom in ("composer", "ligne", "chercher", "publier", "depublier", "pdf", "fichier", "retirer", "lectures")}
 
     @property
     def retour(self):
@@ -121,7 +127,7 @@ def contexte_lectures(acces):
 
 def contexte(acces):
     lignes = []
-    if acces.programme:
+    if acces.programme and not acces.pdf:
         lignes = acces.programme.ligne_set.select_related("moment", "chant", "partition__reference__recueil")
         lignes = [x for x in relier(list(lignes)) if acces.compose or x.chant or x.texte or x.source]
         ouverts = set()
@@ -203,7 +209,7 @@ def enregistrer(acces, acteur, lignes, version, publier):
     programme.save()
     if programme.publie and not deja:
         journaliser(acces.titulaire, _("Publication : programme"), acces.office.resume(), module="repertoire")
-    if programme.publie and (change or not deja):
+    if programme.publie and (change or not deja) and not acces.pdf:
         prevenir(acteur, acces.office, _("Programme des chants modifié : %s") if deja else _("Programme des chants publié : %s"))
     return True
 
@@ -221,7 +227,7 @@ def copiables(acces):
         offices = Office.objects.visibles(acces.titulaire)
     programmes = Programme.objects.filter(office__in=offices).exclude(office=acces.office)
     if acces.jeton or not acces.titulaire.has_perm("repertoire.composer_programmes"):
-        programmes = programmes.filter(publie=True)
+        programmes = programmes.filter(publie=True, office__programmepdf=None)
     programmes = programmes.select_related("office__type").order_by("-office__debut")
     meme = list(programmes.filter(office__type=acces.office.type)[:20])
     return meme + list(programmes.exclude(office__type=acces.office.type)[:10])

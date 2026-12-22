@@ -17,14 +17,14 @@ from django.utils.translation import ngettext
 from django.views.decorators.cache import cache_control, never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from planning.models import TypeOffice
+from planning.models import Office, TypeOffice
 from socle.droits import journaliser, titulaires
 from socle.models import Instance, Journal, Notification
 from socle.forms import Pastilles
 from socle.views import droit, formulaire, ranger, retenir, supprimer
 
-from .forms import ChantForm, ChantFusionForm, MomentForm, PartitionForm, RecueilForm, ReferenceForm
-from .models import Chant, Depot, Etiquette, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammeType, Recueil, Reference, Temps, indispensables, relayer
+from .forms import ChantForm, ChantFusionForm, MomentForm, PartitionForm, ProgrammePdfForm, RecueilForm, ReferenceForm
+from .models import Chant, Depot, Etiquette, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps, indispensables, relayer
 from .feuille_chants import feuille_chants
 from .livret import livret
 from .pdf import assembler, controler, feuille, pages
@@ -643,7 +643,10 @@ def programme_composer(request, acces):
             return HttpResponseBadRequest()
         publier = "publier" in request.POST
         if enregistrer(acces, acteur(acces), lignes, request.POST.get("version"), publier):
-            messages.success(request, _("Programme publié.") if publier else _("Programme enregistré."))
+            if acces.pdf:  # envoyé pendant la saisie
+                messages.warning(request, _("Programme enregistré, mais masqué par le PDF de cet office."))
+            else:
+                messages.success(request, _("Programme publié.") if publier else _("Programme enregistré."))
             return redirect(acces.retour)
         erreur = _("Quelqu'un a modifié ce programme entre-temps. Enregistrer de nouveau remplacera ses changements.")
     else:
@@ -702,7 +705,7 @@ def programme_chercher(request, acces):
 @composeur
 def programme_publier(request, acces):
     # Nouvelle version : un brouillon resté ouvert ailleurs ne doit pas se diffuser en s'enregistrant.
-    brouillon = Programme.objects.filter(office=acces.office, publie=False)
+    brouillon = Programme.objects.filter(office=acces.office, publie=False, office__programmepdf=None)
     if brouillon.update(publie=True, version=F("version") + 1):
         journaliser(acces.titulaire, _("Publication : programme"), acces.office.resume(), module="repertoire")
         prevenir(acteur(acces), acces.office, _("Programme des chants publié : %s"))
@@ -715,7 +718,7 @@ def programme_publier(request, acces):
 def programme_depublier(request, acces):
     """Repasse en brouillon : l'équipe ne voit plus le programme jusqu'à la prochaine publication."""
     # Nouvelle version : une saisie ouverte pendant qu'il était publié ne doit pas s'enregistrer sans le savoir.
-    publie = Programme.objects.filter(office=acces.office, publie=True)
+    publie = Programme.objects.filter(office=acces.office, publie=True, office__programmepdf=None)
     if publie.update(publie=False, version=F("version") + 1):
         niveau = Journal.Niveau.WARNING if acces.office.est_passe else Journal.Niveau.INFO
         journaliser(acces.titulaire, _("Retour en brouillon : programme"), acces.office.resume(), "", niveau, "repertoire")
@@ -728,14 +731,64 @@ def programme_depublier(request, acces):
 @never_cache
 @avec_acces
 def programme_pdf(request, acces):
-    """Toutes les partitions de la personne pour cet office, en un seul fichier."""
+    """Toutes les partitions de la personne pour cet office, en un seul fichier ; ou le programme fait hors de l'application."""
     mode = request.GET.get("mode")
-    if not (acces.visible if mode in ("cover", "sheet") else acces.telechargeable):  # programme seul : pas besoin de droit sur les partitions
+    if not (acces.visible if acces.pdf or mode in ("cover", "sheet") else acces.telechargeable):  # programme seul : pas besoin de droit sur les partitions
         raise Http404
     nom = f"{localdate(acces.office.debut)} {acces.office}"
+    if acces.pdf:
+        if "page" in request.GET:
+            return servir_feuille(request, acces.pdf.fichier, 1, acces.pdf.pages)
+        return servir(acces.pdf.fichier.open, nom, "download" in request.GET, request.headers.get("Range", ""))
     if mode == "sheet":
         return servir(lambda: feuille_chants(acces), f"{nom} (chants)", "download" in request.GET)
     return servir(lambda: livret(acces, {"booklet": "livret", "cover": "garde"}.get(mode, "simple")), nom, "download" in request.GET)
+
+
+def noter_pdf(acces, action):
+    niveau = Journal.Niveau.WARNING if acces.office.est_passe else Journal.Niveau.INFO
+    journaliser(acces.titulaire, action, acces.office.resume(), "", niveau, "repertoire")
+
+
+@never_cache
+@composeur
+def programme_fichier(request, acces):
+    """Envoie un programme fait hors de l'application, ou remplace celui déjà envoyé."""
+    if request.method == "POST":  # deux envois en même temps : l'un après l'autre
+        get_object_or_404(Office.objects.select_for_update(), pk=acces.office.pk)
+    objet = ProgrammePdf.objects.filter(office=acces.office).first() or ProgrammePdf(office=acces.office)
+    form = ProgrammePdfForm(request.POST or None, request.FILES or None, instance=objet)
+    if form.is_valid():
+        if form.has_changed():
+            form.save()
+            noter_pdf(acces, _("Envoi : programme en PDF"))
+            texte = _("Programme des chants modifié : %s") if acces.diffuse else _("Programme des chants publié : %s")
+            prevenir(acteur(acces), acces.office, texte)
+            messages.success(request, _("PDF du programme envoyé."))
+        return redirect(acces.retour)
+    return formulaire(request, form, _("Programme en PDF : %s") % acces.office.resume(), acces.retour, bouton=_("Envoyer"))
+
+
+@never_cache
+@composeur
+def programme_retirer(request, acces):
+    """Efface le PDF : le programme saisi, s'il existe, revient tel qu'il était."""
+    if not acces.pdf:
+        return redirect(acces.retour)
+    if request.method == "POST":
+        acces.pdf.delete()
+        noter_pdf(acces, _("Retrait : programme en PDF"))
+        if acces.programme and acces.programme.publie:
+            prevenir(acteur(acces), acces.office, _("Programme des chants modifié : %s"))
+        elif Instance.objects.get().prevenir_brouillon:
+            prevenir(acteur(acces), acces.office, _("Programme des chants retiré, en cours de modification : %s"))
+        messages.success(request, _("PDF du programme retiré."))
+        return redirect(acces.retour)
+    detail = _("Le fichier sera effacé.")
+    if acces.programme:
+        detail += " " + (_("Le programme saisi redeviendra visible.") if acces.programme.publie else _("Le programme saisi reviendra, en brouillon."))
+    contexte = {"titre": _("Retirer le PDF du programme ?"), "detail": detail, "bouton": _("Retirer"), "retour": acces.retour}
+    return render(request, "socle/supprimer.html", contexte)
 
 
 @require_POST

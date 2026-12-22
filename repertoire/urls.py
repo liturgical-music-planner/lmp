@@ -5,7 +5,7 @@ from . import views
 # Connecté, puis par le lien d'un extérieur (voir `programme.avec_acces`).
 PROGRAMME = [
     route
-    for nom, mot in (("composer", "edit"), ("ligne", "line"), ("chercher", "search"), ("publier", "publish"), ("depublier", "unpublish"), ("pdf", "pdf"), ("lectures", "readings"))
+    for nom, mot in (("composer", "edit"), ("ligne", "line"), ("chercher", "search"), ("publier", "publish"), ("depublier", "unpublish"), ("pdf", "pdf"), ("fichier", "file"), ("retirer", "file/remove"), ("lectures", "readings"))
     for vue in [getattr(views, f"programme_{nom}")]
     for route in (
         path(f"services/<int:pk>/{mot}/", vue, name=f"programme_{nom}"),

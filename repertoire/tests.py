@@ -28,7 +28,7 @@ from .devine import devinettes
 from planning.noms import simple
 
 from .langues import LANGUES, PAR_NOM
-from .models import Chant, Depot, Etiquette, Lectures, Ligne, Moment, Partition, Programme, ProgrammeType, Recueil, Reference, Temps
+from .models import Chant, Depot, Etiquette, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps
 from .paroles import nettoyer
 from .programme import jour_liturgique
 
@@ -985,6 +985,138 @@ class ProgrammeTests(ProgrammeBase):
         page = self.lire("office", self.office.pk)
         self.assertContains(page, "Ave Maria")
         self.assertNotContains(page, adresse)
+
+
+class ProgrammePdfTests(ProgrammeBase):
+    def deposer(self, jeton="", **fichier):
+        args = [jeton] * bool(jeton) + [self.office.pk]
+        return self.envoyer("programme_fichier" + "_lien" * bool(jeton), *args, **fichier or {"fichier": pdf(pages=2)})
+
+    def fichiers(self):
+        return [p.relative_to(settings.MEDIA_ROOT).as_posix() for p in Path(settings.MEDIA_ROOT).rglob("*.pdf")]
+
+    def pages(self, *args, nom="programme_pdf", **parametres):
+        reponse = self.lire(nom, *args or [self.office.pk], **parametres)
+        return len(PdfReader(BytesIO(b"".join(reponse.streaming_content))).pages)
+
+    def test_masque_puis_rend_le_programme(self):
+        commune = Partition.objects.create(chant=self.ave, pages=1, fichier="a.pdf")
+        self.composer((self.entree, self.ave, commune, ""), publier="1")
+        self.assertRedirects(self.deposer(), reverse("office", args=[self.office.pk]))
+        page = self.lire("office", self.office.pk)
+        self.assertContains(page, "Ce PDF masque le programme saisi")
+        self.assertNotContains(page, "Ave Maria")
+        for mode in ("", "booklet", "cover", "sheet"):
+            self.assertEqual(self.pages(mode=mode), 2)
+        self.assertEqual(self.pages(page=2), 1)
+        self.assertEqual(self.lire("programme_pdf", self.office.pk, page=3).status_code, 404)
+        self.assertFalse(Partition.objects.visibles(self.bob).exists())
+        self.entrer(self.bob)
+        self.assertEqual(self.lire("chant", self.ave.pk).status_code, 404)
+        self.entrer(self.maitre)
+        self.assertContains(self.lire("programme_retirer", self.office.pk), "redeviendra visible")
+        self.assertEqual(len(self.fichiers()), 1)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.envoyer("programme_retirer", self.office.pk)
+        self.assertEqual(self.fichiers(), [])
+        self.assertContains(self.lire("office", self.office.pk), "Ave Maria")
+        self.assertEqual(set(Partition.objects.visibles(self.bob)), {commune})
+
+    def test_masque_l_usage_et_la_copie(self):
+        passe = self.creer_office(-3)
+        self.composer((self.entree, self.ave, "", ""), office=passe, publier="1")
+        usage = lambda: Chant.objects.avec_usage().get(pk=self.ave.pk).fois  # noqa: E731
+        self.assertEqual(usage(), 1)
+        ProgrammePdf.objects.create(office=passe, fichier="p.pdf", pages=1)
+        self.assertIsNone(usage())
+        self.assertEqual(len(self.lire("programme_composer", self.office.pk).context["sources"]), 1)
+        self.entrer(self.ana)  # chef de cet office seulement
+        self.assertEqual(self.lire("programme_composer", self.office.pk).context["sources"], [])
+
+    def test_remplacer_et_effacer_avec_l_office(self):
+        self.deposer()
+        [ancien] = self.fichiers()
+        self.assertRegex(ancien, r"^programmepdfs/\w{24}\.pdf$")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.deposer(fichier=pdf(pages=3))
+        [nouveau] = self.fichiers()
+        self.assertNotEqual(ancien, nouveau)
+        self.assertEqual(ProgrammePdf.objects.get().pages, 3)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.office.delete()
+        self.assertEqual(self.fichiers(), [])
+
+    def test_fichiers_refuses(self):
+        faux = SimpleUploadedFile("faux.pdf", b"<html>", "application/pdf")
+        for fichier in (faux, pdf(mdp="secret")):
+            self.assertEqual(self.deposer(fichier=fichier).status_code, 200)
+        Instance.objects.update(taille_pdf=0)
+        self.assertContains(self.deposer(), "dépasse")
+        self.assertFalse(ProgrammePdf.objects.exists())
+        self.assertEqual(self.fichiers(), [])
+
+    def test_droits_des_comptes(self):
+        self.entrer(self.bob)  # affecté, mais pas chef
+        self.assertEqual(self.deposer().status_code, 403)
+        self.entrer(self.ana)
+        self.deposer()
+        self.entrer(self.bob)
+        page = self.lire("office", self.office.pk)
+        self.assertContains(page, "Voir le programme (PDF)")
+        self.assertNotContains(page, "Remplacer le PDF")
+        self.assertEqual(self.pages(), 2)
+        self.assertEqual(self.envoyer("programme_retirer", self.office.pk).status_code, 403)
+        self.entrer(self.compte("cleo@exemple.org"))  # ni affectée, ni droit de voir le planning
+        self.assertEqual(self.lire("programme_pdf", self.office.pk).status_code, 404)
+        self.entrer(self.compte("dan@exemple.org", modele="Organiste"))  # voit le planning, pas affecté
+        self.assertEqual(self.pages(), 2)
+        Office.objects.update(publie=False)
+        self.assertEqual(self.lire("programme_pdf", self.office.pk).status_code, 404)
+        self.client.logout()
+        for nom in ("programme_pdf", "programme_fichier", "programme_retirer"):
+            self.assertIn(reverse("connexion"), self.lire(nom, self.office.pk).url)
+        self.assertTrue(ProgrammePdf.objects.exists())
+
+    def test_exterieur(self):
+        passage = Exterieur.objects.create(nom="De passage")
+        jeton = creer(Lien.Nature.EXTERIEUR, exterieur=passage)
+        self.deposer()
+        self.client.logout()
+        lire = lambda nom: self.lire(f"{nom}_lien", jeton, self.office.pk).status_code  # noqa: E731
+        self.assertEqual(lire("programme_pdf"), 404)  # pas affecté
+        poste = self.office.poste_set.create(fonction=self.orgue, exterieur=passage, confirme=True)
+        self.assertContains(self.lire("acces", jeton), "Voir le programme (PDF)")
+        self.assertEqual(self.pages(jeton, self.office.pk, nom="programme_pdf_lien"), 2)
+        self.assertEqual(self.lire("programme_pdf_lien", "faux", self.office.pk).status_code, 404)
+        self.assertEqual(self.deposer(jeton).status_code, 403)
+        poste.fonction = self.chef
+        poste.save()
+        self.assertEqual(lire("programme_fichier"), 200)
+        self.deposer(jeton, fichier=pdf(pages=3))
+        self.assertEqual(ProgrammePdf.objects.get().pages, 3)
+        self.envoyer("programme_retirer_lien", jeton, self.office.pk)
+        self.assertFalse(ProgrammePdf.objects.exists())
+        self.deposer(jeton)
+        Office.objects.update(debut=now() - timedelta(days=2), fin=now() - timedelta(days=1))
+        self.assertEqual(lire("programme_pdf"), 404)  # office passé
+
+    def test_avis_et_saisie_en_cours(self):
+        recues = lambda: list(Notification.objects.filter(destinataire=self.bob).order_by("pk").values_list("texte", flat=True))  # noqa: E731
+        self.deposer()
+        self.assertIn("publié", recues()[-1])
+        self.deposer()
+        self.assertIn("modifié", recues()[-1])
+        n = len(recues())
+        self.composer((self.entree, self.ave, "", ""), publier="1")  # saisie ouverte avant l'envoi : gardée, sans avis
+        self.assertContains(self.lire("office", self.office.pk), "masqué par le PDF")
+        self.envoyer("programme_depublier", self.office.pk)
+        self.assertTrue(Programme.objects.get().publie)
+        self.assertEqual(len(recues()), n)
+
+    @override_settings(DEMO=True)
+    def test_rien_en_demonstration(self):
+        self.assertEqual(self.deposer().status_code, 403)
+        self.assertFalse(ProgrammePdf.objects.exists())
 
 
 class LivretBase(ProgrammeBase):

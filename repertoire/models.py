@@ -106,12 +106,13 @@ class ChantQuerySet(models.QuerySet):
         return self.filter(pk__in=Ligne.objects.destinees(utilisateur).values("chant"))
 
     def avec_usage(self):
-        """Nombre d'offices passés où le chant figurait dans un programme publié, et date du dernier."""
+        """Nombre d'offices passés où le chant figurait dans un programme publié, non masqué par un PDF, et date du dernier."""
         lignes = Ligne.objects.filter(
             chant=models.OuterRef("pk"),
             programme__publie=True,
             programme__office__publie=True,
             programme__office__annule=False,
+            programme__office__programmepdf=None,
             programme__office__fin__lt=timezone.now(),
         )
         lignes = lignes.order_by().values("chant")
@@ -389,7 +390,7 @@ class PartitionQuerySet(models.QuerySet):
         else:  # ce que contient le PDF de ses offices
             siennes = Ligne.objects.destinees(utilisateur)
             vues |= models.Q(pk__in=siennes.values("partition"), etat=Partition.Etat.PUBLIEE)
-            postes = Poste.objects.filter(personne=utilisateur, office__publie=True, office__programme__publie=True)
+            postes = Poste.objects.filter(personne=utilisateur, office__publie=True, office__programme__publie=True, office__programmepdf=None)
             reservees = postes.filter(
                 office__programme__ligne__chant__partition__fonctions=models.F("fonction"),
                 office__programme__ligne__chant__partition__etat=Partition.Etat.PUBLIEE,
@@ -501,6 +502,28 @@ class Depot(models.Model):
         return partition
 
 
+class ProgrammePdf(models.Model):
+    """Programme fait hors de l'application. Tant qu'il existe, il masque le `Programme` de l'office, qui est conservé."""
+
+    journal_sans = True  # inscrit par les vues : un extérieur peut l'envoyer
+
+    office = models.OneToOneField(Office, models.CASCADE)
+    fichier = models.FileField(
+        _("fichier PDF"),
+        upload_to=chemin,
+        help_text=_("Un seul PDF, montré à la place du programme saisi. Il est visible dès l'envoi par les personnes qui ont accès à l'office."),
+    )
+    pages = models.PositiveSmallIntegerField(editable=False)
+
+    class Meta:
+        verbose_name = _("programme en PDF")
+        default_permissions = ()
+
+    def __str__(self):
+        return str(self.office)
+
+
+@receiver(models.signals.post_delete, sender=ProgrammePdf)
 @receiver(models.signals.post_delete, sender=Recueil)
 @receiver(models.signals.post_delete, sender=Depot)
 @receiver(models.signals.post_delete, sender=Partition)
@@ -617,9 +640,9 @@ class Programme(models.Model):
 
 class LigneQuerySet(models.QuerySet):
     def destinees(self, personne):
-        """Lignes des programmes publiés où cette personne est attendue."""
+        """Lignes des programmes publiés, et non masqués par un PDF, où cette personne est attendue."""
         offices = Poste.objects.filter(personne=personne, office__publie=True).values("office")
-        return self.filter(programme__publie=True, programme__office__in=offices)
+        return self.filter(programme__publie=True, programme__office__in=offices, programme__office__programmepdf=None)
 
 
 class Ligne(models.Model):
