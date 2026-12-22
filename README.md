@@ -72,11 +72,11 @@ L'application n'accepte que le domaine de `URL_PUBLIQUE`.
 
 Pour la suite, voir la documentation :
 
-- [Installation avec Docker Compose](https://docs.liturgicalmusicplanner.org/0.1/installation/docker-compose.html), dont le cas où plus aucun administrateur n'est joignable
-- [Configuration du fichier `.env`](https://docs.liturgicalmusicplanner.org/0.1/installation/configuration.html)
-- [Proxy HTTPS](https://docs.liturgicalmusicplanner.org/0.1/installation/proxy-https.html)
-- [Sauvegardes et restauration](https://docs.liturgicalmusicplanner.org/0.1/installation/sauvegardes.html)
-- [Mise à jour](https://docs.liturgicalmusicplanner.org/0.1/installation/mise-a-jour.html)
+- [Installation avec Docker Compose](https://docs.liturgicalmusicplanner.org/actuelle/installation/docker-compose.html), dont le cas où plus aucun administrateur n'est joignable
+- [Configuration du fichier `.env`](https://docs.liturgicalmusicplanner.org/actuelle/installation/configuration.html)
+- [Proxy HTTPS](https://docs.liturgicalmusicplanner.org/actuelle/installation/proxy-https.html)
+- [Sauvegardes et restauration](https://docs.liturgicalmusicplanner.org/actuelle/installation/sauvegardes.html)
+- [Mise à jour](https://docs.liturgicalmusicplanner.org/actuelle/installation/mise-a-jour.html)
 
 Conservez hors du serveur le fichier `.env` et la phrase secrète des sauvegardes. Sans la phrase, les sauvegardes sont illisibles.
 

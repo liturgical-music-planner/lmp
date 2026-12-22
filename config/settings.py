@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+VERSION = "0.2"  # x.y de l'image de compose.yaml : les liens vers la documentation en découlent
 
 SECRET_KEY = environ["CLE_SECRETE"]
 # Jeton de l'assistant de premier lancement (socle/vues_installation.py) : du .env, sinon tiré de la clé secrète,

@@ -38,6 +38,8 @@ Données des demandes d'orgue : l'e-mail, le téléphone et la note d'une demand
 
 Vérifications des réglages : « effacement automatique non activé » devient un avertissement ; l'avis « HSTS éteint » est supprimé, le HTTPS étant assuré par le proxy. HSTS se règle au besoin sur le proxy ou dans `.env`.
 
+Les liens d'aide de l'application ouvrent la documentation de sa version (0.2).
+
 ## 0.1.0-beta.2
 
 Mode démonstration (`DEMO=1`) : consultation seulement, aucun e-mail envoyé, comptes d'essai affichés à la connexion, données inventées recréées par `manage.py demo`.

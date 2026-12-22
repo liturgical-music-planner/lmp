@@ -1,5 +1,5 @@
 name: Tests
-# Pas sur les étiquettes : « Publication » y relance déjà la suite.
+# Pas sur les étiquettes : « Publication » y exige la réussite de ces tests sur le même commit.
 on:
   push:
     branches: ['**']

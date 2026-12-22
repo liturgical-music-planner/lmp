@@ -4711,9 +4711,13 @@ class VerificationsTests(Base):
     def test_lien_documentation(self):
         self.entrer(self.admin)
         url = reverse("reglages_verifications")
-        self.assertContains(self.client.get(url), 'href="https://docs.liturgicalmusicplanner.org/0.1/verifications/smtp.html"')
+        self.assertContains(self.client.get(url), f'href="https://docs.liturgicalmusicplanner.org/{settings.VERSION}/verifications/smtp.html"')
         with patch.object(verifications, "DOCUMENTATION", ""):
             self.assertNotContains(self.client.get(url), ">Documentation</a>")
+
+    def test_version_celle_de_compose(self):
+        compose = (settings.BASE_DIR / "compose.yaml").read_text()
+        self.assertEqual(re.findall(r"/lmp:(\d+\.\d+)\.", compose), [settings.VERSION])
 
     @avec_mail()
     def test_bouton_de_test(self):

@@ -28,7 +28,7 @@ from .emails import envoyer_compte, mail_configure
 from .models import EmplacementSauvegarde, Instance, ReglageEmail, ReglageSauvegarde, Utilisateur
 from .views import ESSAIS_EMAIL_DUREE, ESSAIS_EMAIL_MAX, onglets_reglages
 
-DOCUMENTATION = "https://docs.liturgicalmusicplanner.org/0.1/verifications"  # une page par clé : docs/verifications/ ; vide : aucun lien
+DOCUMENTATION = f"https://docs.liturgicalmusicplanner.org/{settings.VERSION}/verifications"  # une page par clé : docs/verifications/ ; vide : aucun lien
 ERREUR, AVERTISSEMENT, INFO = "erreur", "avertissement", "info"
 ESPACE_MINIMUM = 10**9
 

@@ -8,12 +8,22 @@ on:
 permissions:
   contents: write
   packages: write
+  actions: read
 jobs:
   publier:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: outils/tests.sh
+      # Étiquette : « Tests » a déjà tourné sur ce commit. En cours, en échec ou absent : pas de publication.
+      - name: Les tests de ce commit doivent avoir réussi
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh run list --workflow tests.yml --commit "$GITHUB_SHA" --event push --status success --json databaseId --jq length)
+          [ "$n" -gt 0 ] || { echo "Aucun passage réussi de « Tests » pour $GITHUB_SHA ; relancer la publication ensuite." >&2; exit 1; }
+      - if: github.ref_type != 'tag'
+        run: outils/tests.sh
       - name: La version de compose.yaml doit être celle de l'étiquette
         if: github.ref_type == 'tag'
         run: grep -q "lmp:${GITHUB_REF_NAME#v}$" compose.yaml
