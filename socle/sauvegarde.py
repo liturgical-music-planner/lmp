@@ -1,4 +1,4 @@
-"""Sauvegardes chiffrées de la base et des fichiers envoyés, déposées à chaque `EmplacementSauvegarde` (dossier local, Nextcloud, WebDAV).
+"""Sauvegardes chiffrées de la base et des fichiers envoyés, déposées à chaque `EmplacementSauvegarde` (dossier local, Nextcloud, WebDAV, S3).
 
 Interface : `ReglageSauvegarde.charger()`, `EmplacementSauvegarde`, `verifier_destination()`, `nouvelle_phrase()`,
 `sauvegarder()`, `lister()`. Tout échec prévisible lève `ErreurSauvegarde`, avec un message à montrer.
@@ -171,11 +171,16 @@ class _SansRedirection(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def adresse_sure(url):
+    parties = urlsplit(url)
+    if parties.scheme != "https" or not parties.hostname or "@" in parties.netloc:
+        raise ErreurSauvegarde(_("L'adresse doit commencer par https://, sans identifiant dedans. Corrigez-la dans Réglages › Sauvegardes."))
+    return parties
+
+
 class WebDAV:
     def __init__(self, url, identifiant, mot_de_passe):
-        parties = urlsplit(url)
-        if parties.scheme != "https" or not parties.hostname or "@" in parties.netloc:
-            raise ErreurSauvegarde(_("L'adresse doit commencer par https://, sans identifiant dedans. Corrigez-la dans Réglages › Sauvegardes."))
+        adresse_sure(url)
         self.url = quote(url.rstrip("/") + "/", safe=":/?&=%~!$'()*+,;@[]")  # accents et espaces ; les % déjà là restent
         self.acces = "Basic " + base64.b64encode(f"{identifiant}:{mot_de_passe}".encode()).decode()
         self.ouvreur = urllib.request.build_opener(_SansRedirection)
@@ -226,11 +231,15 @@ class WebDAV:
 def destination(emplacement):
     if emplacement.mode == "local":
         return Local()
+    secret = dechiffrer(emplacement.mot_de_passe)
+    if secret is None:
+        raise ErreurSauvegarde(_("Le mot de passe ou la clé secrète de la destination est à saisir de nouveau dans Réglages › Sauvegardes."))
     if emplacement.mode in ("nextcloud", "webdav", "kdrive", "pcloud"):
-        mot_de_passe = dechiffrer(emplacement.mot_de_passe)
-        if mot_de_passe is None:
-            raise ErreurSauvegarde(_("Le mot de passe de la destination est à saisir de nouveau dans Réglages › Sauvegardes."))
-        return WebDAV(emplacement.url, emplacement.identifiant, mot_de_passe)
+        return WebDAV(emplacement.url, emplacement.identifiant, secret)
+    if emplacement.mode == "s3":
+        from .s3 import S3  # s3 importe ce module
+
+        return S3(emplacement.url, emplacement.region, emplacement.identifiant, secret)
     raise ErreurSauvegarde(_("Ce mode de sauvegarde n'est pas pris en charge. Choisissez la destination dans Réglages › Sauvegardes."))
 
 

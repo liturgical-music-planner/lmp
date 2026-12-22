@@ -106,6 +106,9 @@ class DistantForm(EmplacementForm):
 
 
 class WebDAVForm(DistantForm):
+    champs = ("url", "identifiant")  # où et avec quel compte : le secret enregistré ne vaut que pour eux
+    garder = gettext_lazy("Laissez vide pour garder celui enregistré, si l'adresse et l'identifiant ne changent pas.")
+    ressaisir = gettext_lazy("L'adresse, le dossier ou l'identifiant a changé : saisissez aussi le mot de passe du stockage en ligne.")
     field_order = ["url", "identifiant", "mot_de_passe_destination", "conservation_jours", "partager", "mot_de_passe"]
     url = forms.URLField(label=gettext_lazy("Adresse du dossier (https)"), max_length=500, assume_scheme="https",
                          help_text=gettext_lazy("Le dossier doit déjà exister."))
@@ -119,15 +122,15 @@ class WebDAVForm(DistantForm):
         if self.actuel.mot_de_passe:
             champ = self.fields["mot_de_passe_destination"]
             champ.required = False
-            champ.help_text = _("Laissez vide pour garder celui enregistré, si l'adresse et l'identifiant ne changent pas.")
+            champ.help_text = self.garder
 
     def connexion(self, donnees):
-        valeurs = {"url": donnees["url"], "identifiant": donnees["identifiant"]}
-        meme = valeurs == {"url": self.actuel.url, "identifiant": self.actuel.identifiant}
+        valeurs = {n: donnees[n] for n in self.champs}
+        meme = all(getattr(self.actuel, n) == v for n, v in valeurs.items())
         if secret := donnees["mot_de_passe_destination"]:
             valeurs["mot_de_passe"] = chiffrer(secret)
         elif not meme:  # un mot de passe enregistré ne part jamais vers une autre adresse
-            raise forms.ValidationError(_("L'adresse, le dossier ou l'identifiant a changé : saisissez aussi le mot de passe du stockage en ligne."))
+            raise forms.ValidationError(self.ressaisir)
         if not meme:
             valeurs |= ETAT_NEUF
         return valeurs
@@ -187,6 +190,49 @@ class PCloudForm(SimplifieForm):
         return donnees["region"]
 
 
+class S3Form(WebDAVForm):
+    """`url` réunit l'adresse du service, l'espace et le dossier."""
+
+    champs = ("url", "region", "identifiant")
+    garder = gettext_lazy("Laissez vide pour garder celle enregistrée, si rien d'autre que la conservation ne change.")
+    ressaisir = gettext_lazy("L'adresse, la région, l'espace, le dossier ou la clé d'accès a changé : saisissez aussi la clé secrète S3.")
+    url = None
+    service = forms.URLField(label=gettext_lazy("Adresse du service (https)"), max_length=120, assume_scheme="https",
+                             help_text=gettext_lazy("Donnée par votre fournisseur (« endpoint »), sans le nom de l'espace. Par exemple https://s3.gra.io.cloud.ovh.net ou https://s3.fr-par.scw.cloud."))
+    region = forms.RegexField(r"^[A-Za-z0-9-]{1,50}\Z", label=gettext_lazy("Région"), help_text=gettext_lazy("Par exemple gra ou fr-par."),
+                              error_messages={"invalid": gettext_lazy("Saisissez le code de la région : lettres sans accent, chiffres et tirets.")})
+    espace = forms.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,62}\Z", label=gettext_lazy("Nom de l'espace (« bucket »)"),
+                              help_text=gettext_lazy("Il doit déjà exister. Gardez-le privé."),
+                              error_messages={"invalid": gettext_lazy("Nom refusé : 3 à 63 lettres sans accent, chiffres, points ou tirets, sans « / ».")})
+    dossier = DossierField(help_text=gettext_lazy("Pour un sous-dossier, séparez par « / » : musique/sauvegardes. Un dossier par installation."))
+    identifiant = forms.RegexField(r"^[A-Za-z0-9._+=@-]{1,200}\Z", label=gettext_lazy("Clé d'accès S3 (« access key »)"),
+                                   error_messages={"invalid": gettext_lazy("Clé d'accès refusée : recopiez-la telle que votre fournisseur l'affiche.")})
+    mot_de_passe_destination = forms.CharField(
+        label=gettext_lazy("Clé secrète S3 (« secret key », donnée avec la clé d'accès)"), widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+    field_order = ["service", "region", "espace", "dossier", "identifiant", "mot_de_passe_destination", "conservation_jours", "partager", "mot_de_passe"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial["dossier"] = DOSSIER
+        if self.actuel.url:
+            parties = urlsplit(self.actuel.url)
+            espace, _barre, dossier = unquote(parties.path.strip("/")).partition("/")
+            self.initial |= {"service": f"https://{parties.netloc}", "region": self.actuel.region, "espace": espace, "dossier": dossier}
+
+    def clean_service(self):
+        parties = urlsplit(self.cleaned_data["service"])
+        if parties.scheme != "https" or "@" in parties.netloc or parties.path.strip("/") or parties.query or parties.fragment:
+            raise forms.ValidationError(_("Saisissez seulement https:// et le nom du serveur, sans rien après. L'espace et le dossier ont leurs propres champs."))
+        return f"https://{parties.netloc.lower()}"
+
+    def clean_region(self):
+        return self.cleaned_data["region"].lower()
+
+    def connexion(self, donnees):
+        return super().connexion(donnees | {"url": f"{donnees['service']}/{donnees['espace']}/{quote(donnees['dossier'])}"})
+
+
 class NextcloudForm(DistantForm):
     """L'adresse seule : l'accès s'obtient sur la page de Nextcloud (`attente`). Déjà raccordé, seule la conservation change ici."""
 
@@ -231,6 +277,7 @@ MODES = {
     "webdav": (WebDAVForm, gettext_lazy("Un espace de stockage en ligne, sur un autre serveur, joint par son adresse WebDAV. Pour Nextcloud, choisissez plutôt « Nextcloud » : c'est plus simple.")),
     "kdrive": (KDriveForm, gettext_lazy("Le stockage en ligne d'Infomaniak. Créez d'abord un mot de passe d'application dans votre compte Infomaniak. Une offre payante peut être nécessaire.")),
     "pcloud": (PCloudForm, gettext_lazy("Le stockage en ligne pCloud. Une offre payante peut être nécessaire.")),
+    "s3": (S3Form, gettext_lazy("Un espace de stockage loué chez OVHcloud, Scaleway ou un autre fournisseur compatible S3. Créez d'abord l'espace (« bucket ») et une paire de clés chez lui.")),
 }
 
 

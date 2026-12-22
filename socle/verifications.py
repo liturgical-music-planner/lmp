@@ -110,7 +110,7 @@ def _sauvegardes(request):
     if alerte:
         yield _r("sauvegardes", AVERTISSEMENT, alerte, _("Voir l'écran des sauvegardes."), "reglages_sauvegardes")
     if EmplacementSauvegarde.objects.filter(mode="local").exists():
-        yield _r("sauvegarde-locale", INFO, _("Sauvegardes sur le serveur lui-même"), _("Elles ne protègent pas d'une panne du serveur. Préférez un Nextcloud ou WebDAV, ou copiez le dossier ailleurs."), "reglages_sauvegardes")
+        yield _r("sauvegarde-locale", INFO, _("Sauvegardes sur le serveur lui-même"), _("Elles ne protègent pas d'une panne du serveur. Ajoutez un emplacement sur un autre serveur, ou copiez le dossier ailleurs."), "reglages_sauvegardes")
         if not os.access(settings.DOSSIER_SAUVEGARDES, os.W_OK):
             yield _r("dossier-sauvegardes", ERREUR, _("Dossier des sauvegardes non inscriptible"), _("Vérifiez qu'il existe et appartient à l'utilisateur de l'application."), "reglages_sauvegardes")
 

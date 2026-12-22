@@ -709,11 +709,13 @@ class EmplacementSauvegarde(models.Model):
         WEBDAV = "webdav", _("WebDAV")
         KDRIVE = "kdrive", _("kDrive (Infomaniak)")
         PCLOUD = "pcloud", _("pCloud")
+        S3 = "s3", _("Stockage compatible S3")
 
     mode = models.CharField(_("mode"), max_length=10, choices=Mode.choices, unique=True)
     conservation_jours = models.PositiveSmallIntegerField(_("conservation (jours, 0 : tout garder)"), default=30)
     url = models.URLField(_("adresse du dossier (https)"), max_length=500, blank=True)
     identifiant = models.CharField(_("identifiant"), max_length=200, blank=True)
+    region = models.CharField(_("région"), max_length=50, blank=True)  # S3 seulement
     mot_de_passe = models.TextField(_("mot de passe"), blank=True, editable=False)  # chiffré : definir_mot_de_passe()
     reussie_le = models.DateTimeField(null=True, editable=False)
     echec_le = models.DateTimeField(null=True, editable=False)  # remis à vide par une réussite

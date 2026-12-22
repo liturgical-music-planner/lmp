@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import os
 from contextlib import ContextDecorator
@@ -14,6 +15,7 @@ import tarfile
 import tempfile
 import time
 from io import StringIO
+from urllib.parse import parse_qsl, unquote, urlsplit
 from pathlib import Path
 from datetime import datetime, timedelta
 from unittest import mock
@@ -46,7 +48,7 @@ from django.utils.http import urlsafe_base64_encode
 from django.utils import timezone
 from PIL import Image as Pil
 
-from socle import debit, donnees, nextcloud, sauvegarde, verifications
+from socle import debit, donnees, nextcloud, s3, sauvegarde, verifications
 from config.urls import urlpatterns as modules
 from orgues.models import Entretien, Facteur, Orgue, Reservation, Signalement, Usage
 from planning.acces import creer
@@ -3390,7 +3392,7 @@ class EcransSauvegardeTests(BaseSauvegarde):
         self.assertContains(self.client.get(reverse("reglages_general")), "Les sauvegardes ne sont pas")
         self.assertRedirects(self.client.get(reverse("reglages_sauvegardes_phrase")), reverse("reglages_sauvegardes_ajouter"))
         choix = self.client.get(reverse("reglages_sauvegardes_ajouter"))
-        for mode in ("local", "nextcloud", "webdav", "kdrive", "pcloud"):
+        for mode in ("local", "nextcloud", "webdav", "kdrive", "pcloud", "s3"):
             self.assertContains(choix, reverse("reglages_sauvegardes_destination", args=[mode]))
         self.assertEqual(self.client.get(reverse("reglages_sauvegardes_destination", args=["inconnu"])).status_code, 404)
         page = self.client.get(reverse("reglages_sauvegardes_destination", args=["local"]))
@@ -3605,6 +3607,175 @@ class ServicesWebDAVTests(BaseSauvegarde):
         self.poster("destination", "webdav", **champs, partager="on")
         self.assertEqual(self.poster("destination", "webdav", **champs | {"mot_de_passe_destination": ""}).status_code, 302)
         self.assertNotIn("MKCOL", [m for m, _u in self.demandes])
+
+
+class SignatureS3Tests(SimpleTestCase):
+    def test_exemples_officiels(self):
+        """Exemples de la documentation AWS, « Signature Calculations for the Authorization Header » (clés d'exemple publiques)."""
+        for suite, plus, attendu in (
+            ("test.txt", {"range": "bytes=0-9"}, "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"),
+            ("?lifecycle=", {}, "fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543"),
+            ("?prefix=J&max-keys=2", {}, "34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7"),
+        ):
+            with self.subTest(suite):
+                entetes = {"x-amz-date": "20130524T000000Z", "x-amz-content-sha256": hashlib.sha256(b"").hexdigest()} | plus
+                signature = s3.signer("GET", f"https://examplebucket.s3.amazonaws.com/{suite}", entetes, "us-east-1", "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")
+                self.assertTrue(signature.startswith("AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,"))
+                self.assertTrue(signature.endswith(f"Signature={attendu}"), signature)
+
+
+class FauxS3:
+    """Service S3 à la place du réseau : un espace, pages de deux fichiers."""
+
+    CLE, SECRET = "CLEACCES", "secret-s3-tres-long"
+
+    def __init__(self):
+        self.fichiers, self.envois, self.demandes, self.pannes = {}, {}, [], {}
+
+    @staticmethod
+    def erreur(http, code):
+        return urllib.error.HTTPError("https://s3.exemple.org", http, "x", {}, BytesIO(f"<Error><Code>{code}</Code><StringToSign>cite-par-le-service</StringToSign></Error>".encode()))
+
+    @staticmethod
+    def reponse(texte="", **entetes):
+        corps = BytesIO(texte if isinstance(texte, bytes) else texte.encode())
+        corps.headers = entetes
+        return corps
+
+    def __call__(self, demande, timeout):
+        parties = urlsplit(demande.full_url)
+        cle = unquote(parties.path).removeprefix("/espace").removeprefix("/")
+        q = dict(parse_qsl(parties.query, keep_blank_values=True))
+        geste = f"{demande.method} {' '.join(sorted(q))}".strip()
+        self.demandes.append(geste)
+        entetes = {n: demande.get_header(n.capitalize()) for n in ("x-amz-date", "x-amz-content-sha256")}
+        assert timeout and parties.netloc == "s3.exemple.org" and self.SECRET not in str(demande.header_items())
+        assert entetes["x-amz-content-sha256"] == hashlib.sha256(demande.data or b"").hexdigest()
+        if demande.get_header("Authorization") != s3.signer(demande.method, demande.full_url, entetes, "gra", self.CLE, self.SECRET):
+            raise self.erreur(403, "SignatureDoesNotMatch")
+        if geste in self.pannes:
+            panne = self.pannes[geste]
+            if isinstance(panne, str):
+                return self.reponse(panne)
+            raise panne
+        if "list-type" in q:
+            noms = sorted(n for n in self.fichiers if n.startswith(q["prefix"]) and "/" not in n.removeprefix(q["prefix"]))
+            debut = int(q.get("continuation-token", "0"))
+            suite = f"<IsTruncated>true</IsTruncated><NextContinuationToken>{debut + 2}</NextContinuationToken>" if noms[debut + 2:] else "<IsTruncated>false</IsTruncated>"
+            liste = "".join(f"<Contents><Key>{n}</Key></Contents>" for n in noms[debut:debut + 2])
+            return self.reponse(f'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{liste}{suite}</ListBucketResult>')
+        if "uploads" in q:
+            self.envois["envoi/1"] = {}
+            return self.reponse("<R><UploadId>envoi/1</UploadId></R>")
+        if "uploadId" in q:
+            morceaux = self.envois[q["uploadId"]]
+            if demande.method == "PUT":
+                morceaux[int(q["partNumber"])] = demande.data
+                return self.reponse(ETag=f'"{q["partNumber"]}"')
+            del self.envois[q["uploadId"]]
+            if demande.method == "POST":
+                recus = re.findall(r'<PartNumber>(\d+)</PartNumber><ETag>"(\d+)"</ETag>', demande.data.decode())
+                assert recus == [(str(n), str(n)) for n in sorted(morceaux)]
+                self.fichiers[cle] = b"".join(morceaux[n] for n in sorted(morceaux))
+                return self.reponse('  <?xml version="1.0"?><CompleteMultipartUploadResult/>')
+        elif demande.method == "PUT":
+            self.fichiers[cle] = demande.data
+        elif demande.method == "DELETE":
+            self.fichiers.pop(cle, None)
+        elif cle not in self.fichiers:
+            raise self.erreur(404, "NoSuchKey")
+        else:
+            return self.reponse(self.fichiers[cle])
+        return self.reponse()
+
+
+class S3Tests(BaseSauvegarde):
+    CHAMPS = {"service": "https://s3.exemple.org/", "region": "GRA", "espace": "espace", "dossier": "équipe a/lmp",
+              "identifiant": FauxS3.CLE, "mot_de_passe_destination": FauxS3.SECRET}
+
+    def setUp(self):
+        super().setUp()
+        self.entrer(self.admin)
+        self.service = FauxS3()
+        reseau = mock.patch("urllib.request.OpenerDirector.open", side_effect=self.service)
+        reseau.start()
+        self.addCleanup(reseau.stop)
+
+    def test_formulaire(self):
+        for champ, valeur, attendu in (
+            ("service", "http://s3.exemple.org", "seulement https"), ("service", "https://s3.exemple.org/espace", "seulement https"),
+            ("espace", "a/b", "sans « / »"), ("region", "a/b", "code de la région"), ("identifiant", "a b", "recopiez-la"),
+        ):
+            with self.subTest(champ=champ, valeur=valeur):
+                self.assertContains(self.poster("destination", "s3", **self.CHAMPS | {champ: valeur}), attendu)
+        self.assertEqual(self.service.demandes, [])
+        page = self.poster("destination", "s3", **self.CHAMPS | {"mot_de_passe_destination": "faux"})
+        self.assertContains(page, "SignatureDoesNotMatch")
+        self.assertNotContains(page, "cite-par-le-service")
+        self.assertFalse(EmplacementSauvegarde.objects.exists())
+
+        self.service.fichiers["équipe a/lmp/lmp-20260101-000000.sauvegarde"] = b"x"
+        self.assertContains(self.poster("destination", "s3", **self.CHAMPS), "contient déjà des sauvegardes")
+        self.assertEqual(self.poster("destination", "s3", **self.CHAMPS, partager="on").status_code, 302)
+        lieu = EmplacementSauvegarde.objects.get()
+        self.assertEqual((lieu.url, lieu.region), ("https://s3.exemple.org/espace/%C3%A9quipe%20a/lmp", "gra"))
+        self.assertEqual(dechiffrer(lieu.mot_de_passe), FauxS3.SECRET)
+        self.assertNotIn(FauxS3.SECRET, str(list(Journal.objects.values())))
+        page = self.client.get(reverse("reglages_sauvegardes_destination", args=["s3"]))
+        self.assertNotContains(page, FauxS3.SECRET)
+        self.assertEqual([page.context["form"][n].value() for n in ("service", "region", "espace", "dossier")], ["https://s3.exemple.org", "gra", "espace", "équipe a/lmp"])
+        # La clé secrète enregistrée ne sert pas à une autre adresse.
+        sans = self.CHAMPS | {"mot_de_passe_destination": ""}
+        self.assertContains(self.poster("destination", "s3", **sans | {"service": "https://ailleurs.exemple.org"}), "saisissez aussi la clé secrète")
+        self.assertEqual(self.poster("destination", "s3", **sans, conservation_jours=9).status_code, 302)
+        self.assertEqual(EmplacementSauvegarde.objects.get().conservation_jours, 9)
+
+    def lieu(self):
+        lieu = EmplacementSauvegarde(mode="s3", url="https://s3.exemple.org/espace/lmp-backup", region="gra", identifiant=FauxS3.CLE)
+        lieu.definir_mot_de_passe(FauxS3.SECRET)
+        return lieu
+
+    def test_envoyer_lister_recevoir_effacer(self):
+        lieu = self.lieu()
+        cible = sauvegarde.destination(lieu)
+        noms = [f"lmp-2026010{j}-000000.sauvegarde" for j in range(1, 6)]
+        self.service.fichiers |= {"lmp-backup/autre/" + noms[0]: b"", "ailleurs/" + noms[0]: b""}
+        with mock.patch.object(s3, "MORCEAU", 10):
+            for nom, contenu in zip(noms, (b"", b"x" * 10, b"abcdefghij" * 2 + b"k", b"y" * 20, b"z")):
+                self.dossier.joinpath("source").write_bytes(contenu)
+                cible.envoyer(self.dossier / "source", nom)
+                cible.recevoir(nom, self.dossier / "retour")
+                self.assertEqual(self.dossier.joinpath("retour").read_bytes(), contenu)
+        self.assertEqual((self.service.demandes.count("POST uploads"), self.service.demandes.count("PUT partNumber uploadId")), (2, 5))
+        self.assertEqual(sauvegarde.lister(lieu), noms[::-1])  # sur trois pages, sans les autres dossiers
+        cible.supprimer(noms[0])
+        self.assertEqual(sauvegarde.lister(lieu), noms[:0:-1])
+
+    def test_echecs(self):
+        cible, source = sauvegarde.destination(self.lieu()), self.dossier / "source"
+        source.write_bytes(b"x" * 25)
+        for geste, panne, attendu in (
+            ("PUT partNumber uploadId", ConnectionResetError(104, "reset"), "injoignable"),
+            ("PUT partNumber uploadId", self.service.erreur(403, "AccessDenied"), "droits nécessaires"),
+            ("POST uploadId", "<Error><Code>InternalError</Code></Error>", "assembler"),
+            ("POST uploadId", "pas du XML", "Lecture ou écriture impossible"),
+        ):
+            with self.subTest(geste=geste, attendu=attendu), mock.patch.object(s3, "MORCEAU", 10):
+                self.service.pannes = {geste: panne}
+                with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, attendu), sauvegarde._erreurs():
+                    cible.envoyer(source, "x")
+                self.assertEqual((self.service.fichiers, self.service.envois, self.service.demandes[-1]), ({}, {}, "DELETE uploadId"))
+        for http, code, attendu in (
+            (301, "PermanentRedirect", "la région ou l'adresse"), (403, "RequestTimeTooSkewed", "l'heure de ce serveur"),
+            (404, "NoSuchBucket", "cet espace n'existe pas"), (500, "InternalError", "HTTP 500"),
+        ):
+            with self.subTest(code):
+                self.service.pannes = {"GET delimiter list-type prefix": self.service.erreur(http, code)}
+                with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, attendu) as leve:
+                    sauvegarde.lister(self.lieu())
+                self.assertNotIn("cite-par-le-service", str(leve.exception))
+        with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, "https://"):
+            s3.S3("http://s3.exemple.org/espace/d", "gra", "a", "b")
 
 
 class FauxNextcloud:
