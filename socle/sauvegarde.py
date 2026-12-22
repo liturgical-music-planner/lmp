@@ -1,4 +1,4 @@
-"""Sauvegardes chiffrées de la base et des fichiers envoyés, déposées à chaque `EmplacementSauvegarde` (dossier local, WebDAV).
+"""Sauvegardes chiffrées de la base et des fichiers envoyés, déposées à chaque `EmplacementSauvegarde` (dossier local, Nextcloud, WebDAV).
 
 Interface : `ReglageSauvegarde.charger()`, `EmplacementSauvegarde`, `verifier_destination()`, `nouvelle_phrase()`,
 `sauvegarder()`, `lister()`. Tout échec prévisible lève `ErreurSauvegarde`, avec un message à montrer.
@@ -175,6 +175,13 @@ class WebDAV:
         demande = urllib.request.Request(self.url + quote(nom), data=data, headers=entetes, method=methode)
         return self.ouvreur.open(demande, timeout=60)
 
+    def creer(self):
+        try:
+            self._demande("MKCOL").close()
+        except urllib.error.HTTPError as e:
+            if e.code != 405:  # 405 : le dossier existe déjà
+                raise
+
     def noms(self):
         with self._demande("PROPFIND", Depth="1") as reponse:
             arbre = ElementTree.fromstring(reponse.read())
@@ -202,7 +209,7 @@ class WebDAV:
 def destination(emplacement):
     if emplacement.mode == "local":
         return Local()
-    if emplacement.mode == "webdav":
+    if emplacement.mode in ("nextcloud", "webdav"):
         mot_de_passe = dechiffrer(emplacement.mot_de_passe)
         if mot_de_passe is None:
             raise ErreurSauvegarde(_("Le mot de passe de la destination est à saisir de nouveau dans Réglages › Sauvegardes."))
@@ -214,7 +221,7 @@ def _injoignable(e):
     """Ce qui cloche chez la destination distante, en mots courants ; le détail technique reste entre parenthèses."""
     if isinstance(e, urllib.error.HTTPError):
         texte = {
-            401: _("l'identifiant ou le mot de passe est refusé : corrigez-les dans Réglages › Sauvegardes"),
+            401: _("l'identifiant ou le mot de passe est refusé : corrigez-les dans Réglages › Sauvegardes (pour Nextcloud, connectez-vous de nouveau)"),
             403: _("ce compte n'a pas le droit d'écrire dans ce dossier : donnez-lui ce droit, ou changez de dossier dans Réglages › Sauvegardes"),
             404: _("le dossier n'existe pas : vérifiez l'adresse dans Réglages › Sauvegardes"),
             409: _("le dossier n'existe pas : vérifiez l'adresse dans Réglages › Sauvegardes"),
@@ -256,6 +263,8 @@ def verifier_destination(emplacement):
     """Écrit puis efface un petit fichier : à appeler avant d'enregistrer les réglages."""
     with _erreurs(), tempfile.NamedTemporaryFile() as essai:
         cible = destination(emplacement)
+        if emplacement.mode == "nextcloud":  # dossier choisi par l'application, voir `nextcloud.raccorder()`
+            cible.creer()
         essai.write(b"essai")
         essai.flush()
         cible.envoyer(essai.name, "essai-lmp.txt")

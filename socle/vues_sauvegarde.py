@@ -1,6 +1,7 @@
 """Réglages › Sauvegardes, réservés aux administrateurs : parcours de configuration, état, phrase secrète."""
 
 import secrets
+import time
 from functools import wraps
 
 from django import forms
@@ -15,7 +16,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
-from . import sauvegarde
+from . import nextcloud, sauvegarde
 from .chiffrement import chiffrer
 from .droits import journaliser
 from .models import EmplacementSauvegarde, Journal, ReglageSauvegarde
@@ -23,6 +24,9 @@ from .views import onglets_reglages
 from .vues_double_auth import MotDePasseForm
 
 ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # sans i, l, o, 0, 1 : la phrase se recopie à la main
+
+ETAT_NEUF = {"reussie_le": None, "echec_le": None, "echec": "", "a_vider": False}  # autre dossier : l'état de l'ancien n'y vaut rien
+ATTENTE = "nextcloud"  # clé de session : la demande de connexion en cours, jamais montrée
 
 
 class EmplacementForm(MotDePasseForm):
@@ -32,6 +36,7 @@ class EmplacementForm(MotDePasseForm):
         label=gettext_lazy("Conservation (jours)"), min_value=0, max_value=3650,
         help_text=gettext_lazy("Les sauvegardes plus anciennes sont effacées de cet emplacement. 0 : tout garder."),
     )
+    attente = None  # demande de connexion à Nextcloud, voir NextcloudForm
     field_order = ["url", "identifiant", "mot_de_passe_destination", "conservation_jours", "mot_de_passe"]
 
     def __init__(self, *args, emplacement, **kwargs):
@@ -81,15 +86,47 @@ class WebDAVForm(EmplacementForm):
             valeurs["mot_de_passe"] = chiffrer(secret)
         elif not meme:  # un mot de passe enregistré ne part jamais vers une autre adresse
             raise forms.ValidationError(_("L'adresse ou l'identifiant a changé : saisissez aussi le mot de passe du compte WebDAV."))
-        if not meme:  # autre dossier : l'état de l'ancien n'y vaut rien
-            valeurs |= {"reussie_le": None, "echec_le": None, "echec": "", "a_vider": False}
+        if not meme:
+            valeurs |= ETAT_NEUF
         return valeurs
+
+
+class NextcloudForm(EmplacementForm):
+    """L'adresse seule : l'accès s'obtient sur la page de Nextcloud (`attente`). Déjà raccordé, seule la conservation change ici."""
+
+    url = forms.URLField(label=gettext_lazy("Adresse de votre Nextcloud (https)"), max_length=300, assume_scheme="https",
+                         help_text=gettext_lazy("Par exemple https://nuage.exemple.org ou https://exemple.org/nextcloud."))
+    reconnecter = forms.BooleanField(label=gettext_lazy("Me connecter de nouveau à Nextcloud (accès refusé, ou autre compte)"), required=False)
+    field_order = ["url", "conservation_jours", "reconnecter", "mot_de_passe"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.actuel.url:
+            self.initial["url"] = nextcloud.racine(self.actuel.url)
+        else:
+            del self.fields["reconnecter"]
+
+    def connexion(self, donnees):
+        return {"url": self.actuel.url, "identifiant": self.actuel.identifiant}
+
+    def clean(self):
+        donnees = self.cleaned_data
+        if self.errors:
+            return donnees
+        try:
+            if self.actuel.url and not donnees["reconnecter"] and nextcloud.racine(donnees["url"]) == self.initial["url"]:
+                return super().clean()
+            self.attente = nextcloud.demander(donnees["url"]) | {"conservation_jours": donnees["conservation_jours"]}
+        except sauvegarde.ErreurSauvegarde as e:
+            raise forms.ValidationError(_("La connexion n'a pas pu commencer, rien n'a été enregistré : %s") % e)
+        return donnees
 
 
 # Modes proposés, dans l'ordre d'affichage : formulaire et présentation. Un mode absent d'ici ne peut pas être ajouté.
 MODES = {
     "local": (EmplacementForm, gettext_lazy("Un dossier du serveur, choisi à l'installation : rien d'autre à préparer. Attention : une panne du serveur emporterait aussi ces sauvegardes. Ajoutez si possible un second emplacement ailleurs.")),
-    "webdav": (WebDAVForm, gettext_lazy("Un espace de stockage en ligne, sur un autre serveur, joint par son adresse WebDAV. Convient aussi à Nextcloud, de préférence avec un mot de passe d'application.")),
+    "nextcloud": (NextcloudForm, gettext_lazy("Votre espace Nextcloud, sur un autre serveur. Vous donnez son adresse, puis vous vous connectez sur sa page : aucun mot de passe Nextcloud à saisir ici. Un dossier réservé aux sauvegardes y est créé.")),
+    "webdav": (WebDAVForm, gettext_lazy("Un espace de stockage en ligne, sur un autre serveur, joint par son adresse WebDAV. Pour Nextcloud, choisissez plutôt « Nextcloud » : c'est plus simple.")),
 }
 
 
@@ -193,10 +230,50 @@ def destination(request, reglage, mode):
     emplacement = EmplacementSauvegarde.objects.filter(mode=mode).first() or EmplacementSauvegarde(mode=mode)
     form = formulaire(request.POST or None, compte=request.user, emplacement=emplacement)
     if form.is_valid():
+        if form.attente:
+            request.session[ATTENTE] = form.attente
+            return redirect("reglages_sauvegardes_nextcloud")
         form.enregistrer()
         messages.success(request, _("%s : essai réussi, emplacement enregistré.") % emplacement)
         return redirect("reglages_sauvegardes" if reglage.cle else "reglages_sauvegardes_phrase")
-    return etape(request, form, 2, str(emplacement), reglage, texte=texte, bouton=_("Tester et enregistrer"))
+    return etape(request, form, 2, str(emplacement), reglage, texte=texte, bouton=_("Continuer") if mode == "nextcloud" else _("Tester et enregistrer"))
+
+
+@never_cache
+@administrateur
+def nextcloud_connexion(request, reglage):
+    """Seconde moitié de l'ajout de Nextcloud : le mot de passe du compte a été vérifié pour ouvrir la demande."""
+    demande = request.session.get(ATTENTE)
+    recommencer = redirect("reglages_sauvegardes_destination", mode="nextcloud")
+    if not demande or time.time() - demande["heure"] > nextcloud.DUREE:
+        request.session.pop(ATTENTE, None)
+        messages.error(request, _("Aucune demande de connexion en cours, ou elle a expiré : recommencez."))
+        return recommencer
+    if request.method == "POST":
+        try:
+            nouveau = nextcloud.recevoir(demande)
+        except sauvegarde.ErreurSauvegarde as e:  # la demande reste valable
+            messages.error(request, _("Vérification impossible : %s") % e)
+            return redirect("reglages_sauvegardes_nextcloud")
+        if nouveau is None:
+            messages.warning(request, _("Nextcloud n'a pas encore reçu votre autorisation. Terminez sur sa page, puis vérifiez de nouveau."))
+            return redirect("reglages_sauvegardes_nextcloud")
+        del request.session[ATTENTE]  # Nextcloud ne donne l'accès qu'une fois
+        try:
+            nextcloud.raccorder(nouveau)
+        except sauvegarde.ErreurSauvegarde as e:
+            messages.error(request, _("L'essai a échoué, rien n'a été enregistré : %s") % e)
+            return recommencer
+        ancien = EmplacementSauvegarde.objects.filter(mode="nextcloud").first()
+        valeurs = {n: getattr(nouveau, n) for n in ("url", "identifiant", "mot_de_passe")} | {"conservation_jours": demande["conservation_jours"]}
+        if not ancien or ancien.url != nouveau.url:
+            valeurs |= ETAT_NEUF
+        EmplacementSauvegarde.objects.update_or_create(mode="nextcloud", defaults=valeurs)
+        messages.success(request, _("%s : essai réussi, emplacement enregistré.") % nouveau)
+        if ancien and not nextcloud.revoquer(ancien):
+            messages.warning(request, _("Ancien accès : %s") % nextcloud.avis_revocation())
+        return redirect("reglages_sauvegardes" if reglage.cle else "reglages_sauvegardes_phrase")
+    return etape(request, None, 2, _("Autoriser l'application dans Nextcloud"), reglage, connexion=demande["connexion"], bouton=_("J'ai autorisé, vérifier"))
 
 
 @sensitive_post_parameters()
@@ -208,6 +285,8 @@ def retirer(request, reglage, mode):
     if form.is_valid():
         emplacement.delete()
         messages.success(request, _("%s : emplacement retiré. Ses sauvegardes n'ont pas été effacées.") % emplacement)
+        if mode == "nextcloud" and not nextcloud.revoquer(emplacement):
+            messages.warning(request, nextcloud.avis_revocation())
         return redirect("reglages_sauvegardes")
     detail = _("Plus aucune sauvegarde n'y sera envoyée. Celles qui s'y trouvent ne sont pas effacées.")
     if not EmplacementSauvegarde.objects.exclude(mode=mode).exists():

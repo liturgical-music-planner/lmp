@@ -20,7 +20,12 @@
 {% if generee %}<input type="hidden" name="generee" value="1"><p class="doux">{% translate "Phrase générée, déjà saisie dans les deux champs : notez-la maintenant, elle ne sera plus affichée." %}</p>
 {% else %}<p><a href="?generate=1">{% translate "Générer une phrase" %}</a></p>{% endif %}
 {% endif %}
-{{ form.as_div }}
+{% if connexion %}<ol>
+<li>{% translate "Ouvrez la page de votre Nextcloud, connectez-vous et autorisez l'accès." %}<br><a class="b" href="{{ connexion }}" target="_blank" rel="noopener noreferrer">{% translate "Ouvrir Nextcloud (nouvel onglet)" %}</a></li>
+<li>{% translate "Revenez sur cette page et vérifiez. La demande est valable 20 minutes." %}</li>
+</ol>
+<p class="doux">{% translate "Un petit fichier d'essai est écrit puis effacé. Rien n'est enregistré si l'essai échoue." %}</p>{% endif %}
+{% if form %}{{ form.as_div }}{% endif %}
 <div class="actions"><button class="b plein">{{ bouton }}</button> <a class="b" href="{% url 'reglages_sauvegardes' %}">{% translate "Annuler" %}</a></div>
 </form>
 {% endblock %}

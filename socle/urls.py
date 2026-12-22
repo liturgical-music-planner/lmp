@@ -90,6 +90,7 @@ urlpatterns = [
     path("settings/backups/add/", svg.ajouter, name="reglages_sauvegardes_ajouter"),
     path("settings/backups/destination/<slug:mode>/", svg.destination, name="reglages_sauvegardes_destination"),
     path("settings/backups/destination/<slug:mode>/remove/", svg.retirer, name="reglages_sauvegardes_retirer"),
+    path("settings/backups/nextcloud/", svg.nextcloud_connexion, name="reglages_sauvegardes_nextcloud"),
     path("settings/backups/frequency/", svg.frequence, name="reglages_sauvegardes_frequence"),
     path("settings/backups/passphrase/", svg.phrase, name="reglages_sauvegardes_phrase"),
     path("settings/data/validate/", views.donnees_valider, name="donnees_valider"),

@@ -1,4 +1,5 @@
 import base64
+import json
 import os
 from contextlib import ContextDecorator
 from importlib import import_module
@@ -44,7 +45,7 @@ from django.utils.http import urlsafe_base64_encode
 from django.utils import timezone
 from PIL import Image as Pil
 
-from socle import debit, donnees, sauvegarde, verifications
+from socle import debit, donnees, nextcloud, sauvegarde, verifications
 from config.urls import urlpatterns as modules
 from orgues.models import Entretien, Facteur, Orgue, Reservation, Signalement, Usage
 from planning.acces import creer
@@ -3091,9 +3092,7 @@ class EmplacementsMigrationTests(TransactionTestCase):
                 self.assertEqual(emplacements, [{"mode": mode, **commun, **attendu}] if mode else [])
 
 
-class EcransSauvegardeTests(Base):
-    PHRASE = "une phrase assez longue"
-
+class BaseSauvegarde(Base):
     def setUp(self):
         super().setUp()
         temporaire = tempfile.TemporaryDirectory()
@@ -3109,6 +3108,10 @@ class EcransSauvegardeTests(Base):
     def poster(self, etape, *args, **champs):
         return self.client.post(reverse(f"reglages_sauvegardes_{etape}", args=args), {"mot_de_passe": MDP, "conservation_jours": 30} | champs)
 
+
+class EcransSauvegardeTests(BaseSauvegarde):
+    PHRASE = "une phrase assez longue"
+
     def test_reserve_aux_administrateurs(self):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
         for nom, *args in ([""], ["_ajouter"], ["_destination", "local"], ["_retirer", "local"], ["_frequence"], ["_phrase"]):
@@ -3123,10 +3126,9 @@ class EcransSauvegardeTests(Base):
         self.assertContains(self.client.get(reverse("reglages_general")), "Les sauvegardes ne sont pas")
         self.assertRedirects(self.client.get(reverse("reglages_sauvegardes_phrase")), reverse("reglages_sauvegardes_ajouter"))
         choix = self.client.get(reverse("reglages_sauvegardes_ajouter"))
-        for mode in ("local", "webdav"):
+        for mode in ("local", "nextcloud", "webdav"):
             self.assertContains(choix, reverse("reglages_sauvegardes_destination", args=[mode]))
-        self.assertNotContains(choix, "destination/nextcloud/")
-        self.assertEqual(self.client.get(reverse("reglages_sauvegardes_destination", args=["nextcloud"])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("reglages_sauvegardes_destination", args=["inconnu"])).status_code, 404)
         page = self.client.get(reverse("reglages_sauvegardes_destination", args=["local"]))
         self.assertEqual(list(page.context["form"].fields), ["conservation_jours", "mot_de_passe"])  # rien des autres modes
         self.assertContains(page, "Étape 2 sur 3")
@@ -3203,8 +3205,11 @@ class EcransSauvegardeTests(Base):
         self.assertContains(page, "injoignable")
         self.assertContains(page, "lmp-20260101-000000.sauvegarde")
         self.assertContains(page, "disque plein")
-        self.assertNotContains(page, reverse("reglages_sauvegardes_ajouter"))  # tous les modes sont pris
-        self.assertRedirects(self.client.get(reverse("reglages_sauvegardes_ajouter")), reverse("reglages_sauvegardes"))
+        self.assertContains(page, reverse("reglages_sauvegardes_ajouter"))
+        nextcloud = EmplacementSauvegarde.objects.create(mode="nextcloud")  # tous les modes sont pris
+        with mock.patch("urllib.request.OpenerDirector.open", side_effect=ConnectionResetError(104, "reset")):
+            self.assertNotContains(self.client.get(reverse("reglages_sauvegardes_ajouter"), follow=True), reverse("reglages_sauvegardes_ajouter"))
+        nextcloud.delete()
         with mock.patch.object(sauvegarde, "lancer") as lancer:
             self.client.post(reverse("reglages_sauvegardes_maintenant"))
         lancer.assert_called_once_with()
@@ -3231,6 +3236,173 @@ class EcransSauvegardeTests(Base):
             sauvegarde._noter_echecs({local: "disque plein"})
         self.assertEqual(self.admin.notification_set.count(), 1)
         self.assertEqual([m.to for m in mail.outbox], [[self.admin.email]])
+
+
+class FauxNextcloud:
+    """Nextcloud sous un sous-dossier, à la place du réseau. Le nom de connexion y diffère de l'identifiant du compte."""
+
+    ADRESSE = "https://exemple.org/nuage"
+    JETON = "jeton-tres-secret"
+
+    def __init__(self):
+        self.autorise, self.acces, self.revoques, self.demandes, self.pannes = False, [], [], [], {}
+        self.annonce = {"login": self.ADRESSE + "/login/v2/flow/abc", "endpoint": self.ADRESSE + "/login/v2/poll", "server": self.ADRESSE}
+
+    def __call__(self, demande, timeout):
+        chemin = demande.full_url.removeprefix("https://exemple.org")
+        self.demandes.append((demande.method, demande.full_url))
+        assert timeout and self.JETON not in demande.full_url
+        for debut, panne in self.pannes.items():
+            if f"{demande.method} {chemin}".startswith(debut):
+                raise panne
+        if chemin == "/nuage/index.php/login/v2":
+            return self.json({"poll": {"token": self.JETON, "endpoint": self.annonce["endpoint"]}, "login": self.annonce["login"]})
+        if chemin == "/nuage/login/v2/poll":
+            assert demande.data == b"token=" + self.JETON.encode()
+            if not self.autorise:
+                raise self.erreur(404)
+            self.autorise = False
+            self.acces.append(f"acces-secret-{len(self.acces) + 1}")
+            return self.json({"server": self.annonce["server"], "loginName": "ana@exemple.org", "appPassword": self.acces[-1]})
+        nom, secret = base64.b64decode(demande.get_header("Authorization").removeprefix("Basic ")).decode().split(":")
+        if nom != "ana@exemple.org" or secret not in self.acces or secret in self.revoques:
+            raise self.erreur(401)
+        if chemin == "/nuage/ocs/v1.php/cloud/user?format=json":
+            return self.json({"ocs": {"data": {"id": "ana b"}}})
+        if chemin == "/nuage/ocs/v2.php/core/apppassword" and demande.method == "DELETE":
+            self.revoques.append(secret)
+            return BytesIO(b"{}")
+        assert chemin.startswith("/nuage/remote.php/dav/files/ana%20b/musique-liturgique-"), chemin
+        if demande.method == "PROPFIND":
+            return BytesIO(b'<d:multistatus xmlns:d="DAV:"/>')
+        return BytesIO()
+
+    @staticmethod
+    def json(donnees):
+        return BytesIO(json.dumps(donnees).encode())
+
+    @staticmethod
+    def erreur(code):
+        return urllib.error.HTTPError("u", code, "x", {}, None)
+
+
+class NextcloudTests(BaseSauvegarde):
+    def setUp(self):
+        super().setUp()
+        self.entrer(self.admin)
+        self.nuage = FauxNextcloud()
+        reseau = mock.patch("urllib.request.OpenerDirector.open", side_effect=self.nuage)
+        reseau.start()
+        self.addCleanup(reseau.stop)
+
+    def commencer(self, **champs):
+        return self.poster("destination", "nextcloud", **{"url": self.nuage.ADRESSE + "/"} | champs)
+
+    def verifier(self):
+        return self.client.post(reverse("reglages_sauvegardes_nextcloud"), follow=True)
+
+    def raccorder(self, **champs):
+        self.commencer(**champs)
+        self.nuage.autorise = True
+        return self.verifier()
+
+    def test_parcours_complet(self):
+        page = self.client.get(reverse("reglages_sauvegardes_destination", args=["nextcloud"]))
+        self.assertEqual(list(page.context["form"].fields), ["url", "conservation_jours", "mot_de_passe"])
+        self.assertContains(self.commencer(mot_de_passe="faux"), "Mot de passe incorrect.")
+        self.assertEqual(self.nuage.demandes, [])
+        self.assertRedirects(self.commencer(conservation_jours=12), reverse("reglages_sauvegardes_nextcloud"))
+        page = self.client.get(reverse("reglages_sauvegardes_nextcloud"))
+        self.assertContains(page, f'href="{self.nuage.annonce["login"]}"')
+        self.assertNotContains(page, FauxNextcloud.JETON)
+        self.assertNotIn(FauxNextcloud.JETON, str(dict(self.client.session)))
+        self.assertContains(self.verifier(), "pas encore reçu votre autorisation")
+        self.assertFalse(EmplacementSauvegarde.objects.exists())
+        self.nuage.autorise = True
+        fin = self.verifier()
+        self.assertRedirects(fin, reverse("reglages_sauvegardes_phrase"))
+        self.assertContains(fin, "essai réussi")
+        e = EmplacementSauvegarde.objects.get()
+        self.assertTrue(e.url.startswith(self.nuage.ADRESSE + "/remote.php/dav/files/ana%20b/musique-liturgique-"))
+        self.assertEqual((e.mode, e.identifiant, e.conservation_jours, dechiffrer(e.mot_de_passe)), ("nextcloud", "ana@exemple.org", 12, "acces-secret-1"))
+        self.assertEqual([m for m, u in self.nuage.demandes if "/dav/" in u][:4], ["MKCOL", "PUT", "MOVE", "DELETE"])
+        self.assertEqual(self.nuage.revoques, [])
+        self.assertNotIn("acces-secret", fin.content.decode() + str(list(Journal.objects.values())) + e.mot_de_passe + str(dict(self.client.session)))
+        self.assertContains(self.verifier(), "Aucune demande de connexion en cours")
+
+    def test_modifier_puis_remplacer(self):
+        self.raccorder()
+        EmplacementSauvegarde.objects.update(reussie_le=timezone.now())
+        page = self.client.get(reverse("reglages_sauvegardes_destination", args=["nextcloud"]))
+        self.assertEqual(page.context["form"]["url"].value(), self.nuage.ADRESSE)
+        self.assertNotContains(page, "autre compte) :")
+        self.commencer(conservation_jours=5)  # même adresse : pas de nouvelle connexion
+        e = EmplacementSauvegarde.objects.get()
+        self.assertEqual((e.conservation_jours, len(self.nuage.acces), e.reussie_le is None), (5, 1, False))
+        self.raccorder(reconnecter="on")
+        e.refresh_from_db()
+        self.assertEqual((dechiffrer(e.mot_de_passe), self.nuage.revoques, e.reussie_le is None), ("acces-secret-2", ["acces-secret-1"], False))
+        self.nuage.pannes = {"DELETE /nuage/ocs": self.nuage.erreur(503)}
+        self.assertContains(self.raccorder(reconnecter="on"), "Ancien accès : ")
+        self.assertEqual(dechiffrer(EmplacementSauvegarde.objects.get().mot_de_passe), "acces-secret-3")
+
+    def test_essai_refuse(self):
+        self.nuage.pannes = {"PUT ": self.nuage.erreur(507)}
+        self.assertContains(self.raccorder(), "rien n&#x27;a été enregistré : il n&#x27;y a plus de place")
+        self.assertEqual(self.nuage.revoques, ["acces-secret-1"])
+        self.nuage.pannes["DELETE /nuage/ocs"] = TimeoutError("trop long")
+        self.assertContains(self.raccorder(), "pas pu être révoqué")
+        self.assertFalse(EmplacementSauvegarde.objects.exists())
+
+    def test_autre_serveur_annonce(self):
+        for champ in ("login", "endpoint"):
+            for url in ("https://ailleurs.exemple.org/x", "http://exemple.org/x", "https://exemple.org:8443/x", "https://a@exemple.org/x", "javascript:x", None):
+                with self.subTest(champ=champ, url=url), mock.patch.dict(self.nuage.annonce, {champ: url}):
+                    self.assertContains(self.commencer(), "annonce une autre adresse")
+        with mock.patch.dict(self.nuage.annonce, {"server": "https://ailleurs.exemple.org"}):
+            self.assertContains(self.raccorder(), "annonce une autre adresse")
+        self.assertEqual(self.nuage.revoques, ["acces-secret-1"])
+        self.assertFalse(any("ailleurs" in u for _m, u in self.nuage.demandes))
+        self.assertFalse(EmplacementSauvegarde.objects.exists())
+
+    def test_adresse_refusee(self):
+        self.assertContains(self.commencer(url="http://exemple.org/nuage"), "commencer par https")
+        self.assertEqual(self.nuage.demandes, [])
+        for panne, attendu in ((self.nuage.erreur(302), "renvoie vers une autre"), (self.nuage.erreur(404), "aucun Nextcloud"), (TimeoutError("x"), "injoignable")):
+            self.nuage.pannes = {"POST ": panne}
+            self.assertContains(self.commencer(), attendu)
+        self.assertIsNone(sauvegarde._SansRedirection().redirect_request())
+        self.assertEqual(nextcloud.racine("https://exemple.org/nuage/index.php/apps/files?x=1"), "https://exemple.org/nuage")
+        with self.assertRaises(sauvegarde.ErreurSauvegarde):
+            nextcloud.racine("https://exemple.org:port/")
+
+    def test_verification_en_panne_ou_expiree(self):
+        self.commencer()
+        self.nuage.pannes = {"POST /nuage/login": self.nuage.erreur(500)}
+        self.assertContains(self.verifier(), "Vérification impossible")
+        self.nuage.pannes, self.nuage.autorise = {}, True
+        with mock.patch("socle.vues_sauvegarde.time.time", return_value=time.time() + nextcloud.DUREE + 1):
+            self.assertContains(self.verifier(), "elle a expiré")
+        self.assertEqual(self.nuage.acces, [])
+
+    def test_retirer(self):
+        for panne, avis, revoques in ((None, False, 1), (503, True, 0), (401, False, 0)):
+            with self.subTest(panne=panne):
+                self.nuage.pannes, self.nuage.revoques = {}, []
+                self.raccorder()
+                self.nuage.pannes = {"DELETE /nuage/ocs": self.nuage.erreur(panne)} if panne else {}
+                fin = self.client.post(reverse("reglages_sauvegardes_retirer", args=["nextcloud"]), {"mot_de_passe": MDP}, follow=True)
+                self.assertFalse(EmplacementSauvegarde.objects.exists())
+                self.assertEqual(("pas pu être révoqué" in fin.content.decode(), len(self.nuage.revoques)), (avis, revoques))
+
+    def test_reserve_et_demonstration(self):
+        self.commencer()
+        self.nuage.demandes.clear()
+        with override_settings(DEMO=True):
+            self.assertEqual([self.commencer().status_code, self.verifier().status_code], [403, 403])
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        self.assertEqual(self.verifier().status_code, 403)
+        self.assertEqual(self.nuage.demandes, [])
 
 
 class VerificationsTests(Base):
