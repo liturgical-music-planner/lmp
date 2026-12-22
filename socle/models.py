@@ -675,27 +675,14 @@ class Journal(models.Model):
 
 
 class ReglageSauvegarde(models.Model):
-    """Sauvegardes automatiques (`sauvegarde.py`) : une seule ligne. La phrase secrète n'est jamais enregistrée."""
+    """Sauvegardes automatiques (`sauvegarde.py`), réglages communs : une seule ligne. La phrase secrète n'est jamais enregistrée."""
 
     journal_important = True
-    journal_secrets = ("mot_de_passe", "sel", "cle")
+    journal_secrets = ("sel", "cle")
 
-    class Destination(models.TextChoices):
-        AUCUNE = "", _("Pas de sauvegarde automatique")
-        LOCAL = "local", _("Dossier du serveur")
-        WEBDAV = "webdav", _("Nextcloud ou WebDAV")
-
-    destination = models.CharField(_("destination"), max_length=10, choices=Destination.choices, blank=True)
     frequence_jours = models.PositiveSmallIntegerField(_("tous les (jours)"), default=1, validators=[MinValueValidator(1)])
-    conservation_jours = models.PositiveSmallIntegerField(_("conservation (jours, 0 : tout garder)"), default=30)
-    url = models.URLField(_("adresse du dossier (https)"), max_length=500, blank=True)
-    identifiant = models.CharField(_("identifiant"), max_length=200, blank=True)
-    mot_de_passe = models.TextField(_("mot de passe"), blank=True, editable=False)  # chiffré : definir_mot_de_passe()
     sel = models.CharField(max_length=32, blank=True, editable=False)
     cle = models.TextField(_("phrase secrète"), blank=True, editable=False)  # clé dérivée, chiffrée
-    reussie_le = models.DateTimeField(null=True, editable=False)
-    echec_le = models.DateTimeField(null=True, editable=False)  # remis à vide par une réussite
-    echec = models.TextField(blank=True, editable=False)
     en_cours_depuis = models.DateTimeField(null=True, editable=False)
 
     class Meta:
@@ -708,6 +695,37 @@ class ReglageSauvegarde(models.Model):
     @classmethod
     def charger(cls):
         return cls.objects.get_or_create(pk=1)[0]
+
+
+class EmplacementSauvegarde(models.Model):
+    """Où déposer les sauvegardes : un emplacement de chaque mode au plus, avec sa conservation et son état."""
+
+    journal_important = True
+    journal_secrets = ("mot_de_passe",)
+
+    class Mode(models.TextChoices):
+        LOCAL = "local", _("Dossier du serveur")
+        NEXTCLOUD = "nextcloud", _("Nextcloud")
+        WEBDAV = "webdav", _("WebDAV")
+
+    mode = models.CharField(_("mode"), max_length=10, choices=Mode.choices, unique=True)
+    conservation_jours = models.PositiveSmallIntegerField(_("conservation (jours, 0 : tout garder)"), default=30)
+    url = models.URLField(_("adresse du dossier (https)"), max_length=500, blank=True)
+    identifiant = models.CharField(_("identifiant"), max_length=200, blank=True)
+    mot_de_passe = models.TextField(_("mot de passe"), blank=True, editable=False)  # chiffré : definir_mot_de_passe()
+    reussie_le = models.DateTimeField(null=True, editable=False)
+    echec_le = models.DateTimeField(null=True, editable=False)  # remis à vide par une réussite
+    echec = models.TextField(blank=True, editable=False)
+    # La phrase a changé : tout effacer après la prochaine réussite ici, même si l'envoi avec la nouvelle phrase a d'abord échoué.
+    a_vider = models.BooleanField(default=False, editable=False)
+
+    class Meta:
+        ordering = ["mode"]
+        verbose_name = _("emplacement de sauvegarde")
+        default_permissions = ()
+
+    def __str__(self):
+        return str(self.get_mode_display())
 
     def definir_mot_de_passe(self, texte):
         self.mot_de_passe = chiffrer(texte)

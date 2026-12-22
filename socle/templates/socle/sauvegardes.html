@@ -9,21 +9,26 @@
 {% if not reglage.cle %}
 <section class="carte champs"><h2>{% translate "Configurer les sauvegardes" %}</h2>
 <p>{% translate "Trois étapes : la destination, la fréquence, puis une phrase secrète qui chiffre les sauvegardes, suivie de la première sauvegarde. Prévoyez un endroit hors du serveur où noter la phrase." %}</p>
-{% if reglage.echec %}<p class="message error" role="status">{{ reglage.echec }}</p>{% endif %}
+{% for e in emplacements %}{% if e.echec %}<p class="message error" role="status">{{ e }} : {{ e.echec }}</p>{% endif %}{% endfor %}
 <div class="actions"><a class="b plein" href="{% url 'reglages_sauvegardes_destination' %}">{% translate "Commencer la configuration" %}</a></div>
 </section>
 {% else %}
 <section class="carte champs"><h2>{% translate "État" %}</h2>
-<p>{% translate "Dernière réussite :" %} {% if reglage.reussie_le %}{{ reglage.reussie_le|date:"j F Y, H:i" }}{% else %}{% translate "aucune" %}{% endif %}</p>
-{% if reglage.echec_le %}<p class="message error" role="status">{% translate "Échec le" %} {{ reglage.echec_le|date:"j F Y, H:i" }} : {{ reglage.echec }}</p>{% endif %}
-<p>{% translate "Destination :" %} {{ reglage.get_destination_display }}<br>{% blocktranslate with f=reglage.frequence_jours c=reglage.conservation_jours %}Tous les {{ f }} jour(s), conservation : {{ c }} jour(s) (0 : tout garder).{% endblocktranslate %}</p>
+<p>{% blocktranslate with f=reglage.frequence_jours %}Tous les {{ f }} jour(s).{% endblocktranslate %}</p>
+{% for e in emplacements %}
+<h3>{{ e }}</h3>
+<p>{% translate "Dernière réussite :" %} {% if e.reussie_le %}{{ e.reussie_le|date:"j F Y, H:i" }}{% else %}{% translate "aucune" %}{% endif %}<br>{% blocktranslate with c=e.conservation_jours %}Conservation : {{ c }} jour(s) (0 : tout garder).{% endblocktranslate %}</p>
+{% if e.echec_le %}<p class="message error" role="status">{% translate "Échec le" %} {{ e.echec_le|date:"j F Y, H:i" }} : {{ e.echec }}</p>{% endif %}
+{% endfor %}
 <form method="post" action="{% url 'reglages_sauvegardes_maintenant' %}">{% csrf_token %}<div class="actions"><button class="b plein">{% translate "Sauvegarder maintenant" %}</button></div></form>
-<p><a href="{% url 'reglages_sauvegardes_destination' %}">{% translate "Changer la destination" %}</a> · <a href="{% url 'reglages_sauvegardes_frequence' %}">{% translate "Fréquence et conservation" %}</a> · <a href="{% url 'reglages_sauvegardes_phrase' %}">{% translate "Régénérer la phrase secrète" %}</a></p>
+<p><a href="{% url 'reglages_sauvegardes_destination' %}">{% translate "Ajouter ou modifier une destination" %}</a> · <a href="{% url 'reglages_sauvegardes_frequence' %}">{% translate "Fréquence et conservation" %}</a> · <a href="{% url 'reglages_sauvegardes_phrase' %}">{% translate "Régénérer la phrase secrète" %}</a></p>
 </section>
 {% endif %}
-{% if reglage.destination %}
+{% if emplacements %}
 <section class="carte champs"><h2>{% translate "Sauvegardes disponibles" %}</h2>
-{% if erreur %}<p class="message error" role="status">{{ erreur }}</p>{% elif liste %}<ul>{% for nom in liste %}<li>{{ nom }}</li>{% endfor %}</ul>{% else %}<p class="doux">{% translate "Aucune sauvegarde." %}</p>{% endif %}
+{% for e in emplacements %}<h3>{{ e }}</h3>
+{% if e.erreur %}<p class="message error" role="status">{{ e.erreur }}</p>{% elif e.liste %}<ul>{% for nom in e.liste %}<li>{{ nom }}</li>{% endfor %}</ul>{% else %}<p class="doux">{% translate "Aucune sauvegarde." %}</p>{% endif %}
+{% endfor %}
 <p class="doux">{% translate "La restauration se fait en ligne de commande : voir « Sauvegardes et restauration » dans la documentation." %}</p>
 </section>
 {% endif %}

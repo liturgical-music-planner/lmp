@@ -13,7 +13,7 @@
 {% empty %}<p class="message success">{% translate "Toutes les vérifications sont passées" %}</p>{% endfor %}
 </section>
 <section class="carte champs"><h2>{% translate "Essai des envois" %}</h2>
-<p>{% translate "Envoie un e-mail d'essai à votre adresse et écrit un petit fichier, aussitôt effacé, à la destination des sauvegardes." %}</p>
+<p>{% translate "Envoie un e-mail d'essai à votre adresse et écrit un petit fichier, aussitôt effacé, à chaque emplacement de sauvegarde." %}</p>
 <form method="post" action="{% url 'reglages_verifications_tester' %}">{% csrf_token %}<div class="actions"><button class="b plein">{% translate "Tester les envois" %}</button></div></form>
 </section>
 </div>

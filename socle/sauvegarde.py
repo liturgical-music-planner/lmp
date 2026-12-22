@@ -1,6 +1,6 @@
-"""Sauvegardes chiffrées de la base et des fichiers envoyés : dossier local ou Nextcloud (WebDAV).
+"""Sauvegardes chiffrées de la base et des fichiers envoyés, déposées à chaque `EmplacementSauvegarde` (dossier local, WebDAV).
 
-Interface : `ReglageSauvegarde.charger()`, `definir_mot_de_passe()`, `verifier_destination()`, `nouvelle_phrase()`,
+Interface : `ReglageSauvegarde.charger()`, `EmplacementSauvegarde`, `verifier_destination()`, `nouvelle_phrase()`,
 `sauvegarder()`, `lister()`. Tout échec prévisible lève `ErreurSauvegarde`, avec un message à montrer.
 
 Fichier : en-tête (magie, coût scrypt, sel, aléa) puis blocs AES-GCM. La clé du fichier est dérivée de la clé de la phrase
@@ -43,7 +43,7 @@ from django.utils.translation import gettext as _
 
 from .chiffrement import chiffrer, dechiffrer
 from .emails import envoyer_compte, mail_configure
-from .models import Notification, ReglageSauvegarde, Utilisateur
+from .models import EmplacementSauvegarde, Notification, ReglageSauvegarde, Utilisateur
 
 MAGIE = b"MUSAUV1\n"
 COUT = 17  # scrypt n = 2**17 (128 Mo de mémoire)
@@ -199,15 +199,15 @@ class WebDAV:
         self._demande("DELETE", nom).close()
 
 
-def destination(reglage):
-    if reglage.destination == "local":
+def destination(emplacement):
+    if emplacement.mode == "local":
         return Local()
-    if reglage.destination == "webdav":
-        mot_de_passe = dechiffrer(reglage.mot_de_passe)
+    if emplacement.mode == "webdav":
+        mot_de_passe = dechiffrer(emplacement.mot_de_passe)
         if mot_de_passe is None:
             raise ErreurSauvegarde(_("Le mot de passe de la destination est à saisir de nouveau."))
-        return WebDAV(reglage.url, reglage.identifiant, mot_de_passe)
-    raise ErreurSauvegarde(_("Aucune destination de sauvegarde n'est choisie."))
+        return WebDAV(emplacement.url, emplacement.identifiant, mot_de_passe)
+    raise ErreurSauvegarde(_("Ce mode de sauvegarde n'est pas pris en charge."))
 
 
 def _injoignable(e):
@@ -244,17 +244,17 @@ def _erreurs():
         raise ErreurSauvegarde(f"{e.cmd[0]} : {e.stderr.decode(errors='replace')[-400:]}") from e
 
 
-def lister(reglage):
+def lister(emplacement):
     """Noms des sauvegardes complètes, la plus récente en premier."""
     with _erreurs():
-        noms = destination(reglage).noms()
+        noms = destination(emplacement).noms()
     return sorted((n for n in noms if (m := NOM.fullmatch(n)) and not m[2]), reverse=True)
 
 
-def verifier_destination(reglage):
+def verifier_destination(emplacement):
     """Écrit puis efface un petit fichier : à appeler avant d'enregistrer les réglages."""
     with _erreurs(), tempfile.NamedTemporaryFile() as essai:
-        cible = destination(reglage)
+        cible = destination(emplacement)
         essai.write(b"essai")
         essai.flush()
         cible.envoyer(essai.name, "essai-lmp.txt")
@@ -303,12 +303,17 @@ def _verrou():
         ReglageSauvegarde.objects.update(en_cours_depuis=None)
 
 
-def _noter_echec(message):
-    """Note l'échec et prévient les administrateurs, dans l'application et par e-mail."""
-    ReglageSauvegarde.objects.update(echec_le=now(), echec=message)
-    logging.getLogger(__name__).error("Sauvegarde en échec : %s", message)
+def _resume(echecs):
+    return " ; ".join(f"{emplacement} : {message}" for emplacement, message in echecs.items())
+
+
+def _noter_echecs(echecs):
+    """Note l'échec de chaque emplacement ({emplacement: message}) et prévient une fois les administrateurs, dans l'application et par e-mail."""
+    for emplacement, message in echecs.items():
+        EmplacementSauvegarde.objects.filter(pk=emplacement.pk).update(echec_le=now(), echec=message)
+    logging.getLogger(__name__).error("Sauvegarde en échec : %s", _resume(echecs))
     administrateurs = list(Utilisateur.objects.filter(is_superuser=True, is_active=True))
-    texte, lien = _("La sauvegarde a échoué : %s") % message, reverse("reglages_sauvegardes")
+    texte, lien = _("La sauvegarde a échoué : %s") % _resume(echecs), reverse("reglages_sauvegardes")
     # Genre vide : aucun réglage du profil ne fait taire cet avis.
     Notification.objects.envoyer(Notification(destinataire=p, texte=texte, lien=lien, genre="", importante=True) for p in administrateurs)
     if mail_configure():
@@ -320,79 +325,103 @@ def _noter_echec(message):
                 logging.getLogger(__name__).error("Avis d'échec de sauvegarde non envoyé (%s)", type(e).__name__)
 
 
-def _faire(reglage, cle, sel):
-    """Fait et dépose une sauvegarde, note la réussite ou l'échec, renvoie son nom."""
-    nom = f"lmp-{localtime():%Y%m%d-%H%M%S}.sauvegarde"
+def _faire(emplacements, cle, sel):
+    """Fabrique une archive et la dépose à chaque emplacement. Renvoie son nom et les échecs ; lève si aucun ne l'a reçue."""
+    if not emplacements:
+        raise ErreurSauvegarde(_("Aucune destination de sauvegarde n'est choisie."))
+    nom, echecs = f"lmp-{localtime():%Y%m%d-%H%M%S}.sauvegarde", {}
     try:
         with _erreurs(), tempfile.TemporaryDirectory() as travail:
-            cible = destination(reglage)
             chemin = Path(travail) / nom
             _ecrire(chemin, Path(travail), cle, sel)
-            cible.envoyer(chemin, nom)
-    except ErreurSauvegarde as e:
-        _noter_echec(str(e))
+            for emplacement in emplacements:
+                try:
+                    with _erreurs():
+                        destination(emplacement).envoyer(chemin, nom)
+                except ErreurSauvegarde as e:
+                    echecs[emplacement] = str(e)
+                else:
+                    EmplacementSauvegarde.objects.filter(pk=emplacement.pk).update(reussie_le=now(), echec_le=None, echec="")
+    except ErreurSauvegarde as e:  # l'archive elle-même : tous les emplacements sont concernés
+        _noter_echecs(dict.fromkeys(emplacements, str(e)))
         raise
-    ReglageSauvegarde.objects.update(reussie_le=now(), echec_le=None, echec="")
-    return nom
+    if len(echecs) == len(emplacements):
+        _noter_echecs(echecs)
+        raise ErreurSauvegarde(_resume(echecs))
+    return nom, echecs
 
 
-def _purger(reglage, garder, tout=False):
-    """Efface les sauvegardes trop anciennes (ou toutes) sauf `garder`, et les restes d'envois interrompus."""
-    limite = localtime().replace(tzinfo=None) - timedelta(days=reglage.conservation_jours)
+def _purger(emplacement, garder):
+    """Efface les sauvegardes trop anciennes (toutes si `a_vider`) sauf `garder`, et les restes d'envois interrompus."""
+    limite = localtime().replace(tzinfo=None) - timedelta(days=emplacement.conservation_jours)
     hier = localtime().replace(tzinfo=None) - timedelta(days=1)
     with _erreurs():
-        cible = destination(reglage)
+        cible = destination(emplacement)
         for nom in cible.noms():
             if nom == garder or not (m := NOM.fullmatch(nom)):
                 continue
             date = datetime.strptime(m[1], "%Y%m%d-%H%M%S")
-            if tout or (date < hier if m[2] else reglage.conservation_jours and date < limite):
+            if emplacement.a_vider or (date < hier if m[2] else emplacement.conservation_jours and date < limite):
                 cible.supprimer(nom)
+    EmplacementSauvegarde.objects.filter(pk=emplacement.pk).update(a_vider=False)
 
 
-def _purger_et_noter(reglage, garder, tout=False):
-    try:
-        _purger(reglage, garder, tout)
-    except ErreurSauvegarde as e:
-        message = _("Sauvegarde faite, mais les anciennes n'ont pas pu être effacées : %s") % e
-        _noter_echec(message)
-        raise ErreurSauvegarde(message) from e
+def _terminer(emplacements, nom, echecs):
+    """Purge les seuls emplacements qui ont reçu `nom` : ailleurs, les anciennes sauvegardes sont les dernières bonnes."""
+    for emplacement in emplacements:
+        if emplacement not in echecs:
+            try:
+                _purger(emplacement, nom)
+            except ErreurSauvegarde as e:
+                echecs[emplacement] = _("Sauvegarde faite, mais les anciennes n'ont pas pu être effacées : %s") % e
+    if echecs:
+        _noter_echecs(echecs)
+        raise ErreurSauvegarde(_("Sauvegarde %(nom)s faite, avec des échecs. %(echecs)s") % {"nom": nom, "echecs": _resume(echecs)})
+    return nom
 
 
-def sauvegarder():
+def sauvegarder(si_due=False):
+    """Vers tous les emplacements ; `si_due` : seulement ceux en retard, pour ne pas remplir les autres quand l'un est en panne."""
     with _verrou() as reglage:
         cle = dechiffrer(reglage.cle)
         if not cle:
             raise ErreurSauvegarde(_("La phrase secrète est à définir."))
-        nom = _faire(reglage, bytes.fromhex(cle), bytes.fromhex(reglage.sel))
-        _purger_et_noter(reglage, nom)
-        return nom
+        emplacements = _dus(reglage) if si_due else list(EmplacementSauvegarde.objects.all())
+        return _terminer(emplacements, *_faire(emplacements, bytes.fromhex(cle), bytes.fromhex(reglage.sel)))
 
 
 def nouvelle_phrase(phrase):
-    """Sauvegarde avec la nouvelle phrase ; réussie, elle est installée et les anciennes sauvegardes sont effacées.
-    En échec, rien ne change."""
+    """Sauvegarde avec la nouvelle phrase ; reçue par un emplacement au moins, elle est installée, et chaque emplacement
+    efface ses anciennes sauvegardes dès qu'il en a reçu une nouvelle. Aucun ne l'a reçue : rien ne change."""
     if len(phrase.strip()) < PHRASE_MIN:
         raise ErreurSauvegarde(_("La phrase secrète doit faire au moins %d caractères.") % PHRASE_MIN)
     sel = os.urandom(16)
     cle = deriver(phrase, sel)
     with _verrou() as reglage:
+        emplacements = list(EmplacementSauvegarde.objects.all())
         # installée avant le dump : la base sauvegardée doit porter la nouvelle clé, pas l'abandonnée
         ancienne = {"sel": reglage.sel, "cle": reglage.cle}
         ReglageSauvegarde.objects.update(sel=sel.hex(), cle=chiffrer(cle.hex()))
         try:
-            nom = _faire(reglage, cle, sel)
+            nom, echecs = _faire(emplacements, cle, sel)
         except BaseException:
             ReglageSauvegarde.objects.update(**ancienne)
             raise
-        _purger_et_noter(reglage, nom, tout=True)
-        return nom
+        for emplacement in emplacements:
+            emplacement.a_vider = True
+        EmplacementSauvegarde.objects.filter(pk__in=[e.pk for e in emplacements]).update(a_vider=True)
+        return _terminer(emplacements, nom, echecs)
+
+
+def _dus(reglage):
+    return [
+        e for e in EmplacementSauvegarde.objects.all()
+        if not e.reussie_le or (localdate() - localdate(e.reussie_le)).days >= reglage.frequence_jours
+    ]
 
 
 def est_due(reglage):
-    if not (reglage.destination and reglage.cle):
-        return False
-    return not reglage.reussie_le or (localdate() - localdate(reglage.reussie_le)).days >= reglage.frequence_jours
+    return bool(reglage.cle and _dus(reglage))
 
 
 def lancer(*options, phrase=None):
@@ -417,16 +446,21 @@ def en_cours(reglage):
     return bool(reglage.en_cours_depuis and reglage.en_cours_depuis > now() - timedelta(hours=6))
 
 
-def alerte(reglage):
-    """Ce qu'un administrateur doit savoir, ou None."""
-    if not (reglage and reglage.destination and reglage.cle):
-        return _("Les sauvegardes ne sont pas configurées.")
-    if reglage.echec_le:
+def alerte_emplacement(reglage, emplacement):
+    if emplacement.echec_le:
         return _("La dernière sauvegarde a échoué.")
     # Un jour de marge : la sauvegarde part à la première visite du jour.
-    if reglage.reussie_le and (localdate() - localdate(reglage.reussie_le)).days > reglage.frequence_jours + 1:
+    if emplacement.reussie_le and (localdate() - localdate(emplacement.reussie_le)).days > reglage.frequence_jours + 1:
         return _("La dernière sauvegarde réussie est trop ancienne.")
     return None
+
+
+def alerte(reglage):
+    """Ce qu'un administrateur doit savoir, tous emplacements réunis, ou None."""
+    emplacements = EmplacementSauvegarde.objects.all()
+    if not (reglage and reglage.cle and emplacements):
+        return _("Les sauvegardes ne sont pas configurées.")
+    return " ".join(f"{e} : {texte}" for e in emplacements if (texte := alerte_emplacement(reglage, e))) or None
 
 
 # Restauration

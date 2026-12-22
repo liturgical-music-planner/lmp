@@ -25,7 +25,7 @@ from django.views.decorators.http import require_POST
 from . import sauvegarde
 from .droits import journaliser
 from .emails import envoyer_compte, mail_configure
-from .models import Instance, ReglageEmail, ReglageSauvegarde, Utilisateur
+from .models import EmplacementSauvegarde, Instance, ReglageEmail, ReglageSauvegarde, Utilisateur
 from .views import ESSAIS_EMAIL_DUREE, ESSAIS_EMAIL_MAX, onglets_reglages
 
 DOCUMENTATION = "https://docs.liturgicalmusicplanner.org/0.1/verifications"  # une page par clé : docs/verifications/ ; vide : aucun lien
@@ -109,7 +109,7 @@ def _sauvegardes(request):
     alerte = sauvegarde.alerte(reglage)
     if alerte:
         yield _r("sauvegardes", AVERTISSEMENT, alerte, _("Voir l'écran des sauvegardes."), "reglages_sauvegardes")
-    if reglage and reglage.destination == "local":
+    if EmplacementSauvegarde.objects.filter(mode="local").exists():
         yield _r("sauvegarde-locale", INFO, _("Sauvegardes sur le serveur lui-même"), _("Elles ne protègent pas d'une panne du serveur. Préférez un Nextcloud ou WebDAV, ou copiez le dossier ailleurs."), "reglages_sauvegardes")
         if not os.access(settings.DOSSIER_SAUVEGARDES, os.W_OK):
             yield _r("dossier-sauvegardes", ERREUR, _("Dossier des sauvegardes non inscriptible"), _("Vérifiez qu'il existe et appartient à l'utilisateur de l'application."), "reglages_sauvegardes")
@@ -173,14 +173,14 @@ def page(request):
 @require_POST
 @administrateur
 def tester(request):
-    """Un e-mail d'essai à l'administrateur connecté et un petit fichier à la destination des sauvegardes."""
+    """Un e-mail d'essai à l'administrateur connecté et un petit fichier à chaque emplacement de sauvegarde."""
     cle = f"essai_envois:{request.user.pk}"
     cache.add(cle, 0, ESSAIS_EMAIL_DUREE)
     if cache.incr(cle) > ESSAIS_EMAIL_MAX:
         messages.error(request, _("Trop d'essais envoyés. Réessayez dans quelques minutes."))
         return redirect("reglages_verifications")
-    reglage = ReglageSauvegarde.charger()
-    if not (mail_configure() or reglage.destination):
+    emplacements = EmplacementSauvegarde.objects.all()
+    if not (mail_configure() or emplacements):
         messages.warning(request, _("Rien à tester : ni serveur d'e-mails, ni destination de sauvegarde."))
         return redirect("reglages_verifications")
     journaliser(request.user, _("Envois testés"), "")
@@ -191,11 +191,11 @@ def tester(request):
             messages.error(request, _("E-mail : échec (%s).") % f"{type(e).__name__} : {e}"[:300])
         else:
             messages.success(request, _("E-mail : essai envoyé à votre adresse."))
-    if reglage.destination:
+    for emplacement in emplacements:
         try:
-            sauvegarde.verifier_destination(reglage)
+            sauvegarde.verifier_destination(emplacement)
         except sauvegarde.ErreurSauvegarde as e:
-            messages.error(request, _("Sauvegardes : destination inaccessible, %s.") % e)
+            messages.error(request, _("Sauvegardes (%(lieu)s) : destination inaccessible, %(erreur)s.") % {"lieu": emplacement, "erreur": e})
         else:
-            messages.success(request, _("Sauvegardes : la destination répond."))
+            messages.success(request, _("Sauvegardes (%s) : la destination répond.") % emplacement)
     return redirect("reglages_verifications")

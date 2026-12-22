@@ -14,8 +14,9 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
 from . import sauvegarde
+from .chiffrement import chiffrer
 from .droits import journaliser
-from .models import Journal, ReglageSauvegarde
+from .models import EmplacementSauvegarde, Journal, ReglageSauvegarde
 from .views import onglets_reglages
 from .vues_double_auth import MotDePasseForm
 
@@ -23,7 +24,9 @@ ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # sans i, l, o, 0, 1 : la phrase s
 
 
 class DestinationForm(MotDePasseForm):
-    destination = forms.ChoiceField(label=gettext_lazy("Destination"), choices=ReglageSauvegarde.Destination.choices, required=False)
+    destination = forms.ChoiceField(label=gettext_lazy("Destination"), required=False, choices=[
+        ("", gettext_lazy("Pas de sauvegarde automatique")), ("local", gettext_lazy("Dossier du serveur")), ("webdav", gettext_lazy("Nextcloud ou WebDAV")),
+    ])
     url = forms.URLField(label=gettext_lazy("Adresse du dossier (https)"), max_length=500, required=False, assume_scheme="https")
     identifiant = forms.CharField(label=gettext_lazy("Identifiant"), max_length=200, required=False)
     mot_de_passe_destination = forms.CharField(
@@ -33,40 +36,56 @@ class DestinationForm(MotDePasseForm):
     )
     field_order = ["destination", "url", "identifiant", "mot_de_passe_destination", "mot_de_passe"]
 
-    def __init__(self, *args, reglage, **kwargs):
-        initial = {c: getattr(reglage, c) for c in ("destination", "url", "identifiant")}
+    def __init__(self, *args, **kwargs):
+        self.actuel = EmplacementSauvegarde.objects.filter(mode="webdav").first() or EmplacementSauvegarde(mode="webdav")
+        premier = EmplacementSauvegarde.objects.first()
+        initial = {"destination": premier.mode if premier else "", "url": self.actuel.url, "identifiant": self.actuel.identifiant}
         super().__init__(*args, initial=initial, **kwargs)
-        self.reglage = reglage
 
     def clean(self):
-        donnees, reglage = super().clean(), self.reglage
+        donnees = super().clean()
         if self.errors:  # aucun essai réseau tant que la saisie ou le mot de passe du compte est refusé
             return donnees
-        secret = donnees["mot_de_passe_destination"]
-        # Un mot de passe enregistré ne part jamais vers une autre adresse.
-        meme = reglage.mot_de_passe and (donnees["url"], donnees["identifiant"]) == (reglage.url, reglage.identifiant)
-        reglage.destination = donnees["destination"]
-        if reglage.destination == "webdav":
-            if not (donnees["url"] and donnees["identifiant"] and (secret or meme)):
+        self.valeurs, secret = {}, donnees["mot_de_passe_destination"]
+        if donnees["destination"] == "webdav":
+            # Un mot de passe enregistré ne part jamais vers une autre adresse.
+            meme = (donnees["url"], donnees["identifiant"]) == (self.actuel.url, self.actuel.identifiant)
+            if not (donnees["url"] and donnees["identifiant"] and (secret or meme and self.actuel.mot_de_passe)):
                 raise forms.ValidationError(_("Indiquez l'adresse, l'identifiant et le mot de passe de la destination."))
-            reglage.url, reglage.identifiant = donnees["url"], donnees["identifiant"]
+            self.valeurs = {"url": donnees["url"], "identifiant": donnees["identifiant"]}
             if secret:
-                reglage.definir_mot_de_passe(secret)
-        if reglage.destination:
+                self.valeurs["mot_de_passe"] = chiffrer(secret)
+            if not meme:  # autre dossier : l'état de l'ancien n'y vaut rien
+                self.valeurs |= {"reussie_le": None, "echec_le": None, "echec": "", "a_vider": False}
+        if donnees["destination"]:
+            essai = EmplacementSauvegarde(mode=donnees["destination"], **{"mot_de_passe": self.actuel.mot_de_passe} | self.valeurs)
             try:
-                sauvegarde.verifier_destination(reglage)
+                sauvegarde.verifier_destination(essai)
             except sauvegarde.ErreurSauvegarde as e:
                 raise forms.ValidationError(_("Destination inaccessible : %s") % e)
         return donnees
 
+    def enregistrer(self):
+        """Ajoute ou modifie l'emplacement choisi, sans toucher aux autres ; aucun choisi : les retire tous, sans effacer leurs sauvegardes."""
+        if mode := self.cleaned_data["destination"]:
+            EmplacementSauvegarde.objects.update_or_create(mode=mode, defaults=self.valeurs)
+        else:
+            EmplacementSauvegarde.objects.all().delete()
+
 
 class FrequenceForm(MotDePasseForm):
+    """La fréquence commune, et un champ `conservation_<mode>` par emplacement."""
+
     frequence_jours = forms.IntegerField(label=gettext_lazy("Une sauvegarde tous les (jours)"), min_value=1, max_value=365)
-    conservation_jours = forms.IntegerField(
-        label=gettext_lazy("Conservation (jours)"), min_value=0, max_value=3650,
-        help_text=gettext_lazy("Les sauvegardes plus anciennes sont effacées. 0 : tout garder."),
-    )
-    field_order = ["frequence_jours", "conservation_jours", "mot_de_passe"]
+
+    def __init__(self, *args, emplacements, **kwargs):
+        super().__init__(*args, **kwargs)
+        for e in emplacements:
+            self.fields[f"conservation_{e.mode}"] = forms.IntegerField(
+                label=_("Conservation (jours) : %s") % e, min_value=0, max_value=3650, initial=e.conservation_jours,
+                help_text=_("Les sauvegardes plus anciennes sont effacées. 0 : tout garder."),
+            )
+        self.order_fields(["frequence_jours", *(n for n in self.fields if n.startswith("conservation_")), "mot_de_passe"])
 
 
 class PhraseForm(MotDePasseForm):
@@ -111,14 +130,14 @@ def page(request, gabarit, **contexte):
 @never_cache
 @administrateur
 def etat(request, reglage):
-    liste, erreur = [], ""
-    if reglage.destination:
+    emplacements = EmplacementSauvegarde.objects.all()
+    for e in emplacements:
         try:
-            liste = sauvegarde.lister(reglage)
-        except sauvegarde.ErreurSauvegarde as e:
-            erreur = str(e)
+            e.liste = sauvegarde.lister(e)
+        except sauvegarde.ErreurSauvegarde as erreur:
+            e.erreur = str(erreur)
     return page(
-        request, "sauvegardes", reglage=reglage, liste=liste, erreur=erreur,
+        request, "sauvegardes", reglage=reglage, emplacements=emplacements,
         en_cours=sauvegarde.en_cours(reglage), alerte=sauvegarde.alerte(reglage),
     )
 
@@ -126,7 +145,7 @@ def etat(request, reglage):
 @require_POST
 @administrateur
 def maintenant(request, reglage):
-    if not (reglage.destination and reglage.cle):
+    if not (reglage.cle and EmplacementSauvegarde.objects.exists()):
         messages.error(request, _("Terminez d'abord la configuration."))
     elif sauvegarde.en_cours(reglage):
         messages.error(request, _("Une sauvegarde est déjà en cours."))
@@ -146,11 +165,12 @@ def etape(request, form, numero, titre, reglage, **contexte):
 @never_cache
 @administrateur
 def destination(request, reglage):
-    form = DestinationForm(request.POST or None, compte=request.user, reglage=reglage)
+    form = DestinationForm(request.POST or None, compte=request.user)
     if form.is_valid():
-        reglage.save(update_fields=["destination", "url", "identifiant", "mot_de_passe"])  # le reste appartient à la sauvegarde en cours
-        messages.success(request, _("Destination vérifiée et enregistrée.") if reglage.destination else _("Sauvegardes automatiques arrêtées."))
-        return redirect("reglages_sauvegardes_frequence" if reglage.destination and not reglage.cle else "reglages_sauvegardes")
+        form.enregistrer()
+        choisie = form.cleaned_data["destination"]
+        messages.success(request, _("Destination vérifiée et enregistrée.") if choisie else _("Sauvegardes automatiques arrêtées."))
+        return redirect("reglages_sauvegardes_frequence" if choisie and not reglage.cle else "reglages_sauvegardes")
     return etape(request, form, 1, _("Destination"), reglage, bouton=_("Tester et enregistrer"))
 
 
@@ -158,11 +178,14 @@ def destination(request, reglage):
 @never_cache
 @administrateur
 def frequence(request, reglage):
-    initial = {"frequence_jours": reglage.frequence_jours, "conservation_jours": reglage.conservation_jours}
-    form = FrequenceForm(request.POST or None, compte=request.user, initial=initial)
+    emplacements = EmplacementSauvegarde.objects.all()
+    form = FrequenceForm(request.POST or None, compte=request.user, initial={"frequence_jours": reglage.frequence_jours}, emplacements=emplacements)
     if form.is_valid():
-        reglage.frequence_jours, reglage.conservation_jours = form.cleaned_data["frequence_jours"], form.cleaned_data["conservation_jours"]
-        reglage.save(update_fields=["frequence_jours", "conservation_jours"])
+        reglage.frequence_jours = form.cleaned_data["frequence_jours"]
+        reglage.save(update_fields=["frequence_jours"])  # le reste appartient à la sauvegarde en cours
+        for e in emplacements:
+            e.conservation_jours = form.cleaned_data[f"conservation_{e.mode}"]
+            e.save(update_fields=["conservation_jours"])
         messages.success(request, _("Réglages enregistrés."))
         return redirect("reglages_sauvegardes" if reglage.cle else "reglages_sauvegardes_phrase")
     return etape(request, form, 2, _("Fréquence et conservation"), reglage, bouton=_("Enregistrer"))
@@ -172,10 +195,11 @@ def frequence(request, reglage):
 @never_cache
 @administrateur
 def phrase(request, reglage):
-    if not reglage.destination:
+    emplacements = EmplacementSauvegarde.objects.all()
+    if not emplacements:
         return redirect("reglages_sauvegardes_destination")
     try:
-        existantes = len(sauvegarde.lister(reglage))
+        existantes = sum(len(sauvegarde.lister(e)) for e in emplacements)
     except sauvegarde.ErreurSauvegarde as e:
         messages.error(request, _("Destination inaccessible : %s") % e)
         return redirect("reglages_sauvegardes")

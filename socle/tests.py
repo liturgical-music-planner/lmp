@@ -63,7 +63,7 @@ from .liens import chemin_acces, generateur
 from .journal import demandeur, purger
 from .recapitulatif import MAX_LIGNES, envoyer as recapituler
 from .chiffrement import chiffrer, dechiffrer
-from .models import PALETTE, ImageMediatheque, Instance, Journal, Lieu, Notification, ReglageEmail, ReglageSauvegarde, SecondFacteur, Utilisateur, trier
+from .models import PALETTE, EmplacementSauvegarde, ImageMediatheque, Instance, Journal, Lieu, Notification, ReglageEmail, ReglageSauvegarde, SecondFacteur, Utilisateur, trier
 
 urlpatterns = [route for module in modules for route in module.url_patterns]
 MDP = "un-mot-de-passe-long"
@@ -2838,7 +2838,14 @@ class SauvegardeTests(TransactionTestCase):
         reglages_temporaires = override_settings(DOSSIER_SAUVEGARDES=str(self.dossier), MEDIA_ROOT=str(self.medias))
         reglages_temporaires.enable()
         self.addCleanup(reglages_temporaires.disable)
-        ReglageSauvegarde.objects.update_or_create(pk=1, defaults={"destination": "local"})
+        ReglageSauvegarde.charger()
+        self.local = EmplacementSauvegarde.objects.create(mode="local")
+
+    def ajouter_webdav(self, **champs):
+        webdav = EmplacementSauvegarde(mode="webdav", url="https://nuage.exemple.org/dav/d", identifiant="u", **champs)
+        webdav.definir_mot_de_passe("secret")
+        webdav.save()
+        return webdav
 
     def test_aller_retour_mauvaise_phrase_et_fichier_abime(self):
         (self.medias / "partitions").mkdir()
@@ -2847,7 +2854,7 @@ class SauvegardeTests(TransactionTestCase):
         Lieu.objects.create(nom="Avant")
         Session.objects.create(session_key="s", session_data="x", expire_date=timezone.now())
         nom = sauvegarde.nouvelle_phrase(self.PHRASE)
-        self.assertEqual(sauvegarde.lister(ReglageSauvegarde.charger()), [nom])
+        self.assertEqual(sauvegarde.lister(self.local), [nom])
         fichier = self.dossier / nom
         contenu = fichier.read_bytes()
         self.assertNotIn(b"Avant", contenu)
@@ -2888,17 +2895,18 @@ class SauvegardeTests(TransactionTestCase):
         autre = self.dossier / "autre.txt"
         for f in (ancienne, partiel, autre):
             f.write_text("x")
-        self.assertEqual(sauvegarde.lister(ReglageSauvegarde.charger()), [ancienne.name])
+        self.assertEqual(sauvegarde.lister(self.local), [ancienne.name])
         with self.assertRaises(sauvegarde.ErreurSauvegarde):
             sauvegarde.nouvelle_phrase("courte")
         with patch("socle.sauvegarde.postgresql", side_effect=OSError("disque plein")), self.assertRaises(sauvegarde.ErreurSauvegarde):
             sauvegarde.nouvelle_phrase(self.PHRASE)
         reglage = ReglageSauvegarde.charger()
-        self.assertEqual((reglage.cle, reglage.echec, reglage.en_cours_depuis), ("", "disque plein", None))
+        self.local.refresh_from_db()
+        self.assertEqual((reglage.cle, self.local.echec, reglage.en_cours_depuis), ("", "disque plein", None))
         self.assertTrue(ancienne.exists())
 
         # Conservation 0 : la nouvelle phrase efface quand même les anciennes, illisibles avec elle.
-        ReglageSauvegarde.objects.update(conservation_jours=0)
+        EmplacementSauvegarde.objects.update(conservation_jours=0)
         vrai, au_dump = sauvegarde.postgresql, []
 
         def espion(*args, **kwargs):
@@ -2910,10 +2918,11 @@ class SauvegardeTests(TransactionTestCase):
         self.assertEqual(au_dump[0], ReglageSauvegarde.charger().cle)  # la base sauvegardée porte la nouvelle clé
         self.assertTrue(au_dump[0])
         self.assertEqual([ancienne.exists(), partiel.exists(), autre.exists()], [False, False, True])
-        self.assertEqual(ReglageSauvegarde.charger().echec, "")
+        self.local.refresh_from_db()
+        self.assertEqual((self.local.echec, self.local.a_vider), ("", False))
 
         ancienne.write_text("x")
-        ReglageSauvegarde.objects.update(conservation_jours=30)
+        EmplacementSauvegarde.objects.update(conservation_jours=30)
         self.assertFalse(sauvegarde.est_due(ReglageSauvegarde.charger()))
         sauvegarde.sauvegarder()
         self.assertFalse(ancienne.exists())
@@ -2930,7 +2939,8 @@ class SauvegardeTests(TransactionTestCase):
         with patch("socle.sauvegarde.subprocess.Popen") as lancer:
             sauvegarde.lancer_si_due()  # pas de phrase
             lancer.assert_not_called()
-            ReglageSauvegarde.objects.update(cle="x", reussie_le=timezone.now() - timedelta(days=2), frequence_jours=3)
+            ReglageSauvegarde.objects.update(cle="x", frequence_jours=3)
+            EmplacementSauvegarde.objects.update(reussie_le=timezone.now() - timedelta(days=2))
             sauvegarde.lancer_si_due()
             lancer.assert_not_called()
             ReglageSauvegarde.objects.update(frequence_jours=2)
@@ -2938,8 +2948,7 @@ class SauvegardeTests(TransactionTestCase):
             lancer.assert_called_once()
 
     def test_destination_injoignable_en_mots_clairs(self):
-        reglage = ReglageSauvegarde(destination="webdav", url="https://nuage.exemple.org/dav/d", identifiant="u")
-        reglage.definir_mot_de_passe("secret")
+        webdav = self.ajouter_webdav()
         for panne, attendu in (
             (urllib.error.HTTPError("u", 401, "Unauthorized", {}, None), "mot de passe est refusé (HTTP 401)"),
             (urllib.error.HTTPError("u", 502, "Bad Gateway", {}, None), "répondu par une erreur (HTTP 502)"),
@@ -2949,14 +2958,89 @@ class SauvegardeTests(TransactionTestCase):
         ):
             with self.subTest(attendu), patch("urllib.request.OpenerDirector.open", side_effect=panne):
                 with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, attendu):
-                    sauvegarde.lister(reglage)
+                    sauvegarde.lister(webdav)
+
+    def test_un_echec_n_empeche_pas_les_autres_et_ne_purge_rien_chez_lui(self):
+        webdav = self.ajouter_webdav(conservation_jours=5)
+        distant = Path(self.medias.parent, "distant")
+        distant.mkdir()
+        vieille = f"lmp-{timezone.localtime() - timedelta(days=10):%Y%m%d-%H%M%S}.sauvegarde"
+        depots, pannes = {"local": sauvegarde.Local(), "webdav": sauvegarde.Local()}, set()
+        depots["webdav"].dossier = distant
+
+        def destination(emplacement):
+            if emplacement.mode in pannes:
+                raise ConnectionResetError(104, "reset")
+            return depots[emplacement.mode]
+
+        def etat():
+            return [(self.dossier / vieille).exists(), (distant / vieille).exists()]
+
+        with patch.object(sauvegarde, "destination", side_effect=destination), patch.object(sauvegarde, "_ecrire", wraps=sauvegarde._ecrire) as ecrire:
+            sauvegarde.nouvelle_phrase(self.PHRASE)
+            self.assertEqual(ecrire.call_count, 1)  # une seule archive pour deux emplacements
+            self.assertEqual([p.name for p in self.dossier.iterdir()], [p.name for p in distant.iterdir()])
+            for dossier in (self.dossier, distant):
+                (dossier / vieille).write_text("x")
+
+            # En panne, un emplacement garde tout, même au-delà de sa conservation.
+            pannes.add("webdav")
+            with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, "WebDAV : "):
+                sauvegarde.sauvegarder()
+            self.assertEqual(etat(), [True, True])
+            self.local.refresh_from_db()
+            webdav.refresh_from_db()
+            self.assertEqual([self.local.echec_le, self.local.echec], [None, ""])
+            self.assertIn("injoignable", webdav.echec)
+            self.assertIsNotNone(webdav.reussie_le)
+            texte = sauvegarde.alerte(ReglageSauvegarde.charger())
+            self.assertIn("WebDAV", texte)
+            self.assertNotIn("Dossier du serveur", texte)
+
+            # Chacun sa conservation : 30 jours ici, 5 là.
+            pannes.clear()
+            sauvegarde.sauvegarder()
+            self.assertEqual(etat(), [True, False])
+
+            # Phrase changée pendant une panne : l'ancienne sauvegarde reste jusqu'à la première réussite.
+            pannes.add("webdav")
+            (distant / vieille).write_text("x")
+            cle = ReglageSauvegarde.charger().cle
+            with self.assertRaises(sauvegarde.ErreurSauvegarde):
+                sauvegarde.nouvelle_phrase("une autre phrase longue")
+            self.assertNotEqual(ReglageSauvegarde.charger().cle, cle)
+            self.assertEqual(etat(), [False, True])
+            pannes.clear()
+            EmplacementSauvegarde.objects.filter(mode="webdav").update(conservation_jours=0, reussie_le=None)
+            locales = sorted(p.name for p in self.dossier.iterdir())
+            self.assertTrue(sauvegarde.est_due(ReglageSauvegarde.charger()))
+            nom = sauvegarde.sauvegarder(si_due=True)
+            self.assertEqual([p.name for p in distant.iterdir()], [nom])
+            self.assertEqual(sorted(p.name for p in self.dossier.iterdir()), locales)  # pas en retard : pas de copie de plus
+
+            # Tout échoue : la phrase ne change pas.
+            pannes.update(depots)
+            cle = ReglageSauvegarde.charger().cle
+            with self.assertRaises(sauvegarde.ErreurSauvegarde):
+                sauvegarde.nouvelle_phrase("encore une autre phrase")
+            self.assertEqual(ReglageSauvegarde.charger().cle, cle)
+            self.assertFalse(EmplacementSauvegarde.objects.filter(a_vider=True).exists())
+
+    def test_liste_a_restaurer_malgre_un_emplacement_injoignable(self):
+        self.ajouter_webdav()
+        (self.dossier / "lmp-20260101-000000.sauvegarde").write_text("x")
+        sortie, erreurs = StringIO(), StringIO()
+        with patch("urllib.request.OpenerDirector.open", side_effect=ConnectionResetError(104, "reset")):
+            call_command("restaurer", stdout=sortie, stderr=erreurs)
+        self.assertEqual(sortie.getvalue().strip(), "lmp-20260101-000000.sauvegarde")
+        self.assertIn("WebDAV", erreurs.getvalue())
 
     def test_webdav(self):
         with self.assertRaises(sauvegarde.ErreurSauvegarde):
             sauvegarde.WebDAV("http://nuage.exemple.org/d", "u", "m")
-        reglage = ReglageSauvegarde(destination="webdav", url="https://nuage.exemple.org/dav/d", identifiant="u")
-        reglage.definir_mot_de_passe("secret")
-        self.assertNotIn("secret", reglage.mot_de_passe)
+        self.local.delete()
+        webdav = self.ajouter_webdav()
+        self.assertNotIn("secret", webdav.mot_de_passe)
         distant, demandes = {}, []
 
         def ouvrir(demande, timeout):
@@ -2974,15 +3058,33 @@ class SauvegardeTests(TransactionTestCase):
             return BytesIO(distant.get(nom, b""))
 
         with patch("urllib.request.OpenerDirector.open", side_effect=ouvrir):
-            sauvegarde.verifier_destination(reglage)
+            sauvegarde.verifier_destination(webdav)
             self.assertEqual(distant, {})
-            reglage.pk = 1
-            reglage.save()
             nom = sauvegarde.nouvelle_phrase(self.PHRASE)
             self.assertEqual(list(distant), [nom])
-            self.assertEqual(sauvegarde.lister(reglage), [nom])
+            self.assertEqual(sauvegarde.lister(webdav), [nom])
         self.assertTrue(distant[nom].startswith(sauvegarde.MAGIE))
         self.assertTrue(all(d.get_header("Authorization").startswith("Basic ") for d in demandes))
+
+
+class EmplacementsMigrationTests(TransactionTestCase):
+    def test_la_destination_devient_un_emplacement(self):
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes()))
+        quand, secret = timezone.now(), chiffrer("secret-distant")
+        distant = {"url": "https://nuage.exemple.org/remote.php/dav/files/u/", "identifiant": "u", "mot_de_passe": secret}
+        commun = {"conservation_jours": 7, "reussie_le": quand, "echec_le": quand, "echec": "disque plein"}
+        vide = {"url": "", "identifiant": "", "mot_de_passe": ""}
+        for mode, attendu in (("webdav", distant), ("local", vide), ("", None)):
+            with self.subTest(mode):
+                avant = [("socle", "0051_instance_fuseau")]
+                MigrationExecutor(connection).migrate(avant)
+                ancien = MigrationExecutor(connection).loader.project_state(avant).apps.get_model("socle", "ReglageSauvegarde")
+                ancien.objects.update_or_create(pk=1, defaults={"destination": mode, "frequence_jours": 3, "sel": "ab", "cle": "c", **commun, **distant})
+                MigrationExecutor(connection).migrate([("socle", "0052_emplacements_sauvegarde")])
+                reglage = ReglageSauvegarde.objects.get()
+                self.assertEqual((reglage.frequence_jours, reglage.sel, reglage.cle), (3, "ab", "c"))
+                emplacements = list(EmplacementSauvegarde.objects.values("mode", *commun, *distant))
+                self.assertEqual(emplacements, [{"mode": mode, **commun, **attendu}] if mode else [])
 
 
 class EcransSauvegardeTests(Base):
@@ -3018,7 +3120,8 @@ class EcransSauvegardeTests(Base):
         refus = self.client.post(reverse("reglages_sauvegardes_destination"), {"destination": "local", "mot_de_passe": "faux"})
         self.assertContains(refus, "Mot de passe incorrect.")
         self.assertRedirects(self.poster("destination", destination="local"), reverse("reglages_sauvegardes_frequence"))
-        reponse = self.poster("frequence", frequence_jours=2, conservation_jours=0)
+        reponse = self.poster("frequence", frequence_jours=2, conservation_local=0)
+        self.assertEqual(EmplacementSauvegarde.objects.get().conservation_jours, 0)
         self.assertRedirects(reponse, reverse("reglages_sauvegardes_phrase"))
         self.assertContains(self.client.get(reverse("reglages_sauvegardes_phrase")), "n'est pas conservée")
         with mock.patch.object(sauvegarde, "lancer") as lancer:
@@ -3033,7 +3136,8 @@ class EcransSauvegardeTests(Base):
 
     def test_phrase_generee_et_regeneration(self):
         self.entrer(self.admin)
-        ReglageSauvegarde.objects.update_or_create(pk=1, defaults={"destination": "local", "cle": "x"})
+        ReglageSauvegarde.objects.update_or_create(pk=1, defaults={"cle": "x"})
+        EmplacementSauvegarde.objects.create(mode="local")
         page = self.client.get(reverse("reglages_sauvegardes_phrase") + "?generate=1")
         self.assertContains(page, "seront effacées et inutilisables")
         self.assertRegex(page.context["form"]["phrase"].value(), r"^(\w{5}-){4}\w{5}$")
@@ -3063,24 +3167,41 @@ class EcransSauvegardeTests(Base):
             # Autre adresse : le mot de passe enregistré n'y est pas envoyé.
             autre = champs | {"url": "https://ailleurs.exemple.org/", "mot_de_passe_destination": ""}
             self.assertContains(self.poster("destination", **autre), "Indiquez")
-        self.assertEqual(ReglageSauvegarde.charger().url, champs["url"])
+            EmplacementSauvegarde.objects.update(reussie_le=timezone.now(), a_vider=True, conservation_jours=9)
+            self.poster("destination", **champs | {"mot_de_passe_destination": ""})
+            webdav = EmplacementSauvegarde.objects.get()
+            self.assertEqual((webdav.url, dechiffrer(webdav.mot_de_passe), webdav.a_vider), (champs["url"], "secret-distant", True))
+            # Nouveau dossier : ni l'état de l'ancien, ni l'ordre de le vider.
+            self.poster("destination", **champs | {"url": "https://ailleurs.exemple.org/"})
+            webdav.refresh_from_db()
+            self.assertEqual((webdav.reussie_le, webdav.a_vider, webdav.conservation_jours), (None, False, 9))
+            self.poster("destination", destination="local")  # s'ajoute, sans remplacer
+        self.assertEqual([e.mode for e in EmplacementSauvegarde.objects.all()], ["local", "webdav"])
+        self.assertNotIn("secret-distant", str(list(Journal.objects.values())))
         (self.dossier / "lmp-20260101-000000.sauvegarde").write_bytes(b"x")
-        ReglageSauvegarde.objects.update(destination="local", cle="x", echec_le=timezone.now(), echec="disque plein")
-        page = self.client.get(reverse("reglages_sauvegardes"))
+        ReglageSauvegarde.objects.update(cle="x")
+        EmplacementSauvegarde.objects.filter(mode="local").update(echec_le=timezone.now(), echec="disque plein")
+        with mock.patch("urllib.request.OpenerDirector.open", side_effect=ConnectionResetError(104, "reset")):
+            page = self.client.get(reverse("reglages_sauvegardes"))
+        self.assertContains(page, "injoignable")
         self.assertContains(page, "lmp-20260101-000000.sauvegarde")
         self.assertContains(page, "disque plein")
         with mock.patch.object(sauvegarde, "lancer") as lancer:
             self.client.post(reverse("reglages_sauvegardes_maintenant"))
         lancer.assert_called_once_with()
+        self.poster("destination", destination="")
+        self.assertFalse(EmplacementSauvegarde.objects.exists())
+        self.assertTrue((self.dossier / "lmp-20260101-000000.sauvegarde").exists())
 
     def test_alerte_et_avis_d_echec(self):
-        reglage = ReglageSauvegarde(destination="local", cle="x", reussie_le=timezone.now(), frequence_jours=1)
+        reglage = ReglageSauvegarde(cle="x", frequence_jours=1)
+        self.assertIn("pas configurées", sauvegarde.alerte(reglage))
+        local = EmplacementSauvegarde.objects.create(mode="local", reussie_le=timezone.now())
         self.assertIsNone(sauvegarde.alerte(reglage))
-        reglage.reussie_le -= timedelta(days=5)
+        EmplacementSauvegarde.objects.update(reussie_le=timezone.now() - timedelta(days=5))
         self.assertIn("trop ancienne", sauvegarde.alerte(reglage))
-        ReglageSauvegarde.charger()
         with avec_mail():
-            sauvegarde._noter_echec("disque plein")
+            sauvegarde._noter_echecs({local: "disque plein"})
         self.assertEqual(self.admin.notification_set.count(), 1)
         self.assertEqual([m.to for m in mail.outbox], [[self.admin.email]])
 
@@ -3144,7 +3265,7 @@ class VerificationsTests(Base):
     @avec_mail()
     def test_bouton_de_test(self):
         self.entrer(self.admin)
-        ReglageSauvegarde.objects.update_or_create(pk=1, defaults={"destination": "local"})
+        EmplacementSauvegarde.objects.create(mode="local")
         url = reverse("reglages_verifications_tester")
         echec = sauvegarde.ErreurSauvegarde("disque plein")
         with patch.object(sauvegarde, "verifier_destination", side_effect=echec):
