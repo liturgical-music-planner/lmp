@@ -21,8 +21,10 @@
 {% else %}<p><a href="?generate=1">{% translate "Générer une phrase" %}</a></p>{% endif %}
 {% endif %}
 {% if connexion %}<ol>
-<li>{% translate "Ouvrez la page de votre Nextcloud, connectez-vous et autorisez l'accès." %}<br><a class="b" href="{{ connexion }}" target="_blank" rel="noopener noreferrer">{% translate "Ouvrir Nextcloud (nouvel onglet)" %}</a></li>
-<li>{% translate "Revenez sur cette page et vérifiez. La demande est valable 20 minutes." %}</li>
+{% if code %}<li>{% translate "Ouvrez la page de Dropbox, connectez-vous et autorisez votre application. Dropbox affiche alors un code." %}<br><a class="b" href="{{ connexion }}" target="_blank" rel="noopener noreferrer">{% translate "Ouvrir Dropbox (nouvel onglet)" %}</a></li>
+<li><label for="code">{% translate "Copiez ce code et collez-le ici." %}</label> <input id="code" name="code" required maxlength="500" autocomplete="off" spellcheck="false"><br>{% translate "La demande est valable 20 minutes." %}</li>
+{% else %}<li>{% translate "Ouvrez la page de votre Nextcloud, connectez-vous et autorisez l'accès." %}<br><a class="b" href="{{ connexion }}" target="_blank" rel="noopener noreferrer">{% translate "Ouvrir Nextcloud (nouvel onglet)" %}</a></li>
+<li>{% translate "Revenez sur cette page et vérifiez. La demande est valable 20 minutes." %}</li>{% endif %}
 </ol>
 <p class="doux">{% translate "Un petit fichier d'essai est écrit puis effacé. Rien n'est enregistré si l'essai échoue." %}</p>{% endif %}
 {% if partage %}<p class="message warning" role="status">{{ partage }}</p>

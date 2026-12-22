@@ -48,7 +48,7 @@ from django.utils.http import urlsafe_base64_encode
 from django.utils import timezone
 from PIL import Image as Pil
 
-from socle import debit, donnees, nextcloud, s3, sauvegarde, verifications
+from socle import debit, donnees, dropbox, nextcloud, s3, sauvegarde, verifications
 from config.urls import urlpatterns as modules
 from orgues.models import Entretien, Facteur, Orgue, Reservation, Signalement, Usage
 from planning.acces import creer
@@ -471,8 +471,8 @@ class PagesTests(Base):
                 continue
             args = [pks.get(route.name.split("_")[0], compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else []
             with self.subTest(route.name):
-                # « Réglages » renvoie un administrateur sur son premier onglet, Nextcloud sans demande en cours au formulaire.
-                self.assertEqual(self.client.get(reverse(route.name, args=args), follow=route.name in ("reglages", "reglages_sauvegardes_nextcloud")).status_code, 200)
+                # « Réglages » renvoie un administrateur sur son premier onglet, une connexion sans demande en cours au formulaire.
+                self.assertEqual(self.client.get(reverse(route.name, args=args), follow=route.name in ("reglages", "reglages_sauvegardes_connexion")).status_code, 200)
         self.assertContains(self.client.post(reverse("utilisateur_lien", args=[compte.pk])), "/password/set/")
 
     def test_lieux_et_reglages(self):
@@ -3392,7 +3392,7 @@ class EcransSauvegardeTests(BaseSauvegarde):
         self.assertContains(self.client.get(reverse("reglages_general")), "Les sauvegardes ne sont pas")
         self.assertRedirects(self.client.get(reverse("reglages_sauvegardes_phrase")), reverse("reglages_sauvegardes_ajouter"))
         choix = self.client.get(reverse("reglages_sauvegardes_ajouter"))
-        for mode in ("local", "nextcloud", "webdav", "kdrive", "pcloud", "s3"):
+        for mode in ("local", "nextcloud", "webdav", "kdrive", "pcloud", "s3", "dropbox"):
             self.assertContains(choix, reverse("reglages_sauvegardes_destination", args=[mode]))
         self.assertEqual(self.client.get(reverse("reglages_sauvegardes_destination", args=["inconnu"])).status_code, 404)
         page = self.client.get(reverse("reglages_sauvegardes_destination", args=["local"]))
@@ -3778,6 +3778,255 @@ class S3Tests(BaseSauvegarde):
             s3.S3("http://s3.exemple.org/espace/d", "gra", "a", "b")
 
 
+class FauxDropbox:
+    """Dropbox à la place du réseau : le dossier d'une application, pages de deux fichiers."""
+
+    CLE, CODE = "cleapp123456", "code-affiche"
+
+    def __init__(self):
+        self.fichiers, self.envois, self.demandes, self.pannes = {}, {}, [], {}
+        self.jetons, self.revoques, self.empreinte, self.compte = [], [], "", "dbid:AA-1"
+        self.portees = "account_info.read files.content.read files.content.write files.metadata.read"
+
+    @staticmethod
+    def erreur(http, code):
+        return urllib.error.HTTPError("https://api.dropboxapi.com", http, "x", {}, BytesIO(json.dumps({"error_summary": f"{code}/..", "error": "cite-par-le-service"}).encode()))
+
+    @staticmethod
+    def refus(code):
+        return urllib.error.HTTPError("https://api.dropboxapi.com", 400, "x", {}, BytesIO(json.dumps({"error": code, "error_description": "cite-par-le-service"}).encode()))
+
+    @staticmethod
+    def json(**champs):
+        return BytesIO(json.dumps(champs).encode())
+
+    def __call__(self, demande, timeout):
+        parties = urlsplit(demande.full_url)
+        geste = parties.path.removeprefix("/2/").removeprefix("files/")
+        self.demandes.append(geste)
+        assert timeout and demande.method == "POST" and parties.scheme == "https" and not parties.query
+        if geste in self.pannes:
+            panne = self.pannes[geste]
+            if isinstance(panne, Exception):
+                raise panne
+            return BytesIO(panne)
+        if geste == "/oauth2/token":
+            champs = dict(parse_qsl(demande.data.decode()))
+            assert parties.netloc == "api.dropboxapi.com" and champs["client_id"] == self.CLE and "client_secret" not in champs and "redirect_uri" not in champs
+            if champs["grant_type"] == "refresh_token":
+                if champs["refresh_token"] not in self.jetons or champs["refresh_token"] in self.revoques:
+                    raise self.refus("invalid_grant")
+                return self.json(access_token="acces-" + champs["refresh_token"], expires_in=14400)
+            empreinte = base64.urlsafe_b64encode(hashlib.sha256(champs["code_verifier"].encode()).digest()).decode().rstrip("=")
+            if (champs["code"], empreinte) != (self.CODE, self.empreinte):
+                raise self.refus("invalid_grant")
+            self.jetons.append(f"jeton-secret-{len(self.jetons) + 1}")
+            return self.json(access_token="inutile", expires_in=14400, refresh_token=self.jetons[-1], account_id=self.compte, scope=self.portees)
+        jeton = demande.get_header("Authorization").removeprefix("Bearer acces-")
+        if jeton not in self.jetons or jeton in self.revoques:
+            raise self.erreur(401, "invalid_access_token")
+        if parties.netloc == "api.dropboxapi.com":
+            assert demande.get_header("Content-type") == "application/json"
+            arguments = json.loads(demande.data)
+        else:
+            assert (parties.netloc, demande.get_header("Content-type")) == ("content.dropboxapi.com", "application/octet-stream")
+            arguments = json.loads(demande.get_header("Dropbox-api-arg").encode("ascii"))
+        if geste == "auth/token/revoke":
+            assert arguments is None
+            self.revoques.append(jeton)
+            return BytesIO(b"null")
+        if geste.startswith("list_folder"):
+            dossier, debut = arguments["cursor"] if "cursor" in arguments else (arguments["path"], 0)
+            noms = sorted(c.removeprefix(dossier + "/") for c in self.fichiers if c.startswith(dossier + "/"))
+            page = [{".tag": "folder" if "/" in n else "file", "name": n.split("/")[0]} for n in noms[debut:debut + 2]]
+            return self.json(entries=page, cursor=[dossier, debut + 2], has_more=bool(noms[debut + 2:]))
+        if geste == "upload_session/start":
+            self.envois["envoi"] = demande.data
+            return self.json(session_id="envoi")
+        if geste.startswith("upload_session/"):
+            assert arguments["cursor"] == {"session_id": "envoi", "offset": len(self.envois["envoi"])}
+            self.envois["envoi"] += demande.data
+            if geste == "upload_session/finish":
+                assert arguments["commit"]["mode"] == "overwrite"
+                self.fichiers[arguments["commit"]["path"]] = self.envois.pop("envoi")
+            return self.json()
+        if arguments["path"] not in self.fichiers:
+            raise self.erreur(409, "path/not_found")
+        if geste == "delete_v2":
+            del self.fichiers[arguments["path"]]
+            return self.json()
+        assert geste == "download"
+        return BytesIO(self.fichiers[arguments["path"]])
+
+
+class DropboxTests(BaseSauvegarde):
+    def setUp(self):
+        super().setUp()
+        self.entrer(self.admin)
+        self.service = FauxDropbox()
+        reseau = mock.patch("urllib.request.OpenerDirector.open", side_effect=self.service)
+        reseau.start()
+        self.addCleanup(reseau.stop)
+
+    PAGE = "reglages_sauvegardes_connexion"
+
+    def commencer(self, **champs):
+        reponse = self.poster("destination", "dropbox", **{"identifiant": FauxDropbox.CLE, "dossier": "équipe a/lmp"} | champs)
+        if reponse.status_code == 302 and (demande := self.client.session.get("connexion_sauvegarde")):
+            self.service.empreinte = dict(parse_qsl(urlsplit(demande["connexion"]).query))["code_challenge"]
+        return reponse
+
+    def valider(self, **champs):
+        return self.client.post(reverse(self.PAGE, args=["dropbox"]), champs, follow=True)
+
+    def raccorder(self, **champs):
+        self.commencer(**champs)
+        return self.valider(code=f" {FauxDropbox.CODE} ")
+
+    def test_parcours(self):
+        page = self.client.get(reverse("reglages_sauvegardes_destination", args=["dropbox"]))
+        self.assertEqual(list(page.context["form"].fields), ["identifiant", "dossier", "conservation_jours", "partager", "mot_de_passe"])
+        self.assertContains(self.commencer(identifiant="a b/c"), "Clé refusée")
+        self.assertContains(self.commencer(mot_de_passe="faux"), "Mot de passe incorrect.")
+        self.assertRedirects(self.commencer(conservation_jours=12), reverse(self.PAGE, args=["dropbox"]))
+        page = self.client.get(reverse(self.PAGE, args=["dropbox"]))
+        self.assertContains(page, "https://www.dropbox.com/oauth2/authorize?client_id=cleapp123456&amp;response_type=code&amp;token_access_type=offline&amp;code_challenge=")
+        self.assertContains(page, 'name="code"')
+        preuve = dechiffrer(self.client.session["connexion_sauvegarde"]["jeton"])
+        self.assertRegex(preuve, r"^[A-Za-z0-9_-]{43,128}$")
+        self.assertNotIn(preuve, page.content.decode() + str(dict(self.client.session)))
+        self.assertContains(self.valider(), "collez le code")
+        self.assertEqual(self.service.demandes, [])
+        self.assertContains(self.valider(code="faux"), "ce code est refusé ou a expiré")  # la demande reste valable
+        fin = self.valider(code=FauxDropbox.CODE)
+        self.assertRedirects(fin, reverse("reglages_sauvegardes_phrase"))
+        self.assertContains(fin, "essai réussi")
+        e = EmplacementSauvegarde.objects.get()
+        self.assertEqual((e.mode, e.url, e.identifiant), ("dropbox", "https://www.dropbox.com/cleapp123456/dbid%3AAA-1/%C3%A9quipe%20a/lmp", FauxDropbox.CLE))
+        self.assertEqual((e.conservation_jours, dechiffrer(e.mot_de_passe), self.service.revoques, self.service.fichiers), (12, "jeton-secret-1", [], {}))
+        self.assertNotIn("jeton-secret", fin.content.decode() + str(list(Journal.objects.values())) + e.mot_de_passe + str(dict(self.client.session)))
+        self.assertContains(self.valider(code=FauxDropbox.CODE), "Aucune demande de connexion en cours")
+
+    def test_modifier_puis_remplacer(self):
+        self.raccorder()
+        EmplacementSauvegarde.objects.update(reussie_le=timezone.now())
+        page = self.client.get(reverse("reglages_sauvegardes_destination", args=["dropbox"]))
+        self.assertEqual([page.context["form"][n].value() for n in ("identifiant", "dossier")], [FauxDropbox.CLE, "équipe a/lmp"])
+        self.assertNotContains(page, "autre compte) :")
+        self.commencer(conservation_jours=5)  # même application, même dossier : pas de nouvelle connexion
+        e = EmplacementSauvegarde.objects.get()
+        self.assertEqual((e.conservation_jours, len(self.service.jetons), e.reussie_le is None), (5, 1, False))
+        etat = self.client.get(reverse("reglages_sauvegardes"))
+        self.assertContains(etat, "Dossier de l'application Dropbox : équipe a/lmp")
+        self.assertNotContains(etat, e.url)
+        self.service.fichiers["/autre/lmp-20260101-000000.sauvegarde"] = b"x"
+        self.assertContains(self.commencer(dossier="autre"), "contient déjà des sauvegardes")
+        self.commencer(dossier="autre", partager="on")
+        e.refresh_from_db()
+        self.assertEqual((e.url.rsplit("/", 1)[1], e.reussie_le, len(self.service.jetons)), ("autre", None, 1))
+        self.assertContains(self.raccorder(dossier="autre", reconnecter="on"), "essai réussi")  # même dossier : rien à confirmer
+        e.refresh_from_db()
+        self.assertEqual((dechiffrer(e.mot_de_passe), self.service.revoques), ("jeton-secret-2", ["jeton-secret-1"]))
+        # Un autre compte : le dossier du même nom n'est pas le même.
+        self.service.compte = "dbid:BB-2"
+        self.assertContains(self.raccorder(dossier="autre", reconnecter="on"), "contient déjà des sauvegardes")
+        self.valider(annuler="1")
+        self.assertEqual(self.service.revoques, ["jeton-secret-1", "jeton-secret-3"])
+        self.raccorder(dossier="autre", reconnecter="on")
+        self.valider(partager="on")
+        self.assertEqual(dechiffrer(EmplacementSauvegarde.objects.get().mot_de_passe), "jeton-secret-4")
+
+    def test_refus_au_raccordement(self):
+        self.service.portees = "account_info.read files.metadata.read"
+        self.assertContains(self.raccorder(), "(files.content.read, files.content.write) : cochez-les")
+        self.assertEqual(self.service.revoques, ["jeton-secret-1"])
+        self.service.portees = FauxDropbox().portees
+        self.service.pannes = {"upload_session/finish": self.service.erreur(409, "path/insufficient_space")}
+        page = self.valider(code=FauxDropbox.CODE)
+        self.assertContains(page, "plus de place dans Dropbox")
+        self.assertNotContains(page, "cite-par-le-service")
+        self.assertEqual(self.service.revoques, ["jeton-secret-1", "jeton-secret-2"])
+        self.service.pannes = {"upload_session/start": TimeoutError("trop long"), "auth/token/revoke": self.service.erreur(500, "internal")}
+        self.assertContains(self.raccorder(), "pas pu être révoqué")
+        self.service.pannes = {"/oauth2/token": self.service.refus("invalid_client")}
+        self.assertContains(self.raccorder(), "Allow public clients")
+        self.assertFalse(EmplacementSauvegarde.objects.exists())
+        with mock.patch("socle.vues_sauvegarde.time.time", return_value=time.time() + dropbox.DUREE + 1):
+            self.assertContains(self.valider(code=FauxDropbox.CODE), "elle a expiré")
+
+    def test_demande_d_un_autre_service(self):
+        self.commencer()
+        self.assertContains(self.client.post(reverse(self.PAGE, args=["nextcloud"]), follow=True), "Aucune demande de connexion en cours")
+        self.assertEqual(self.service.demandes, [])
+        self.assertEqual(self.client.get(reverse(self.PAGE, args=["inconnu"]), follow=True).status_code, 404)
+
+    def test_retirer(self):
+        for cas, avis, revoques in (("", False, 1), ("panne", True, 0), ("deja", False, 1), ("suspendu", True, 0)):
+            with self.subTest(cas), tempfile.TemporaryDirectory() as medias, override_settings(MEDIA_ROOT=medias):
+                self.service.pannes, self.service.revoques = {}, []
+                self.raccorder()
+                if cas == "panne":
+                    self.service.pannes = {"auth/token/revoke": self.service.erreur(503, "x")}
+                elif cas == "deja":
+                    self.service.revoques = self.service.jetons[-1:]
+                elif cas == "suspendu":
+                    Path(medias, sauvegarde.SUSPENDUS).touch()
+                fin = self.client.post(reverse("reglages_sauvegardes_retirer", args=["dropbox"]), {"mot_de_passe": MDP}, follow=True)
+                self.assertFalse(EmplacementSauvegarde.objects.exists())
+                self.assertEqual(("Applications connectées" in fin.content.decode(), len(self.service.revoques)), (avis, revoques))
+
+    def test_envois_suspendus_remplacement(self):
+        self.raccorder()
+        with tempfile.TemporaryDirectory() as medias, override_settings(MEDIA_ROOT=medias):
+            Path(medias, sauvegarde.SUSPENDUS).touch()
+            self.assertContains(self.raccorder(reconnecter="on"), "pas été révoqué")
+        self.assertEqual((dechiffrer(EmplacementSauvegarde.objects.get().mot_de_passe), self.service.revoques), ("jeton-secret-2", []))
+
+    def lieu(self):
+        self.service.jetons = ["jeton"]
+        lieu = EmplacementSauvegarde(mode="dropbox", url="https://www.dropbox.com/cle/compte/%C3%A9quipe", identifiant=FauxDropbox.CLE)
+        lieu.definir_mot_de_passe("jeton")
+        return lieu
+
+    def test_envoyer_lister_recevoir_effacer(self):
+        lieu = self.lieu()
+        cible = sauvegarde.destination(lieu)
+        noms = [f"lmp-2026010{j}-000000.sauvegarde" for j in range(1, 6)]
+        self.service.fichiers |= {"/équipe/autre/" + noms[0]: b"", "/ailleurs/" + noms[0]: b""}
+        with mock.patch.object(dropbox, "MORCEAU", 10):
+            for nom, contenu in zip(noms, (b"", b"x" * 10, b"abcdefghij" * 2 + b"k", b"y" * 20, b"z")):
+                self.dossier.joinpath("source").write_bytes(contenu)
+                cible.envoyer(self.dossier / "source", nom)
+                cible.recevoir(nom, self.dossier / "retour")
+                self.assertEqual(self.dossier.joinpath("retour").read_bytes(), contenu)
+        self.assertEqual([self.service.demandes.count(g) for g in ("upload_session/append_v2", "/oauth2/token")], [3, 1])
+        self.assertEqual(sauvegarde.lister(lieu), noms[::-1])  # sur plusieurs pages, sans les sous-dossiers
+        cible.fin = 0  # accès expiré : renouvelé
+        cible.supprimer(noms[0])
+        self.assertEqual(sauvegarde.lister(lieu), noms[:0:-1])
+
+    def test_echecs(self):
+        for geste, panne, attendu in (
+            ("list_folder", self.service.erreur(401, "missing_scope"), "Permissions"),
+            ("list_folder", self.service.erreur(409, "path/not_found"), "plus dans Dropbox"),
+            ("list_folder", self.service.erreur(429, "too_many_requests"), "réessayez plus tard (HTTP 429, too_many_requests)"),
+            ("list_folder", urllib.error.HTTPError("u", 302, "x", {}, BytesIO(b"<html>")), "HTTP 302"),
+            ("list_folder", b"[]", "incompréhensible"),
+            ("list_folder", ConnectionResetError(104, "reset"), "accès à Internet"),
+            ("/oauth2/token", self.service.refus("invalid_grant"), "Me connecter de nouveau à Dropbox"),
+        ):
+            with self.subTest(attendu):
+                self.service.pannes = {geste: panne}
+                with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, attendu) as leve:
+                    sauvegarde.lister(self.lieu())
+                self.assertNotIn("cite-par-le-service", str(leve.exception))
+        self.service.pannes = {"upload_session/append_v2": ConnectionResetError(104, "reset")}
+        self.dossier.joinpath("source").write_bytes(b"x" * 25)
+        with mock.patch.object(dropbox, "MORCEAU", 10), self.assertRaises(sauvegarde.ErreurSauvegarde):
+            sauvegarde.destination(self.lieu()).envoyer(self.dossier / "source", "x")
+        self.assertEqual(self.service.fichiers, {})
+
+
 class FauxNextcloud:
     """Nextcloud sous un sous-dossier, à la place du réseau. Le nom de connexion y diffère de l'identifiant du compte."""
 
@@ -3840,7 +4089,7 @@ class NextcloudTests(BaseSauvegarde):
         return self.poster("destination", "nextcloud", **{"url": self.nuage.ADRESSE + "/", "dossier": "lmp-backup"} | champs)
 
     def verifier(self):
-        return self.client.post(reverse("reglages_sauvegardes_nextcloud"), follow=True)
+        return self.client.post(reverse("reglages_sauvegardes_connexion", args=["nextcloud"]), follow=True)
 
     def raccorder(self, **champs):
         self.commencer(**champs)
@@ -3871,10 +4120,10 @@ class NextcloudTests(BaseSauvegarde):
         self.nuage.contenu = "/x/lmp-20260101-000000.sauvegarde"
         self.assertContains(self.raccorder(), "contient déjà des sauvegardes")
         self.assertFalse(EmplacementSauvegarde.objects.exists())
-        self.client.post(reverse("reglages_sauvegardes_nextcloud"), {"annuler": "1"})
+        self.client.post(reverse("reglages_sauvegardes_connexion", args=["nextcloud"]), {"annuler": "1"})
         self.assertEqual(self.nuage.revoques, ["acces-secret-1"])
         self.raccorder()
-        self.client.post(reverse("reglages_sauvegardes_nextcloud"), {"partager": "on"})
+        self.client.post(reverse("reglages_sauvegardes_connexion", args=["nextcloud"]), {"partager": "on"})
         self.assertEqual(dechiffrer(EmplacementSauvegarde.objects.get().mot_de_passe), "acces-secret-2")
         # Le même dossier, à la reconnexion : rien à confirmer.
         self.assertContains(self.raccorder(reconnecter="on"), "essai réussi")
@@ -3884,8 +4133,8 @@ class NextcloudTests(BaseSauvegarde):
         self.assertEqual(list(page.context["form"].fields), ["url", "dossier", "conservation_jours", "partager", "mot_de_passe"])
         self.assertContains(self.commencer(mot_de_passe="faux"), "Mot de passe incorrect.")
         self.assertEqual(self.nuage.demandes, [])
-        self.assertRedirects(self.commencer(conservation_jours=12), reverse("reglages_sauvegardes_nextcloud"))
-        page = self.client.get(reverse("reglages_sauvegardes_nextcloud"))
+        self.assertRedirects(self.commencer(conservation_jours=12), reverse("reglages_sauvegardes_connexion", args=["nextcloud"]))
+        page = self.client.get(reverse("reglages_sauvegardes_connexion", args=["nextcloud"]))
         self.assertContains(page, f'href="{self.nuage.annonce["login"]}"')
         self.assertNotContains(page, FauxNextcloud.JETON)
         self.assertNotIn(FauxNextcloud.JETON, str(dict(self.client.session)))

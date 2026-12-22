@@ -710,6 +710,7 @@ class EmplacementSauvegarde(models.Model):
         KDRIVE = "kdrive", _("kDrive (Infomaniak)")
         PCLOUD = "pcloud", _("pCloud")
         S3 = "s3", _("Stockage compatible S3")
+        DROPBOX = "dropbox", _("Dropbox")
 
     mode = models.CharField(_("mode"), max_length=10, choices=Mode.choices, unique=True)
     conservation_jours = models.PositiveSmallIntegerField(_("conservation (jours, 0 : tout garder)"), default=30)

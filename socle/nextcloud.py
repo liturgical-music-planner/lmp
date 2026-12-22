@@ -149,5 +149,9 @@ def revoquer(emplacement):
     return True
 
 
+def retrait():
+    return _("retirez « %s » dans Nextcloud, Paramètres personnels › Sécurité") % CLIENT
+
+
 def avis_revocation():
     return _("L'accès donné à l'application n'a pas pu être révoqué : retirez « %s » vous-même dans Nextcloud, Paramètres personnels › Sécurité.") % CLIENT
