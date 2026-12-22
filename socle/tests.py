@@ -5223,6 +5223,46 @@ class InstallationTests(Base):
         self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
         self.assertEqual(Utilisateur.objects.count(), 1)
 
+    def test_essais_du_serveur_d_emails(self):
+        url, secret = reverse("installation_email"), "motdepasse-smtp-tres-secret"
+        saisie = {"hote": "smtp.exemple.org", "port": 2525, "identifiant": "a@exemple.org", "mot_de_passe": secret, "expediteur": "m@exemple.org"}
+        self.creer()
+        with patch.object(smtp.EmailBackend, "open", autospec=True, side_effect=TimeoutError()) as ouvrir, patch.object(smtp.EmailBackend, "close"):
+            page = self.client.post(url, saisie | {"action": "tester"}, follow=True)
+            self.assertRedirects(page, url)
+            self.assertContains(page, "ne répond pas")
+            for valeur in ("smtp.exemple.org", "2525", "a@exemple.org", "m@exemple.org"):
+                self.assertContains(page, f'value="{valeur}"')
+            chiffre = ReglageEmail.objects.get().mot_de_passe
+            for texte in (secret, chiffre):
+                self.assertNotContains(page, texte)
+                self.assertNotIn(texte, str(list(Journal.objects.values())))
+            ouvrir.side_effect = None
+            page = self.client.post(url, saisie | {"action": "tester", "mot_de_passe": ""}, follow=True)  # rien à ressaisir
+            self.assertContains(page, "Connexion réussie.")
+            self.assertEqual(ouvrir.call_args[0][0].password, secret)
+        page = self.client.post(url, saisie | {"action": "envoyer", "mot_de_passe": "", "destinataire": "x@exemple.org"}, follow=True)
+        self.assertContains(page, "Essai envoyé à votre adresse.")
+        self.assertEqual([m.to for m in mail.outbox], [["admin@exemple.org"]])
+        self.assertRedirects(self.client.post(url, saisie | {"mot_de_passe": ""}), reverse("installation_fin"))  # Continuer, puis fin
+        self.assertEqual(dechiffrer(ReglageEmail.objects.get().mot_de_passe), secret)
+        with patch("socle.vues_installation.essayer") as essai:
+            self.assertEqual(self.client.post(url, saisie | {"action": "envoyer"}).status_code, 404)  # installation terminée
+        essai.assert_not_called()
+
+    def test_essais_du_serveur_d_emails_reserves(self):
+        url, saisie = reverse("installation_email"), {"hote": "smtp.exemple.org", "port": 587, "action": "envoyer"}
+        with patch("socle.vues_installation.essayer") as essai:
+            self.assertRedirects(self.client.post(url, saisie), reverse("installation"), fetch_redirect_response=False)  # aucun compte
+            self.creer()
+            self.client.logout()
+            self.assertEqual(self.client.post(url, saisie).status_code, 302)  # anonyme : page de connexion
+            self.entrer(self.compte("chef@exemple.org"))
+            Utilisateur.objects.update(is_superuser=True)
+            self.assertEqual(self.client.post(url, saisie).status_code, 404)  # autre administrateur
+        essai.assert_not_called()
+        self.assertFalse(ReglageEmail.objects.exists())
+
     def test_etapes_fermees_au_bout_d_une_heure(self):
         self.creer()
         self.assertIn("no-store", self.client.get(reverse("installation_organisation"))["Cache-Control"])

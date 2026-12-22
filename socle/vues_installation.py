@@ -31,6 +31,7 @@ from .droits import journaliser
 from .forms import ServeurEmailForm
 from .fuseau import valides as fuseaux
 from .models import Instance, Journal, ReglageEmail, Utilisateur
+from .vues_email import essayer
 
 ESSAIS = 10  # par heure et par adresse ; le jeton (96 bits) ne se devine pas, la limite freine seulement
 SESSION = "installation"  # [pk de l'administrateur créé, heure] : lui seul voit les étapes suivantes
@@ -173,9 +174,13 @@ def organisation(request):
 def email(request):
     form = ServeurEmailForm(request.POST or None, reglage=ReglageEmail.charger())
     if form.is_valid():
-        form.enregistrer()
+        form.enregistrer()  # avant l'essai aussi : le mot de passe, jamais réaffiché, serait perdu
+        action = request.POST.get("action")
+        if action in ("tester", "envoyer"):
+            essayer(request, form.reglage, action == "envoyer")
+            return redirect("installation_email")
         return redirect("installation_fin")
-    intro = _("Facultatif : sans serveur, aucun e-mail ne part. Vous pourrez le régler et l'essayer plus tard dans Réglages › Serveur d'e-mails.")
+    intro = _("Facultatif : sans serveur, aucun e-mail ne part. Un essai enregistre la saisie, mot de passe compris. Tout se règle aussi plus tard dans Réglages › Serveur d'e-mails.")
     return page(request, 3, form, intro, plus_tard=reverse("installation_fin"))
 
 

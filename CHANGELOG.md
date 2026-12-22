@@ -24,6 +24,8 @@ La commande `demo` ne change pas.
 
 Mise à jour : reprendre le nouveau `compose.yaml` et garder `.env`. Les variables `SMTP_*` et `FUSEAU` sont copiées en base une seule fois, puis ignorées.
 
+Assistant de premier lancement : l'étape « Serveur d'e-mails » propose « Tester la connexion » et « Envoyer un essai » ; l'essai enregistre la saisie, le mot de passe n'est pas à retaper.
+
 Assistant de premier lancement dans le navigateur, protégé par un jeton (`JETON_INSTALLATION` ou journaux du conteneur). Serveur d'e-mails réglé dans Réglages › Serveur d'e-mails, avec essais et mot de passe chiffré. Fuseau horaire réglé dans Réglages › Général. Contrôle de santé du service `app`.
 
 Après la mise à jour, retirer les variables `SMTP_*` de `.env`, puis lancer `docker compose up -d` : la vue d'ensemble le signale tant que `SMTP_MDP` est remplie.
@@ -39,6 +41,8 @@ Données des demandes d'orgue : l'e-mail, le téléphone et la note d'une demand
 Vérifications des réglages : « effacement automatique non activé » devient un avertissement ; l'avis « HSTS éteint » est supprimé, le HTTPS étant assuré par le proxy. HSTS se règle au besoin sur le proxy ou dans `.env`.
 
 Les liens d'aide de l'application ouvrent la documentation de sa version (0.2).
+
+Le générateur d'installation ne demande plus le serveur d'e-mails ni le fuseau horaire : ils se règlent dans l'application.
 
 ## 0.1.0-beta.2
 

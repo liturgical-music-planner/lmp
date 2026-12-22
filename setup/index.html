@@ -127,42 +127,12 @@ footer a { padding-block: .25rem; }
   </div>
 </section>
 
-<section class="carte" aria-labelledby="t2">
-  <h2 id="t2"><span class="num">2</span> <span style="white-space: nowrap">E-mails</span> (facultatif)</h2>
-  <p class="aide">Pour l'envoi des rappels. Sans serveur SMTP, les champs suivants sont ignorés. Ces valeurs sont reprises au premier démarrage ; elles se modifient ensuite dans Réglages.</p>
-  <div class="champ">
-    <label for="hote">Serveur SMTP</label>
-    <input id="hote" name="hote" autocapitalize="none" spellcheck="false">
-  </div>
-  <div class="champ">
-    <label for="port">Port</label>
-    <input id="port" name="port" inputmode="numeric" pattern="[0-9]+" value="587" title="Numéro de port">
-  </div>
-  <div class="champ">
-    <label for="utilisateur">Identifiant</label>
-    <input id="utilisateur" name="utilisateur" autocomplete="off" autocapitalize="none" spellcheck="false">
-  </div>
-  <div class="champ">
-    <label for="mdp">Mot de passe</label>
-    <input id="mdp" name="mdp" type="password" autocomplete="off">
-  </div>
-  <div class="champ">
-    <label for="expediteur">Adresse d'expéditeur</label>
-    <input id="expediteur" name="expediteur" type="email">
-  </div>
-</section>
-
 <details class="carte">
   <summary>Réglages avancés</summary>
   <div class="champ">
     <label for="ecoute">Écoute de l'application</label>
     <input id="ecoute" name="ecoute" required pattern="([0-9.]+:)?[0-9]+" value="127.0.0.1:8000" title="Format adresse:port" aria-describedby="a-ecoute">
     <span class="aide" id="a-ecoute">adresse:port sur l'hôte. Avec le HTTPS automatique, l'adresse doit être 127.0.0.1.</span>
-  </div>
-  <div class="champ">
-    <label for="fuseau">Fuseau horaire</label>
-    <input id="fuseau" name="fuseau" required pattern="[A-Za-z0-9_+\/\-]+" title="Identifiant IANA, par exemple Europe/Paris" aria-describedby="a-fuseau">
-    <span class="aide" id="a-fuseau">Repris au premier démarrage, puis modifiable dans Réglages.</span>
   </div>
   <div class="champ">
     <label for="dossier">Dossier des sauvegardes sur le serveur (facultatif)</label>
@@ -174,8 +144,8 @@ footer a { padding-block: .25rem; }
 </form>
 
 <div id="resultat" hidden>
-<section class="carte" aria-labelledby="t3">
-  <h2 id="t3" tabindex="-1"><span class="num">3</span> Télécharger les fichiers</h2>
+<section class="carte" aria-labelledby="t2">
+  <h2 id="t2" tabindex="-1"><span class="num">2</span> Télécharger les fichiers</h2>
   <p>Placez les deux fichiers dans le même répertoire. Si le navigateur renomme <code>.env</code>, rétablissez ce nom.</p>
   <p class="attention"><strong>Sauvegardez le fichier .env :</strong> il contient les mots de passe et les secrets. Sur une instance existante, ne remplacez ni BASE_MDP ni CLE_SECRETE.</p>
   <h3>compose.yaml</h3>
@@ -185,8 +155,8 @@ footer a { padding-block: .25rem; }
   <button type="button" data-fichier=".env" data-source="env">Télécharger .env</button>
   <details><summary>Voir le contenu de .env</summary><textarea id="env" rows="12" readonly aria-label="Contenu de .env"></textarea></details>
 </section>
-<section class="carte" aria-labelledby="t4">
-  <h2 id="t4"><span class="num">4</span> Démarrer LMP</h2>
+<section class="carte" aria-labelledby="t3">
+  <h2 id="t3"><span class="num">3</span> Démarrer LMP</h2>
   <p>Sur le serveur, dans le répertoire des fichiers :</p>
   <div id="droits" hidden>
     <p>Autorisez d'abord l'application à écrire dans le dossier des sauvegardes :</p>
@@ -195,9 +165,9 @@ footer a { padding-block: .25rem; }
   </div>
   <pre><code>docker compose up -d</code></pre>
 </section>
-<section class="carte" aria-labelledby="t5">
-  <h2 id="t5"><span class="num">5</span> Créer le compte administrateur</h2>
-  <p>Ouvrez <a id="adresse" target="_blank" rel="noopener"></a>, saisissez le jeton d'installation, puis créez le premier compte.</p>
+<section class="carte" aria-labelledby="t4">
+  <h2 id="t4"><span class="num">4</span> Créer le compte administrateur</h2>
+  <p>Ouvrez <a id="adresse" target="_blank" rel="noopener"></a>, saisissez le jeton d'installation, puis créez le premier compte. Le fuseau horaire et le serveur d'e-mails se règlent dans l'application, à partir de ce premier lancement.</p>
   <pre><code id="jeton"></code></pre>
   <p class="aide">Ce jeton est la valeur de <code>JETON_INSTALLATION</code> dans le fichier <code>.env</code>.</p>
 </section>
@@ -313,7 +283,6 @@ configs:
 </script>
 <script>
 const f = document.getElementById("f"), $ = id => document.getElementById(id);
-f.fuseau.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
 const secret = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), o => o.toString(16).padStart(2, "0")).join("");
 // Entre guillemets : entre apostrophes, Docker Compose ne sait pas relire une barre oblique inverse en fin de valeur.
 const citer = v => '"' + v.replace(/[\\"$]/g, "\\$&") + '"';
@@ -324,9 +293,8 @@ f.onsubmit = e => {
   f.https.setCustomValidity(f.https.checked && (url.protocol !== "https:" || url.port) ? "HTTPS automatique : l'adresse doit commencer par https://, sans port." : "");
   f.ecoute.setCustomValidity(f.https.checked && !/^127\.0\.0\.1:[0-9]+$/.test(f.ecoute.value) ? "HTTPS automatique : l'écoute doit être 127.0.0.1:port, par exemple 127.0.0.1:8000." : "");
   if (!f.reportValidity()) return;
-  const v = { ...secrets, URL_PUBLIQUE: url.origin, ECOUTE: f.ecoute.value, FUSEAU: f.fuseau.value };
+  const v = { ...secrets, URL_PUBLIQUE: url.origin, ECOUTE: f.ecoute.value };
   if (f.https.checked) Object.assign(v, { COMPOSE_PROFILES: "https", DOMAINE: url.hostname, HSTS: "31536000" });
-  if (f.hote.value) Object.assign(v, { SMTP_HOTE: f.hote.value, SMTP_PORT: f.port.value, SMTP_UTILISATEUR: f.utilisateur.value, SMTP_MDP: f.mdp.value, SMTP_EXPEDITEUR: f.expediteur.value });
   if (f.dossier.value) v.DOSSIER_HOTE_SAUVEGARDES = f.dossier.value;
   $("droits").hidden = !f.dossier.value;
   $("compose").value = $("modele").textContent.trimStart();
@@ -334,7 +302,7 @@ f.onsubmit = e => {
   $("adresse").href = $("adresse").textContent = url.origin;
   $("jeton").textContent = secrets.JETON_INSTALLATION;
   $("resultat").hidden = false;
-  $("t3").focus();
+  $("t2").focus();
 };
 f.oninput = () => { f.https.setCustomValidity(""); f.ecoute.setCustomValidity(""); };
 // Un champ refusé dans un repli fermé resterait invisible : on l'ouvre.
