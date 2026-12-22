@@ -16,4 +16,5 @@ USER app
 EXPOSE 8000
 # Un fil par connexion : un navigateur en ouvre plusieurs d'avance, et chacune en occupe un quelques secondes.
 # Un seul processus : le compteur d'échecs de connexion est en mémoire (socle/forms.py).
-CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi --bind 0.0.0.0:8000 --workers 1 --threads 32 --no-control-socket"]
+# En fond, les sauvegardes dues sont lancées chaque heure, sans visite ; la boucle s'arrête avec le conteneur.
+CMD ["sh", "-c", "python manage.py migrate --noinput || exit; while sleep 3600; do python manage.py sauvegarder --si-due; done & exec gunicorn config.wsgi --bind 0.0.0.0:8000 --workers 1 --threads 32 --no-control-socket"]

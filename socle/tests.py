@@ -2957,6 +2957,34 @@ class SauvegardeTests(TransactionTestCase):
             sauvegarde.lancer_si_due()
             lancer.assert_called_once()
 
+    def test_lancement_automatique_muet_et_espace_apres_un_echec(self):
+        def si_due():
+            sortie = StringIO()
+            call_command("sauvegarder", "--si-due", stdout=sortie, stderr=sortie)
+            return sortie.getvalue()
+
+        Utilisateur.objects.create(email="chef@exemple.org", is_superuser=True)
+        self.assertEqual(si_due(), "")  # rien de configuré
+        sauvegarde.nouvelle_phrase(self.PHRASE)
+        EmplacementSauvegarde.objects.update(reussie_le=None)
+        with override_settings(DEMO=True):
+            self.assertEqual(si_due(), "")
+        ReglageSauvegarde.objects.update(en_cours_depuis=timezone.now())
+        self.assertEqual(si_due(), "")
+        ReglageSauvegarde.objects.update(en_cours_depuis=None)
+
+        with patch.object(sauvegarde, "destination", side_effect=ConnectionResetError(104, "reset")) as essais:
+            with self.assertRaises(CommandError):
+                si_due()
+            self.assertEqual(si_due(), "")  # pas de nouvel essai avant le délai
+            self.assertEqual(essais.call_count, 1)
+            EmplacementSauvegarde.objects.update(echec_le=timezone.now() - sauvegarde.DELAI_NOUVEL_ESSAI)
+            with patch("socle.sauvegarde.localdate", return_value=timezone.localdate(timezone.now() - sauvegarde.DELAI_NOUVEL_ESSAI)):
+                with self.assertRaises(CommandError):
+                    si_due()
+            self.assertEqual(essais.call_count, 2)
+        self.assertEqual(Notification.objects.count(), 1)  # un seul avis ce jour-là
+
     def test_destination_injoignable_en_mots_clairs(self):
         webdav = self.ajouter_webdav()
         for panne, attendu in (
@@ -3021,7 +3049,7 @@ class SauvegardeTests(TransactionTestCase):
             self.assertNotEqual(ReglageSauvegarde.charger().cle, cle)
             self.assertEqual(etat(), [False, True])
             pannes.clear()
-            EmplacementSauvegarde.objects.filter(mode="webdav").update(conservation_jours=0, reussie_le=None)
+            EmplacementSauvegarde.objects.filter(mode="webdav").update(conservation_jours=0, reussie_le=None, echec_le=timezone.now() - timedelta(hours=7))
             locales = sorted(p.name for p in self.dossier.iterdir())
             self.assertTrue(sauvegarde.est_due(ReglageSauvegarde.charger()))
             nom = sauvegarde.sauvegarder(si_due=True)

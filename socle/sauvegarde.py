@@ -54,6 +54,7 @@ PHRASE_MIN = 12
 NOM = re.compile(r"lmp-(\d{8}-\d{6})\.sauvegarde(\.partiel)?")
 TEMPORAIRE = ".restauration"  # sous-dossier de travail dans les fichiers envoyés, jamais sauvegardé
 ANCIENS = f"{TEMPORAIRE}-anciens-"  # les fichiers remplacés, gardés jusqu'à la fin de la restauration
+DELAI_NOUVEL_ESSAI = timedelta(hours=6)  # après un échec, pour les lancements automatiques
 
 
 class ErreurSauvegarde(Exception):
@@ -324,10 +325,14 @@ def _resume(echecs):
 
 
 def _noter_echecs(echecs):
-    """Note l'échec de chaque emplacement ({emplacement: message}) et prévient une fois les administrateurs, dans l'application et par e-mail."""
+    """Note l'échec de chaque emplacement ({emplacement: message}) et prévient les administrateurs, dans l'application et par e-mail."""
+    # Au plus un avis par jour : une panne est retentée plusieurs fois (DELAI_NOUVEL_ESSAI).
+    deja_prevenus = EmplacementSauvegarde.objects.filter(echec_le__date=localdate()).exists()
     for emplacement, message in echecs.items():
         EmplacementSauvegarde.objects.filter(pk=emplacement.pk).update(echec_le=now(), echec=message)
     logging.getLogger(__name__).error("Sauvegarde en échec : %s", _resume(echecs))
+    if deja_prevenus:
+        return
     administrateurs = list(Utilisateur.objects.filter(is_superuser=True, is_active=True))
     texte, lien = _("La sauvegarde a échoué : %s") % _resume(echecs), reverse("reglages_sauvegardes")
     # Genre vide : aucun réglage du profil ne fait taire cet avis.
@@ -432,12 +437,13 @@ def nouvelle_phrase(phrase):
 def _dus(reglage):
     return [
         e for e in EmplacementSauvegarde.objects.all()
-        if not e.reussie_le or (localdate() - localdate(e.reussie_le)).days >= reglage.frequence_jours
+        if (not e.reussie_le or (localdate() - localdate(e.reussie_le)).days >= reglage.frequence_jours)
+        and (not e.echec_le or now() - e.echec_le >= DELAI_NOUVEL_ESSAI)
     ]
 
 
 def est_due(reglage):
-    return bool(reglage.cle and _dus(reglage))
+    return bool(not settings.DEMO and reglage.cle and _dus(reglage))
 
 
 def lancer(*options, phrase=None):
@@ -465,7 +471,7 @@ def en_cours(reglage):
 def alerte_emplacement(reglage, emplacement):
     if emplacement.echec_le:
         return _("La dernière sauvegarde a échoué.")
-    # Un jour de marge : la sauvegarde part à la première visite du jour.
+    # Un jour de marge : la sauvegarde part dans la journée où elle devient due, pas à heure fixe.
     if emplacement.reussie_le and (localdate() - localdate(emplacement.reussie_le)).days > reglage.frequence_jours + 1:
         return _("La dernière sauvegarde réussie est trop ancienne.")
     return None

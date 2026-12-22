@@ -54,7 +54,7 @@ services:
       start_period: 60s
     volumes:
       - fichiers:/fichiers
-      - sauvegardes:/sauvegardes
+      - ${DOSSIER_HOTE_SAUVEGARDES:-sauvegardes}:/sauvegardes
 
   # HTTPS automatique, activé par COMPOSE_PROFILES=https dans .env.
   https:
