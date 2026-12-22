@@ -188,7 +188,7 @@ def etat(request, reglage):
             e.erreur = str(erreur)
     return page(
         request, "sauvegardes", reglage=reglage, emplacements=emplacements,
-        en_cours=sauvegarde.en_cours(reglage), reste_a_ajouter=len(emplacements) < len(MODES),
+        en_cours=sauvegarde.en_cours(reglage), suspension=sauvegarde.suspension(), reste_a_ajouter=len(emplacements) < len(MODES),
     )
 
 
@@ -197,7 +197,7 @@ def etat(request, reglage):
 def maintenant(request, reglage):
     if not (reglage.cle and EmplacementSauvegarde.objects.exists()):
         messages.error(request, _("Terminez d'abord la configuration."))
-    elif texte := sauvegarde.restauration_inachevee():
+    elif texte := sauvegarde.restauration_inachevee() or sauvegarde.suspension():
         messages.error(request, texte)
     elif sauvegarde.en_cours(reglage):
         messages.error(request, _("Une sauvegarde est déjà en cours."))
@@ -206,6 +206,26 @@ def maintenant(request, reglage):
         journaliser(request.user, _("Sauvegarde demandée"), reglage)
         messages.success(request, _("Sauvegarde lancée : actualisez la page dans un instant."))
     return redirect("reglages_sauvegardes")
+
+
+@sensitive_post_parameters()
+@never_cache
+@administrateur
+def reprendre(request, reglage):
+    form = MotDePasseForm(request.POST or None, compte=request.user)
+    if form.is_valid():
+        try:
+            sauvegarde.reprendre_envois()
+        except sauvegarde.ErreurSauvegarde as e:
+            form.add_error(None, str(e))
+        else:
+            journaliser(request.user, _("Envois de sauvegardes repris après une restauration"), reglage, niveau=Journal.Niveau.WARNING)
+            messages.success(request, _("Envois repris : la prochaine sauvegarde partira selon la fréquence réglée."))
+            return redirect("reglages_sauvegardes")
+    return render(request, "socle/supprimer.html", {
+        "titre": _("Reprendre les envois ?"), "form": form, "bouton": _("Reprendre les envois"), "retour": reverse("reglages_sauvegardes"),
+        "detail": _("Seulement sur la vraie instance. Une copie d'essai écrirait dans les sauvegardes de la vraie instance et en effacerait : retirez plutôt ses emplacements."),
+    })
 
 
 def etape(request, form, numero, titre, reglage, **contexte):
@@ -241,6 +261,11 @@ def destination(request, reglage, mode):
     return etape(request, form, 2, str(emplacement), reglage, texte=texte, bouton=_("Continuer") if mode == "nextcloud" else _("Tester et enregistrer"))
 
 
+def acces_garde():
+    """Envois suspendus : une copie d'essai partage l'accès de la vraie instance, le révoquer la couperait."""
+    return _("L'accès à Nextcloud n'a pas été révoqué, car une autre instance s'en sert peut-être. Si ce n'est pas le cas, retirez « %s » dans Nextcloud, Paramètres personnels › Sécurité.") % nextcloud.CLIENT
+
+
 @never_cache
 @administrateur
 def nextcloud_connexion(request, reglage):
@@ -272,7 +297,9 @@ def nextcloud_connexion(request, reglage):
             valeurs |= ETAT_NEUF
         EmplacementSauvegarde.objects.update_or_create(mode="nextcloud", defaults=valeurs)
         messages.success(request, _("%s : essai réussi, emplacement enregistré.") % nouveau)
-        if ancien and not nextcloud.revoquer(ancien):
+        if ancien and sauvegarde.suspension():
+            messages.warning(request, _("Ancien accès : %s") % acces_garde())
+        elif ancien and not nextcloud.revoquer(ancien):
             messages.warning(request, _("Ancien accès : %s") % nextcloud.avis_revocation())
         return redirect("reglages_sauvegardes" if reglage.cle else "reglages_sauvegardes_phrase")
     return etape(request, None, 2, _("Autoriser l'application dans Nextcloud"), reglage, connexion=demande["connexion"], bouton=_("J'ai autorisé, vérifier"))
@@ -287,7 +314,9 @@ def retirer(request, reglage, mode):
     if form.is_valid():
         emplacement.delete()
         messages.success(request, _("%s : emplacement retiré. Ses sauvegardes n'ont pas été effacées.") % emplacement)
-        if mode == "nextcloud" and not nextcloud.revoquer(emplacement):
+        if mode == "nextcloud" and sauvegarde.suspension():
+            messages.warning(request, acces_garde())
+        elif mode == "nextcloud" and not nextcloud.revoquer(emplacement):
             messages.warning(request, nextcloud.avis_revocation())
         return redirect("reglages_sauvegardes")
     detail = _("Plus aucune sauvegarde n'y sera envoyée. Celles qui s'y trouvent ne sont pas effacées.")
@@ -319,6 +348,9 @@ def phrase(request, reglage):
     emplacements = EmplacementSauvegarde.objects.all()
     if not emplacements:
         return redirect("reglages_sauvegardes_ajouter")
+    if texte := sauvegarde.suspension():
+        messages.error(request, texte)
+        return redirect("reglages_sauvegardes")
     existantes, injoignables = 0, []
     for e in emplacements:
         try:

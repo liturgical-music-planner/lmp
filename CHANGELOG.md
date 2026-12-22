@@ -12,7 +12,7 @@ Après la mise à jour, retirer les variables `SMTP_*` de `.env`, puis lancer `d
 
 Sauvegardes : plusieurs emplacements à la fois (dossier du serveur, Nextcloud, WebDAV), ajout par étapes avec essai avant enregistrement, connexion à Nextcloud sur sa page (dossier `musique-liturgique-<domaine>`). La destination actuelle est reprise. Elles partent sans visite (vérification chaque heure ; après un échec, nouvel essai au bout de 6 heures, au plus un avis par jour). `DOSSIER_HOTE_SAUVEGARDES` choisit le dossier du serveur, à rendre inscriptible : `docker compose run --rm --no-deps -u root app chown app /sauvegardes`.
 
-Restauration : option `--emplacement`, terminal obligatoire (pas de `-T`), anciens fichiers gardés jusqu'à la réussite.
+Restauration : option `--emplacement`, terminal obligatoire (pas de `-T`), anciens fichiers gardés jusqu'à la réussite. Les envois de sauvegardes sont ensuite suspendus jusqu'à « Reprendre les envois » dans Réglages › Sauvegardes, pour qu'une copie d'essai ne touche pas aux sauvegardes de la vraie instance.
 
 ## 0.1.0-beta.2
 

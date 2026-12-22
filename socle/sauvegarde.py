@@ -55,6 +55,7 @@ NOM = re.compile(r"lmp-(\d{8}-\d{6})\.sauvegarde(\.partiel)?")
 TEMPORAIRE = ".restauration"  # sous-dossier de travail dans les fichiers envoyés, jamais sauvegardé
 ANCIENS = f"{TEMPORAIRE}-anciens-"  # les fichiers remplacés, gardés jusqu'à la fin de la restauration
 ARCHIVE = f"{TEMPORAIRE}-archive"  # la sauvegarde à reprendre si la restauration est interrompue, encore chiffrée
+SUSPENDUS = ".envois-suspendus"  # dans les fichiers envoyés et non dans la base : vaut aussi pour une base restaurée à l'ancien schéma
 DELAI_NOUVEL_ESSAI = timedelta(hours=6)  # après un échec, pour les lancements automatiques
 
 
@@ -293,7 +294,7 @@ def postgresql(programme, *arguments, **env):
 
 
 def _sans_temporaires(membre):
-    return None if membre.name.startswith(f"fichiers/{TEMPORAIRE}") else membre
+    return None if membre.name.startswith((f"fichiers/{TEMPORAIRE}", f"fichiers/{SUSPENDUS}")) else membre
 
 
 def _ecrire(chemin, travail, cle, sel):
@@ -313,7 +314,7 @@ def _ecrire(chemin, travail, cle, sel):
 def _verrou():
     """Une seule sauvegarde à la fois, et jamais pendant une restauration ; un verrou de plus de 6 heures vient d'un processus mort."""
     with restauration_unique():
-        if texte := restauration_inachevee():
+        if texte := restauration_inachevee() or suspension():
             raise ErreurSauvegarde(texte)
         with _verrou_en_base() as reglage:
             yield reglage
@@ -454,7 +455,7 @@ def _dus(reglage):
 
 
 def est_due(reglage):
-    return bool(not settings.DEMO and reglage.cle and not anciens_fichiers() and _dus(reglage))
+    return bool(not settings.DEMO and reglage.cle and not anciens_fichiers() and not suspension() and _dus(reglage))
 
 
 def lancer(*options, phrase=None):
@@ -490,7 +491,7 @@ def alerte_emplacement(reglage, emplacement):
 
 def alerte(reglage):
     """Ce qu'un administrateur doit savoir, tous emplacements réunis, ou None."""
-    if texte := restauration_inachevee():
+    if texte := restauration_inachevee() or suspension():
         return texte
     emplacements = EmplacementSauvegarde.objects.all()
     if not (reglage and reglage.cle and emplacements):
@@ -516,6 +517,21 @@ def restauration_inachevee():
         return None
     archive = next(iter(archives_gardees()), "<sauvegarde>")
     return _("Une restauration est en cours ou a été interrompue : aucune sauvegarde n'est faite en attendant. Si elle est interrompue, arrêtez l'application (docker compose stop app) et relancez-la jusqu'au bout : docker compose run --rm app python manage.py restaurer %s") % archive
+
+
+def suspension():
+    """Après une restauration, rien ne part ni ne s'efface avant `reprendre_envois()` : une copie d'essai a les emplacements de la vraie instance."""
+    if not Path(settings.MEDIA_ROOT, SUSPENDUS).exists():
+        return None
+    return _("Cette instance a été restaurée : les envois de sauvegardes sont suspendus. Si c'est une copie d'essai, retirez les emplacements dans Réglages › Sauvegardes. Si c'est la vraie instance, vérifiez-les au même endroit, puis cliquez sur « Reprendre les envois ».")
+
+
+def reprendre_envois():
+    with restauration_unique():
+        if texte := restauration_inachevee():
+            raise ErreurSauvegarde(texte)
+        with _erreurs():
+            Path(settings.MEDIA_ROOT, SUSPENDUS).unlink(missing_ok=True)
 
 
 @contextmanager
@@ -558,25 +574,29 @@ def restaurer(chemin, phrase, garder=False):
         if garder:
             (medias / ARCHIVE).mkdir(exist_ok=True)
             os.replace(chemin, medias / ARCHIVE / Path(chemin).name)
-        os.sync()  # coupure de courant : les nouveaux fichiers doivent être sur le disque avant que les anciens s'effacent
         connection.close()
         anciens = medias / f"{ANCIENS}{datetime.now():%Y%m%d-%H%M%S-%f}"
         anciens.mkdir()  # avant la base : après une coupure, sa présence dit qu'il faut recommencer
+        marque, deja_suspendus = medias / SUSPENDUS, bool(suspension())
         try:
+            marque.touch()  # avant la base aussi : aucun instant où la base restaurée pourrait envoyer
+            os.sync()  # coupure de courant : marque et nouveaux fichiers doivent être sur le disque avant que la base change
             # Une seule transaction : un échec laisse la base telle quelle.
             postgresql(
                 "psql", "--no-psqlrc", "--quiet", "--single-transaction", "--set=ON_ERROR_STOP=1",
                 "--command=DROP SCHEMA public CASCADE", "--command=CREATE SCHEMA public", f"--file={sql}",
                 PGOPTIONS="-c lock_timeout=30s",
             )
-        except BaseException:
+        except BaseException as e:
             anciens.rmdir()
+            if isinstance(e, Exception) and not deja_suspendus:  # interruption au clavier : la base a pu changer, la marque reste
+                marque.unlink(missing_ok=True)
             if garder and not anciens_fichiers():
                 shutil.rmtree(medias / ARCHIVE)
             raise
         try:
             for ancien in list(medias.iterdir()):
-                if not ancien.name.startswith(TEMPORAIRE):
+                if not ancien.name.startswith((TEMPORAIRE, SUSPENDUS)):
                     ancien.rename(anciens / ancien.name)
             if (travail / "fichiers").is_dir():
                 for fichier in list((travail / "fichiers").iterdir()):

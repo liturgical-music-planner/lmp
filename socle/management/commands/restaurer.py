@@ -12,11 +12,6 @@ from django.db import DatabaseError
 from socle import sauvegarde
 from socle.models import EmplacementSauvegarde, ReglageSauvegarde
 
-COUPER = (
-    "docker compose run --rm app python manage.py shell -c "
-    "\"from socle.models import EmplacementSauvegarde as E; E.objects.exclude(mode='local').delete()\""
-)
-
 
 class Command(BaseCommand):
     help = "Remplace la base et les fichiers envoyés par ceux d'une sauvegarde. Sans argument : liste les sauvegardes."
@@ -39,7 +34,8 @@ class Command(BaseCommand):
         except sauvegarde.ErreurSauvegarde as e:
             raise CommandError(e)
         except (EOFError, KeyboardInterrupt):
-            raise CommandError("Interrompu : les fichiers n'ont pas changé. Relancez la commande pour restaurer.")
+            suite = f"\n{texte}" if (texte := sauvegarde.suspension()) else ""
+            raise CommandError(f"Interrompu : les fichiers n'ont pas changé. Relancez la commande pour restaurer.{suite}")
 
     def reprise(self, archive):
         return f"La sauvegarde est gardée sur le serveur. Pour reprendre : docker compose run --rm app python manage.py restaurer {archive}"
@@ -123,10 +119,10 @@ class Command(BaseCommand):
         date = f"le {datetime.strptime(trouvee[1], '%Y%m%d-%H%M%S'):%d/%m/%Y à %H:%M}" if trouvee else "à la date de la sauvegarde"
         self.stdout.write(
             f"Restauration faite.\nATTENTION : les anonymisations et effacements faits à la main après {date} sont à refaire.\n"
-            "Les emplacements et la phrase secrète des sauvegardes sont redevenus ceux de cette date : vérifiez-les dans Réglages › Sauvegardes.\n"
-            "COPIE D'ESSAI ? Avant de démarrer l'application, coupez ses emplacements distants, sinon elle écrira dans les sauvegardes de la vraie instance et en effacera :\n"
-            f"{COUPER}\n"
-            "N'utilisez pas « Retirer » dans ses réglages : cela couperait aussi l'accès de la vraie instance à Nextcloud."
+            "Les emplacements et la phrase secrète des sauvegardes sont redevenus ceux de cette date.\n"
+            "Les envois de sauvegardes sont SUSPENDUS : rien ne sera envoyé ni effacé avant votre accord. Démarrez l'application (docker compose up -d), puis ouvrez Réglages › Sauvegardes :\n"
+            "- vraie instance : vérifiez les emplacements, puis cliquez sur « Reprendre les envois » ;\n"
+            "- copie d'essai : retirez les emplacements. L'accès de la vraie instance à Nextcloud n'est pas coupé."
         )
         try:
             sauvegarde.effacer_restes()

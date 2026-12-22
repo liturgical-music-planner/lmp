@@ -191,6 +191,9 @@ def tester(request):
             messages.error(request, _("E-mail : échec (%s).") % f"{type(e).__name__} : {e}"[:300])
         else:
             messages.success(request, _("E-mail : essai envoyé à votre adresse."))
+    if emplacements and (texte := sauvegarde.suspension()):  # l'essai écrirait chez la vraie instance
+        messages.warning(request, _("Emplacements non testés. %s") % texte)
+        emplacements = []
     for emplacement in emplacements:
         try:
             sauvegarde.verifier_destination(emplacement)

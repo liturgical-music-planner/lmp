@@ -87,6 +87,7 @@ urlpatterns = [
     path("settings/mail-server/", vues_email.serveur, name="reglages_serveur_email"),
     path("settings/backups/", svg.etat, name="reglages_sauvegardes"),
     path("settings/backups/run/", svg.maintenant, name="reglages_sauvegardes_maintenant"),
+    path("settings/backups/resume/", svg.reprendre, name="reglages_sauvegardes_reprendre"),
     path("settings/backups/add/", svg.ajouter, name="reglages_sauvegardes_ajouter"),
     path("settings/backups/destination/<slug:mode>/", svg.destination, name="reglages_sauvegardes_destination"),
     path("settings/backups/destination/<slug:mode>/remove/", svg.retirer, name="reglages_sauvegardes_retirer"),

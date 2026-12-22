@@ -2897,7 +2897,7 @@ class SauvegardeTests(TransactionTestCase):
         self.assertEqual(list(Lieu.objects.values_list("nom", flat=True).filter(nom__in=["Avant", "Après"])), ["Avant"])
         self.assertFalse(Session.objects.exists())
         self.assertEqual((self.medias / "partitions/a.pdf").read_bytes(), gros)
-        self.assertEqual(sorted(p.name for p in self.medias.iterdir()), ["partitions"])
+        self.assertEqual(sorted(p.name for p in self.medias.iterdir()), [sauvegarde.SUSPENDUS, "partitions"])
         self.assertIsNone(ReglageSauvegarde.charger().en_cours_depuis)
 
     def test_purge_echec_et_changement_de_phrase(self):
@@ -3103,9 +3103,10 @@ class SauvegardeTests(TransactionTestCase):
                 texte = self.restaurer(archive)
                 self.assertIn(f"gardés dans {anciens}", texte)
                 self.assertEqual(contenus(), ["sauvegardé"] * 2)
-                self.assertEqual(sorted(p.name for p in self.medias.iterdir()), ["a.pdf", "b.pdf"])
+                self.assertEqual(sorted(p.name for p in self.medias.iterdir()), [sauvegarde.SUSPENDUS, "a.pdf", "b.pdf"])
 
-        # Échec avant la fin de la base : rien ne bouge, aucun reste.
+        # Échec avant la fin de la base : rien ne bouge, aucun reste, envois non suspendus.
+        sauvegarde.reprendre_envois()
         (self.medias / "a.pdf").write_text("ancien")
         vrai_outil = sauvegarde.postgresql
 
@@ -3142,6 +3143,56 @@ class SauvegardeTests(TransactionTestCase):
         self.assertIn("interrompue", sauvegarde.alerte(ReglageSauvegarde.charger()))
         self.assertEqual(len(sauvegarde.lister(self.local)), 1)
 
+    def test_envois_suspendus_apres_une_restauration(self):
+        nom = sauvegarde.nouvelle_phrase(self.PHRASE)
+        EmplacementSauvegarde.objects.update(reussie_le=None)
+        vieille = self.dossier / "lmp-20200101-000000.sauvegarde"
+        vieille.write_text("x")
+
+        # Marque posée avant que la base change, gardée si la suite échoue.
+        vrai, au_psql = sauvegarde.postgresql, []
+
+        def espion(programme, *arguments, **env):
+            if programme == "psql":
+                au_psql.append(bool(sauvegarde.suspension()))
+            vrai(programme, *arguments, **env)
+
+        with patch.object(sauvegarde, "postgresql", espion), patch("socle.management.commands.restaurer.call_command", side_effect=ValueError("panne")), self.assertRaisesMessage(CommandError, "pas finie"):
+            self.restaurer(nom)
+        self.assertEqual(au_psql, [True])
+        self.assertTrue(sauvegarde.suspension())
+        with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, "interrompue"):
+            sauvegarde.reprendre_envois()
+
+        def interrompre(programme, *arguments, **env):
+            if programme == "psql":
+                raise KeyboardInterrupt
+            vrai(programme, *arguments, **env)
+
+        self.assertIn("SUSPENDUS", self.restaurer(nom))
+        sauvegarde.reprendre_envois()
+        with patch.object(sauvegarde, "postgresql", interrompre), self.assertRaisesMessage(CommandError, "suspendus"):
+            self.restaurer(nom)
+
+        reglage = ReglageSauvegarde.charger()
+        self.assertFalse(sauvegarde.est_due(reglage))
+        self.assertIn("suspendus", sauvegarde.alerte(reglage))
+        with patch.object(sauvegarde, "lancer") as lancer:
+            sauvegarde.lancer_si_due()
+        lancer.assert_not_called()
+        call_command("sauvegarder", "--si-due")
+        for action in (sauvegarde.sauvegarder, lambda: sauvegarde.nouvelle_phrase("une autre phrase longue")):
+            with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, "Reprendre les envois"):
+                action()
+        self.assertEqual(ReglageSauvegarde.charger().cle, reglage.cle)
+        self.assertEqual(sauvegarde.lister(self.local), [nom, vieille.name])
+        self.restaurer(nom)  # reste possible
+
+        sauvegarde.reprendre_envois()
+        self.assertTrue(sauvegarde.est_due(ReglageSauvegarde.charger()))
+        sauvegarde.sauvegarder()
+        self.assertFalse(vieille.exists())
+
     def test_archive_telechargee_gardee_jusqu_a_la_reussite(self):
         (self.medias / "a.pdf").write_text("sauvegardé")
         nom = sauvegarde.nouvelle_phrase(self.PHRASE)
@@ -3164,8 +3215,8 @@ class SauvegardeTests(TransactionTestCase):
         (self.dossier / nom).unlink()  # l'emplacement ne l'a plus : la copie suffit
         texte = self.restaurer(str(gardee))
         self.assertIn(f"restaurer {gardee}", texte)
-        self.assertIn("COPIE D'ESSAI", texte)
-        self.assertEqual([p.name for p in self.medias.iterdir()], ["a.pdf"])
+        self.assertIn("copie d'essai", texte)
+        self.assertEqual(sorted(p.name for p in self.medias.iterdir()), [sauvegarde.SUSPENDUS, "a.pdf"])
 
     def test_liens_refuses_a_la_restauration(self):
         sel = os.urandom(16)
@@ -3235,6 +3286,9 @@ class SauvegardeTests(TransactionTestCase):
             self.assertEqual(list(EmplacementSauvegarde.objects.values_list("mode", "conservation_jours")), [("local", 7)])
             self.assertIsNone(ReglageSauvegarde.objects.get().en_cours_depuis)
             self.assertEqual((self.medias / "a.pdf").read_text(), "sauvegardé")
+            with self.assertRaisesMessage(sauvegarde.ErreurSauvegarde, "suspendus"):  # ancien schéma compris
+                sauvegarde.sauvegarder()
+            sauvegarde.reprendre_envois()
             sauvegarde.sauvegarder()  # la clé reprise sert encore
 
         EmplacementSauvegarde.objects.update(conservation_jours=90)
@@ -3324,7 +3378,7 @@ class EcransSauvegardeTests(BaseSauvegarde):
 
     def test_reserve_aux_administrateurs(self):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
-        for nom, *args in ([""], ["_ajouter"], ["_destination", "local"], ["_retirer", "local"], ["_frequence"], ["_phrase"]):
+        for nom, *args in ([""], ["_ajouter"], ["_destination", "local"], ["_retirer", "local"], ["_frequence"], ["_phrase"], ["_reprendre"]):
             self.assertEqual(self.client.get(reverse(f"reglages_sauvegardes{nom}", args=args)).status_code, 403)
         with mock.patch.object(sauvegarde, "lancer") as lancer:
             self.assertEqual(self.client.post(reverse("reglages_sauvegardes_maintenant")).status_code, 403)
@@ -3434,6 +3488,36 @@ class EcransSauvegardeTests(BaseSauvegarde):
         with override_settings(DEMO=True):
             self.assertEqual(self.poster("retirer", "webdav").status_code, 403)
         self.assertEqual(self.poster("retirer", "local").status_code, 404)
+
+    def test_envois_suspendus(self):
+        self.entrer(self.admin)
+        ReglageSauvegarde.objects.update_or_create(pk=1, defaults={"cle": "x"})
+        EmplacementSauvegarde.objects.create(mode="local")
+        url, reprendre = reverse("reglages_sauvegardes"), reverse("reglages_sauvegardes_reprendre")
+        self.assertNotContains(self.client.get(url), reprendre)
+        with tempfile.TemporaryDirectory() as medias, override_settings(MEDIA_ROOT=medias), mock.patch.object(sauvegarde, "lancer") as lancer:
+            marque = Path(medias, sauvegarde.SUSPENDUS)
+            marque.touch()
+            page = self.client.get(url)
+            self.assertContains(page, "a été restaurée")
+            self.assertContains(page, reprendre)
+            self.assertNotContains(page, reverse("reglages_sauvegardes_maintenant"))
+            self.assertContains(self.client.get(reverse("reglages_verifications")), "a été restaurée")
+            self.assertContains(self.client.get(reverse("reglages_general")), "a été restaurée")
+            self.assertContains(self.client.post(reverse("reglages_sauvegardes_maintenant"), follow=True), "message error")
+            self.assertRedirects(self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE, notee="on", effacer="on"), url)
+            lancer.assert_not_called()
+            with mock.patch.object(sauvegarde, "verifier_destination") as essai:
+                self.assertContains(self.client.post(reverse("reglages_verifications_tester"), follow=True), "Emplacements non testés")
+            essai.assert_not_called()
+            self.client.get(reprendre)
+            self.assertContains(self.poster("reprendre", mot_de_passe="faux"), "Mot de passe incorrect.")
+            self.assertTrue(marque.exists())
+            with sauvegarde.restauration_unique():
+                self.assertContains(self.poster("reprendre"), "déjà en cours")
+            self.assertRedirects(self.poster("reprendre"), url)
+            self.assertFalse(marque.exists())
+            self.assertNotContains(self.client.get(url), reprendre)
 
     def test_alerte_et_avis_d_echec(self):
         reglage = ReglageSauvegarde(cle="x", frequence_jours=1)
@@ -3633,6 +3717,17 @@ class NextcloudTests(BaseSauvegarde):
                 fin = self.client.post(reverse("reglages_sauvegardes_retirer", args=["nextcloud"]), {"mot_de_passe": MDP}, follow=True)
                 self.assertFalse(EmplacementSauvegarde.objects.exists())
                 self.assertEqual(("pas pu être révoqué" in fin.content.decode(), len(self.nuage.revoques)), (avis, revoques))
+
+    def test_envois_suspendus_acces_non_revoque(self):
+        self.raccorder()
+        with tempfile.TemporaryDirectory() as medias, override_settings(MEDIA_ROOT=medias):
+            Path(medias, sauvegarde.SUSPENDUS).touch()
+            self.assertContains(self.raccorder(reconnecter="on"), "pas été révoqué")
+            self.assertEqual(dechiffrer(EmplacementSauvegarde.objects.get().mot_de_passe), "acces-secret-2")
+            fin = self.client.post(reverse("reglages_sauvegardes_retirer", args=["nextcloud"]), {"mot_de_passe": MDP}, follow=True)
+            self.assertContains(fin, "pas été révoqué")
+        self.assertFalse(EmplacementSauvegarde.objects.exists())
+        self.assertEqual(self.nuage.revoques, [])
 
     def test_reserve_et_demonstration(self):
         self.commencer()

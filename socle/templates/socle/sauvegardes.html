@@ -5,13 +5,18 @@
 <nav class="onglets" aria-label="{% translate 'Rubriques' %}">{% for nom, titre, ici in onglets %}<a href="{% url nom %}"{% if ici %} aria-current="page"{% endif %}>{{ titre }}</a>{% endfor %}</nav>
 <div class="blocs">
 {% if en_cours %}<p class="message" role="status">{% translate "Une sauvegarde est en cours : actualisez la page dans un instant." %}</p>{% endif %}
+{% if suspension %}<section class="carte champs"><h2>{% translate "Envois suspendus" %}</h2>
+<p class="message warning" role="status">{{ suspension }}</p>
+<p>{% translate "En attendant, aucune sauvegarde n'est faite ni effacée, et la phrase secrète ne peut pas être changée." %}</p>
+<div class="actions"><a class="b plein" href="{% url 'reglages_sauvegardes_reprendre' %}">{% translate "Reprendre les envois" %}</a></div>
+</section>{% endif %}
 {% if not emplacements %}
 <section class="carte champs"><h2>{% translate "Configurer les sauvegardes" %}</h2>
 <p>{% translate "Aucun emplacement n'est choisi : rien n'est sauvegardé automatiquement." %}</p>
 <div class="actions"><a class="b plein" href="{% url 'reglages_sauvegardes_ajouter' %}">{% translate "Ajouter un emplacement" %}</a></div>
 </section>
 {% else %}
-{% if not reglage.cle %}
+{% if not reglage.cle and not suspension %}
 <section class="carte champs"><h2>{% translate "Terminer la configuration" %}</h2>
 <p>{% translate "Il manque la phrase secrète, qui protège les sauvegardes : rien n'est sauvegardé sans elle." %}</p>
 <div class="actions"><a class="b plein" href="{% url 'reglages_sauvegardes_phrase' %}">{% translate "Définir la phrase secrète" %}</a></div>
@@ -19,8 +24,8 @@
 {% endif %}
 <section class="carte champs"><h2>{% translate "Réglages communs" %}</h2>
 <p>{% if reglage.frequence_jours == 1 %}{% translate "Une sauvegarde chaque jour, envoyée à tous les emplacements." %}{% else %}{% blocktranslate with f=reglage.frequence_jours %}Une sauvegarde tous les {{ f }} jours, envoyée à tous les emplacements.{% endblocktranslate %}{% endif %}</p>
-{% if reglage.cle %}<form method="post" action="{% url 'reglages_sauvegardes_maintenant' %}">{% csrf_token %}<div class="actions"><button class="b plein">{% translate "Sauvegarder maintenant" %}</button></div></form>{% endif %}
-<p><a href="{% url 'reglages_sauvegardes_frequence' %}">{% translate "Changer la fréquence" %}</a>{% if reglage.cle %} · <a href="{% url 'reglages_sauvegardes_phrase' %}">{% translate "Régénérer la phrase secrète" %}</a>{% endif %}</p>
+{% if reglage.cle and not suspension %}<form method="post" action="{% url 'reglages_sauvegardes_maintenant' %}">{% csrf_token %}<div class="actions"><button class="b plein">{% translate "Sauvegarder maintenant" %}</button></div></form>{% endif %}
+<p><a href="{% url 'reglages_sauvegardes_frequence' %}">{% translate "Changer la fréquence" %}</a>{% if reglage.cle and not suspension %} · <a href="{% url 'reglages_sauvegardes_phrase' %}">{% translate "Régénérer la phrase secrète" %}</a>{% endif %}</p>
 <p class="doux">{% translate "La restauration se fait en ligne de commande : voir « Sauvegardes et restauration » dans la documentation." %}</p>
 </section>
 {% for e in emplacements %}
