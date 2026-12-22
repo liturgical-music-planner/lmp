@@ -424,7 +424,7 @@ class PagesTests(Base):
     def adresses(self, pk):
         for route in urlpatterns:
             if route.name not in self.PUBLIQUES:
-                yield route.name, reverse(route.name, args=[pk] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else [])
+                yield route.name, reverse(route.name, args=[pk] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else [])
 
     def test_anonyme(self):
         for nom, url in self.adresses(1):
@@ -462,14 +462,15 @@ class PagesTests(Base):
         pks["usage"] = Usage.objects.create(nom="Concert").pk
         pks["facteur"] = Facteur.objects.create(nom="Maison Exemple").pk
         pks["signalement"] = Signalement.objects.create(orgue_id=orgue, auteur=compte, texte="Cornement").pk
+        EmplacementSauvegarde.objects.create(mode="local")
         for route in urlpatterns:
             ignorees = {"deconnexion", "utilisateur_activer", "utilisateur_lien", "password_reset_confirm", "connexion", "signaler_lien", "signalement_supprimer", "verification", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom", "double_auth_retirer", "reserver_orgue_lien", "annuler_orgue_lien", "demander_orgue"}
             if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "calendrier_importer", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester"} or route.name.startswith(("poste_", "programme_", "installation")):
                 continue
-            args = [pks.get(route.name.split("_")[0], compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else []
+            args = [pks.get(route.name.split("_")[0], compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else []
             with self.subTest(route.name):
-                # « Réglages » renvoie un administrateur sur son premier onglet.
-                self.assertEqual(self.client.get(reverse(route.name, args=args), follow=route.name == "reglages").status_code, 200)
+                # « Réglages » renvoie un administrateur sur son premier onglet, Nextcloud sans demande en cours au formulaire.
+                self.assertEqual(self.client.get(reverse(route.name, args=args), follow=route.name in ("reglages", "reglages_sauvegardes_nextcloud")).status_code, 200)
         self.assertContains(self.client.post(reverse("utilisateur_lien", args=[compte.pk])), "/password/set/")
 
     def test_lieux_et_reglages(self):
@@ -4091,10 +4092,12 @@ class AdressesDestructrices(Base):
             "mediatheque": ImageMediatheque.objects.create(nom="Image", alt="a", fichier="mediatheque/x.png"),
             "lieu": lieu,
         }
+        EmplacementSauvegarde.objects.create(mode="local")
+        ReglageSauvegarde.charger()  # ligne unique, sinon créée à la première visite
         Instance.objects.update(logo="logo.png", mise_en_page={"pied": "x"})
         admin.accord_donnees_le = timezone.now()
         admin.save()
-        fixes = {"jeton": jeton, "uidb64": urlsafe_base64_encode(force_bytes(cible.pk)), "token": default_token_generator.make_token(cible)}
+        fixes = {"jeton": jeton, "uidb64": urlsafe_base64_encode(force_bytes(cible.pk)), "token": default_token_generator.make_token(cible), "mode": "local"}
         return objets, fixes
 
     def test_visite_sans_effet_et_envoi_sans_jeton_refuse(self):
