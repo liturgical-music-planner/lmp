@@ -362,27 +362,16 @@ class FrequenceForm(MotDePasseForm):
 
 
 class PhraseForm(MotDePasseForm):
-    phrase = forms.CharField(label=gettext_lazy("Phrase secrète (12 caractères au moins)"), min_length=sauvegarde.PHRASE_MIN, max_length=500)
-    confirmation = forms.CharField(label=gettext_lazy("La même phrase, une seconde fois"), max_length=500)
-    notee = forms.BooleanField(label=gettext_lazy("J'ai noté la phrase secrète hors du serveur"))
+    # Champ caché, sans mémoire du navigateur : au rechargement, Firefox remettrait l'ancienne phrase sous la nouvelle affichée.
+    phrase = forms.CharField(min_length=sauvegarde.PHRASE_MIN, max_length=500, widget=forms.HiddenInput(attrs={"autocomplete": "off"}))
+    notee = forms.BooleanField(label=gettext_lazy("Je l'ai notée hors du serveur"))
     effacer = forms.BooleanField(label=gettext_lazy("J'accepte que toutes les sauvegardes existantes soient effacées et inutilisables"))
-    field_order = ["phrase", "confirmation", "notee", "effacer", "mot_de_passe"]
+    field_order = ["phrase", "notee", "effacer", "mot_de_passe"]
 
-    def __init__(self, *args, generee, effacement, **kwargs):
+    def __init__(self, *args, effacement, **kwargs):
         super().__init__(*args, **kwargs)
-        # Générée, la phrase doit se lire ; tapée, elle n'est jamais renvoyée au navigateur.
-        widget = forms.TextInput if generee else forms.PasswordInput
-        for nom in ("phrase", "confirmation"):
-            self.fields[nom].widget = widget(attrs={"autocomplete": "off" if generee else "new-password", "spellcheck": "false"})
-            self.fields[nom].widget.attrs.update(self.fields[nom].widget_attrs(self.fields[nom].widget))
         if not effacement:
             del self.fields["effacer"]
-
-    def clean(self):
-        donnees = super().clean()
-        if "phrase" in donnees and donnees["phrase"] != donnees.get("confirmation"):
-            self.add_error("confirmation", _("Les deux phrases diffèrent."))
-        return donnees
 
 
 def administrateur(vue):
@@ -666,11 +655,11 @@ def phrase(request, reglage):
         return redirect("reglages_sauvegardes")
     if injoignables:
         messages.warning(request, _("Vous pouvez continuer : les autres emplacements recevront la sauvegarde. Celui qui ne répond pas la recevra quand il répondra, et ses anciennes sauvegardes seront alors effacées."))
-    generee = "generate" in request.GET or "generee" in request.POST
-    initial = {}
-    if generee and request.method == "GET":
-        initial["phrase"] = initial["confirmation"] = "-".join("".join(secrets.choice(ALPHABET) for _i in range(5)) for _j in range(5))
-    form = PhraseForm(request.POST or None, compte=request.user, initial=initial, generee=generee, effacement=bool(reglage.cle or existantes or injoignables))
+    neuve = "-".join("".join(secrets.choice(ALPHABET) for _i in range(5)) for _j in range(5))
+    form = PhraseForm(request.POST or None, compte=request.user, initial={"phrase": neuve}, effacement=bool(reglage.cle or existantes or injoignables))
+    if "phrase" in form.errors:  # absente ou altérée : jamais affichée ainsi par la page
+        messages.error(request, _("La phrase reçue n'est pas valable : rien n'a changé. Notez la nouvelle phrase affichée ci-dessous."))
+        return redirect("reglages_sauvegardes_phrase")
     if form.is_valid():
         if texte := sauvegarde.restauration_inachevee():
             form.add_error(None, texte)
@@ -683,6 +672,6 @@ def phrase(request, reglage):
             return redirect("reglages_sauvegardes")
     titre = _("Régénérer la phrase secrète") if reglage.cle else _("Phrase secrète et première sauvegarde")
     return etape(
-        request, form, 3, titre, reglage, phrase=True, generee=generee, existantes=existantes, changement=bool(reglage.cle),
+        request, form, 3, titre, reglage, phrase=form["phrase"].value(), existantes=existantes, changement=bool(reglage.cle),
         bouton=_("Sauvegarder avec cette phrase"),
     )

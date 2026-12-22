@@ -17,8 +17,10 @@
 <li>{% translate "Gardez aussi à part une copie du fichier .env du serveur." %}</li>
 <li>{% translate "La restauration se fait en ligne de commande : voir « Sauvegardes et restauration » dans la documentation." %}</li>
 </ul>
-{% if generee %}<input type="hidden" name="generee" value="1"><p class="doux">{% translate "Phrase générée, déjà saisie dans les deux champs : notez-la maintenant, elle ne sera plus affichée." %}</p>
-{% else %}<p><a href="?generate=1">{% translate "Générer une phrase" %}</a></p>{% endif %}
+<p>{% translate "Cette phrase est unique : elle vaut pour toutes vos sauvegardes, y compris les emplacements ajoutés plus tard." %}</p>
+<p id="phrase"><code>{{ phrase }}</code> <button type="button" class="b" data-copier="#phrase" data-fait="{% translate 'Phrase copiée.' %}" data-echec="{% translate 'La copie a échoué : sélectionnez la phrase à la main.' %}">{% translate "Copier" %}</button></p>
+<p id="copie" role="status"></p>
+<p class="doux">{% translate "Notez-la maintenant : elle ne sera plus affichée." %}</p>
 {% endif %}
 {% if retour %}<p>{% translate "Dans la console Google, cette adresse doit figurer dans « Authorized redirect URIs », à l'identique :" %}<br><code>{{ retour }}</code></p>
 <p>{% translate "Connectez-vous ensuite au compte Google qui recevra les sauvegardes et acceptez l'accès. Vous reviendrez ici automatiquement. La demande est valable 20 minutes." %}</p>

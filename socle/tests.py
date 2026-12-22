@@ -3419,11 +3419,9 @@ class EcransSauvegardeTests(BaseSauvegarde):
         self.assertEqual(ReglageSauvegarde.objects.get().frequence_jours, 2)
         self.assertContains(self.client.get(reverse("reglages_sauvegardes_phrase")), "n'est pas conservée")
         with mock.patch.object(sauvegarde, "lancer") as lancer:
-            sans_case = self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE)
-            self.assertNotContains(sans_case, self.PHRASE)
-            self.assertNotContains(self.poster("phrase", phrase=self.PHRASE, confirmation="autre chose ici", notee="on"), self.PHRASE)
+            self.poster("phrase", phrase=self.PHRASE)  # sans la case
             lancer.assert_not_called()
-            fin = self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE, notee="on")
+            fin = self.poster("phrase", phrase=self.PHRASE, notee="on")
         self.assertRedirects(fin, reverse("reglages_sauvegardes"))
         lancer.assert_called_once_with("--new-passphrase", phrase=self.PHRASE)
         self.assertNotIn(self.PHRASE, str(list(Journal.objects.values())) + str(list(ReglageSauvegarde.objects.values())))
@@ -3443,14 +3441,42 @@ class EcransSauvegardeTests(BaseSauvegarde):
         self.entrer(self.admin)
         ReglageSauvegarde.objects.update_or_create(pk=1, defaults={"cle": "x"})
         EmplacementSauvegarde.objects.create(mode="local")
-        page = self.client.get(reverse("reglages_sauvegardes_phrase") + "?generate=1")
+        page = self.client.get(reverse("reglages_sauvegardes_phrase"))
         self.assertContains(page, "seront effacées et inutilisables")
-        self.assertRegex(page.context["form"]["phrase"].value(), r"^(\w{5}-){4}\w{5}$")
+        self.assertContains(page, "elle vaut pour toutes vos sauvegardes")
+        self.assertContains(page, 'data-copier="#phrase"')
+        self.assertIn("no-store", page["Cache-Control"])
+        self.assertRegex(self.phrase_affichee(page), r"^(\w{5}-){4}\w{5}$")
         with mock.patch.object(sauvegarde, "lancer") as lancer:
-            self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE, notee="on")
+            self.poster("phrase", phrase=self.PHRASE, notee="on")
             lancer.assert_not_called()  # sans l'accord d'effacement
-            self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE, notee="on", effacer="on")
+            self.poster("phrase", phrase=self.PHRASE, notee="on", effacer="on")
         lancer.assert_called_once()
+
+    def phrase_affichee(self, page):
+        """La phrase lue à l'écran ; le champ envoyé doit porter la même."""
+        lue = re.search(r'<p id="phrase"><code>([^<]+)</code>', page.content.decode())[1]
+        self.assertRegex(page.content.decode(), f'<input type="hidden" name="phrase" value="{re.escape(lue)}"')
+        return lue
+
+    def test_la_phrase_affichee_est_celle_installee(self):
+        self.entrer(self.admin)
+        EmplacementSauvegarde.objects.create(mode="local")
+        url = reverse("reglages_sauvegardes_phrase")
+        phrase = self.phrase_affichee(self.client.get(url))
+        self.assertNotEqual(phrase, self.phrase_affichee(self.client.get(url)))
+        with mock.patch.object(sauvegarde, "lancer") as lancer:
+            # Réaffichée après une erreur, la page garde la phrase déjà notée.
+            self.assertEqual(self.phrase_affichee(self.poster("phrase", phrase=phrase)), phrase)
+            self.assertEqual(self.phrase_affichee(self.poster("phrase", phrase=phrase, notee="on", mot_de_passe="faux")), phrase)
+            with mock.patch.object(sauvegarde, "en_cours", return_value=True):
+                self.assertEqual(self.phrase_affichee(self.poster("phrase", phrase=phrase, notee="on")), phrase)
+            self.assertNotIn(phrase, str(dict(self.client.session)))
+            for refusee in ("", "x" * (sauvegarde.PHRASE_MIN - 1)):
+                self.assertRedirects(self.poster("phrase", phrase=refusee, notee="on"), url)
+            lancer.assert_not_called()
+            self.poster("phrase", phrase=phrase, notee="on")
+        lancer.assert_called_once_with("--new-passphrase", phrase=phrase)
 
     def test_la_phrase_passe_par_l_entree_standard(self):
         with mock.patch.object(sauvegarde.subprocess, "Popen") as popen:
@@ -3532,7 +3558,7 @@ class EcransSauvegardeTests(BaseSauvegarde):
             self.assertContains(self.client.get(reverse("reglages_verifications")), "a été restaurée")
             self.assertContains(self.client.get(reverse("reglages_general")), "a été restaurée")
             self.assertContains(self.client.post(reverse("reglages_sauvegardes_maintenant"), follow=True), "message error")
-            self.assertRedirects(self.poster("phrase", phrase=self.PHRASE, confirmation=self.PHRASE, notee="on", effacer="on"), url)
+            self.assertRedirects(self.poster("phrase", phrase=self.PHRASE, notee="on", effacer="on"), url)
             lancer.assert_not_called()
             with mock.patch.object(sauvegarde, "verifier_destination") as essai:
                 self.assertContains(self.client.post(reverse("reglages_verifications_tester"), follow=True), "Emplacements non testés")
@@ -3573,7 +3599,7 @@ class EcransSauvegardeTests(BaseSauvegarde):
             page = self.client.get(reverse("reglages_sauvegardes_phrase"))
             self.assertContains(page, "WebDAV est inaccessible")
             self.assertIn("effacer", page.context["form"].fields)
-            champs = {"phrase": self.PHRASE, "confirmation": self.PHRASE, "notee": "on"}
+            champs = {"phrase": self.PHRASE, "notee": "on"}
             self.poster("phrase", **champs)
             lancer.assert_not_called()  # sans l'accord d'effacement
             self.poster("phrase", **champs, effacer="on")
