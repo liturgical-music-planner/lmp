@@ -1,3 +1,4 @@
+import sys
 import tempfile
 from datetime import datetime
 from getpass import getpass
@@ -16,25 +17,38 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("sauvegarde", nargs="?", help="chemin d'un fichier, ou nom dans un des emplacements réglés")
+        parser.add_argument("--emplacement", choices=EmplacementSauvegarde.Mode.values, help="où prendre la sauvegarde, si elle est à plusieurs endroits")
 
     def handle(self, **options):
+        for dossier in sauvegarde.anciens_fichiers():
+            self.stderr.write(
+                f"Une restauration a été interrompue. Les fichiers d'avant sont gardés dans {dossier}.\n"
+                "Relancez une restauration jusqu'au bout : elle remet tout en ordre, puis efface ce dossier.\n"
+                f"Pour en garder une copie avant : docker compose cp app:{dossier} ./anciens-fichiers"
+            )
         try:
-            self.restaurer(options["sauvegarde"])
+            self.restaurer(options["sauvegarde"], options["emplacement"])
         except sauvegarde.ErreurSauvegarde as e:
             raise CommandError(e)
+        except (EOFError, KeyboardInterrupt):
+            raise CommandError("Interrompu : les fichiers n'ont pas changé. Relancez la commande pour restaurer.")
 
-    def disponibles(self):
-        """{nom: emplacement}, la plus récente en premier. Un emplacement injoignable est signalé, sans cacher les autres."""
+    def disponibles(self, voulu):
+        """{nom: emplacements}, la plus récente en premier. Un emplacement injoignable est signalé, sans cacher les autres."""
         try:
             emplacements = list(EmplacementSauvegarde.objects.all())
         except DatabaseError:  # serveur neuf : base encore vide
             emplacements = []
         emplacements = emplacements or [EmplacementSauvegarde(mode="local")]
+        regles = ", ".join(e.mode for e in emplacements)
+        emplacements = [e for e in emplacements if voulu in (None, e.mode)]
+        if not emplacements:
+            raise CommandError(f"L'emplacement « {voulu} » n'est pas réglé. Choisissez parmi : {regles} ; ou donnez le chemin d'un fichier.")
         trouvees, echecs = {}, []
         for emplacement in emplacements:
             try:
                 for nom in sauvegarde.lister(emplacement):
-                    trouvees.setdefault(nom, emplacement)
+                    trouvees.setdefault(nom, []).append(emplacement)
             except sauvegarde.ErreurSauvegarde as e:
                 echecs.append(f"{emplacement} : {e}")
         if len(echecs) == len(emplacements):
@@ -43,27 +57,59 @@ class Command(BaseCommand):
             self.stderr.write(echec)
         return dict(sorted(trouvees.items(), reverse=True))
 
-    def restaurer(self, voulue):
+    def restaurer(self, voulue, voulu):
         if not voulue:
-            self.stdout.write("\n".join(self.disponibles()) or "Aucune sauvegarde.")
+            lignes = [f"{nom}  ({', '.join(e.mode for e in ou)})" for nom, ou in self.disponibles(voulu).items()]
+            self.stdout.write("\n".join(lignes) or "Aucune sauvegarde.")
             return
+        if not sys.stdin.isatty():
+            raise CommandError(
+                "La restauration demande une confirmation et la phrase secrète au clavier, et il n'y a pas de terminal. Rien n'a changé.\n"
+                f"Relancez sans l'option -T, dans un terminal : docker compose run --rm app python manage.py restaurer {voulue}"
+            )
+        with sauvegarde.restauration_unique():
+            self.remplacer(voulue, voulu)
+
+    def remplacer(self, voulue, voulu):
+        ailleurs = ""
         with tempfile.TemporaryDirectory() as travail:
             chemin = Path(voulue)
-            if not chemin.is_file():
-                emplacement = self.disponibles().get(voulue)
-                if not emplacement:
-                    raise CommandError(f"Sauvegarde introuvable : {voulue}. Lancez « python manage.py restaurer » sans argument pour les lister, ou donnez le chemin d'un fichier.")
-                chemin = Path(travail) / voulue
-                with sauvegarde._erreurs():
-                    sauvegarde.destination(emplacement).recevoir(voulue, chemin)
-            self.stdout.write("La base et les fichiers actuels seront REMPLACÉS et ce qui a été saisi depuis sera perdu.")
-            if input("Tapez RESTAURER pour confirmer : ") != "RESTAURER":
-                raise CommandError("Abandon : rien n'a changé. Relancez la commande et tapez RESTAURER pour confirmer.")
-            sauvegarde.restaurer(chemin, getpass("Phrase secrète : "))
-        call_command("migrate", interactive=False, verbosity=0)
-        ReglageSauvegarde.objects.update(en_cours_depuis=None)  # la sauvegarde a été prise verrou posé
-        EmplacementSauvegarde.objects.update(a_vider=False)  # périmé : des sauvegardes plus récentes seraient effacées
-        call_command("effacer_donnees", stdout=self.stdout)
+            try:
+                if voulu or not chemin.is_file():
+                    emplacement, *autres = self.disponibles(voulu).get(voulue) or [None]
+                    if not emplacement:
+                        raise CommandError(f"Sauvegarde introuvable : {voulue}. Lancez « python manage.py restaurer » sans argument pour les lister, ou donnez le chemin d'un fichier.")
+                    if autres:
+                        ailleurs = f"\nLa même sauvegarde existe ailleurs : python manage.py restaurer {voulue} --emplacement {autres[0].mode}"
+                    self.stdout.write(f"Sauvegarde prise dans : {emplacement}.")
+                    chemin = Path(travail) / voulue
+                    with sauvegarde._erreurs():
+                        sauvegarde.destination(emplacement).recevoir(voulue, chemin)
+                self.stdout.write("La base et les fichiers actuels seront REMPLACÉS et ce qui a été saisi depuis sera perdu.")
+                if input("Tapez RESTAURER pour confirmer : ") != "RESTAURER":
+                    raise CommandError("Abandon : rien n'a changé. Relancez la commande et tapez RESTAURER pour confirmer.")
+                sauvegarde.restaurer(chemin, getpass("Phrase secrète : "))
+            except sauvegarde.RestaurationInterrompue:
+                raise
+            except sauvegarde.ErreurSauvegarde as e:
+                raise CommandError(f"{e}\nRien n'a changé : la base et les fichiers sont ceux d'avant.{ailleurs}")
+        try:
+            call_command("migrate", interactive=False, verbosity=0)
+            ReglageSauvegarde.objects.update(en_cours_depuis=None)  # la sauvegarde a été prise verrou posé
+            EmplacementSauvegarde.objects.update(a_vider=False)  # périmé : des sauvegardes plus récentes seraient effacées
+            call_command("effacer_donnees", stdout=self.stdout)
+        except (Exception, KeyboardInterrupt) as e:
+            raise CommandError(
+                f"La base et les fichiers de la sauvegarde sont en place, mais leur mise à jour n'est pas finie ({type(e).__name__} : {e}).\n"
+                "Relancez la même restauration. Si l'erreur revient, consultez le journal : docker compose logs app"
+            ) from e
         trouvee = sauvegarde.NOM.search(Path(voulue).name)
         date = f"le {datetime.strptime(trouvee[1], '%Y%m%d-%H%M%S'):%d/%m/%Y à %H:%M}" if trouvee else "à la date de la sauvegarde"
-        self.stdout.write(f"Restauration faite.\nATTENTION : les anonymisations et effacements faits à la main après {date} sont à refaire.")
+        self.stdout.write(
+            f"Restauration faite.\nATTENTION : les anonymisations et effacements faits à la main après {date} sont à refaire.\n"
+            "Les emplacements et la phrase secrète des sauvegardes sont redevenus ceux de cette date : vérifiez-les dans Réglages › Sauvegardes."
+        )
+        try:
+            sauvegarde.effacer_restes()
+        except sauvegarde.ErreurSauvegarde as e:
+            raise CommandError(f"La restauration est complète, mais les fichiers remplacés n'ont pas pu être effacés. {e}")

@@ -2845,6 +2845,14 @@ class SauvegardeTests(TransactionTestCase):
         ReglageSauvegarde.charger()
         self.local = EmplacementSauvegarde.objects.create(mode="local")
 
+    def restaurer(self, *arguments, phrase=PHRASE):
+        sortie = StringIO()
+        commande = "socle.management.commands.restaurer"
+        with patch(f"{commande}.sys.stdin") as clavier, patch("builtins.input", return_value="RESTAURER"), patch(f"{commande}.getpass", return_value=phrase):
+            clavier.isatty.return_value = True
+            call_command("restaurer", *arguments, stdout=sortie, stderr=sortie)
+        return sortie.getvalue()
+
     def ajouter_webdav(self, **champs):
         webdav = EmplacementSauvegarde(mode="webdav", url="https://nuage.exemple.org/dav/d", identifiant="u", **champs)
         webdav.definir_mot_de_passe("secret")
@@ -2883,10 +2891,7 @@ class SauvegardeTests(TransactionTestCase):
         self.assertEqual((self.medias / "partitions/a.pdf").read_bytes(), b"neuf")
 
         fichier.write_bytes(contenu)
-        sortie = StringIO()
-        with patch("builtins.input", return_value="RESTAURER"), patch("socle.management.commands.restaurer.getpass", return_value=self.PHRASE):
-            call_command("restaurer", nom, stdout=sortie)
-        self.assertIn("à refaire", sortie.getvalue())
+        self.assertIn("à refaire", self.restaurer(nom))
         self.assertEqual(list(Lieu.objects.values_list("nom", flat=True).filter(nom__in=["Avant", "Après"])), ["Avant"])
         self.assertFalse(Session.objects.exists())
         self.assertEqual((self.medias / "partitions/a.pdf").read_bytes(), gros)
@@ -3037,8 +3042,117 @@ class SauvegardeTests(TransactionTestCase):
         sortie, erreurs = StringIO(), StringIO()
         with patch("urllib.request.OpenerDirector.open", side_effect=ConnectionResetError(104, "reset")):
             call_command("restaurer", stdout=sortie, stderr=erreurs)
-        self.assertEqual(sortie.getvalue().strip(), "lmp-20260101-000000.sauvegarde")
+        self.assertEqual(sortie.getvalue().strip(), "lmp-20260101-000000.sauvegarde  (local)")
         self.assertIn("WebDAV", erreurs.getvalue())
+
+    def test_restauration_interrompue_garde_les_anciens_fichiers(self):
+        for nom in ("a.pdf", "b.pdf"):
+            (self.medias / nom).write_text("sauvegardé")
+        archive = sauvegarde.nouvelle_phrase(self.PHRASE)
+        vrai = Path.rename
+
+        def contenus():
+            return sorted(p.read_text() for p in self.medias.rglob("*") if p.is_file())
+
+        for rang in range(1, 5):  # deux anciens à mettre de côté, puis deux nouveaux à mettre en place
+            with self.subTest(rang):
+                for nom in ("a.pdf", "b.pdf"):
+                    (self.medias / nom).write_text(f"ancien {nom}")
+                appels = []
+
+                def coupure(chemin, cible):
+                    appels.append(chemin)
+                    if len(appels) == rang:
+                        raise OSError("disque plein")
+                    return vrai(chemin, cible)
+
+                with patch.object(Path, "rename", coupure), self.assertRaisesMessage(CommandError, "relancez la même restauration"):
+                    self.restaurer(archive)
+                self.assertLessEqual({"ancien a.pdf", "ancien b.pdf"}, set(contenus()))
+                [anciens] = sauvegarde.anciens_fichiers()
+                texte = self.restaurer(archive)
+                self.assertIn(f"gardés dans {anciens}", texte)
+                self.assertEqual(contenus(), ["sauvegardé"] * 2)
+                self.assertEqual(sorted(p.name for p in self.medias.iterdir()), ["a.pdf", "b.pdf"])
+
+        # Échec avant la fin de la base : rien ne bouge, aucun reste.
+        (self.medias / "a.pdf").write_text("ancien")
+        vrai_outil = sauvegarde.postgresql
+
+        def psql_plein(programme, *arguments, **env):
+            if programme == "psql":
+                raise OSError("disque plein")
+            vrai_outil(programme, *arguments, **env)
+
+        with patch.object(sauvegarde, "postgresql", psql_plein), self.assertRaisesMessage(CommandError, "Rien n'a changé"):
+            self.restaurer(archive)
+        self.assertEqual(sorted(p.name for p in self.medias.iterdir()), ["a.pdf", "b.pdf"])
+        self.assertEqual((self.medias / "a.pdf").read_text(), "ancien")
+
+        # Mise à jour de la base en échec : les anciens fichiers restent.
+        with patch("socle.management.commands.restaurer.call_command", side_effect=ValueError("panne")), self.assertRaisesMessage(CommandError, "pas finie"):
+            self.restaurer(archive)
+        self.assertIn("ancien", contenus())
+
+        with sauvegarde.restauration_unique(), self.assertRaisesMessage(CommandError, "déjà en cours"):
+            self.restaurer(archive)
+
+    def test_restaurer_depuis_l_emplacement_choisi(self):
+        nom = sauvegarde.nouvelle_phrase(self.PHRASE)
+        self.ajouter_webdav()
+        distant = sauvegarde.Local()
+        distant.dossier = self.medias.parent / "distant"
+        distant.dossier.mkdir()
+        (distant.dossier / nom).write_bytes((self.dossier / nom).read_bytes())
+        (self.dossier / nom).write_bytes((self.dossier / nom).read_bytes()[:-1])
+        with patch.object(sauvegarde, "destination", side_effect=lambda e: sauvegarde.Local() if e.mode == "local" else distant):
+            sortie = StringIO()
+            call_command("restaurer", stdout=sortie)
+            self.assertEqual(sortie.getvalue().strip(), f"{nom}  (local, webdav)")
+            with self.assertRaisesMessage(CommandError, f"python manage.py restaurer {nom} --emplacement webdav"):
+                self.restaurer(nom)
+            with self.assertRaisesMessage(CommandError, "Choisissez parmi : local, webdav"):
+                self.restaurer(nom, "--emplacement", "nextcloud")
+            self.assertIn("prise dans : WebDAV", self.restaurer(nom, "--emplacement", "webdav"))
+
+    def test_restaurer_sans_terminal(self):
+        with patch("socle.management.commands.restaurer.sys.stdin", StringIO("")), self.assertRaisesMessage(CommandError, "sans l'option -T"):
+            call_command("restaurer", "lmp-20260101-000000.sauvegarde")
+
+    def test_restaurer_une_sauvegarde_de_la_version_precedente(self):
+        """Ancien schéma (0.1.0-beta.2, sans emplacements) dans une base à jour, puis sur un serveur neuf depuis un fichier."""
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes()))
+        sel = os.urandom(16)
+        cle, fichier = sauvegarde.deriver(self.PHRASE, sel), self.dossier / "lmp-20260101-000000.sauvegarde"
+        (self.medias / "a.pdf").write_text("sauvegardé")
+        avant = [("socle", "0049_libelles_copies")]
+        MigrationExecutor(connection).migrate(avant)
+        ancien = MigrationExecutor(connection).loader.project_state(avant).apps.get_model("socle", "ReglageSauvegarde")
+        ancien.objects.update_or_create(pk=1, defaults={"destination": "local", "conservation_jours": 7, "sel": sel.hex(), "cle": chiffrer(cle.hex()), "en_cours_depuis": timezone.now()})
+        with tempfile.TemporaryDirectory() as travail:
+            sauvegarde._ecrire(fichier, Path(travail), cle, sel)
+        copie = self.medias.parent / fichier.name  # l'original sera purgé : plus vieux que sa conservation
+        copie.write_bytes(fichier.read_bytes())
+        MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+        def verifier():
+            self.assertEqual(list(EmplacementSauvegarde.objects.values_list("mode", "conservation_jours")), [("local", 7)])
+            self.assertIsNone(ReglageSauvegarde.objects.get().en_cours_depuis)
+            self.assertEqual((self.medias / "a.pdf").read_text(), "sauvegardé")
+            sauvegarde.sauvegarder()  # la clé reprise sert encore
+
+        EmplacementSauvegarde.objects.update(conservation_jours=90)
+        self.ajouter_webdav()
+        with patch("urllib.request.OpenerDirector.open", side_effect=ConnectionResetError(104, "reset")):
+            self.restaurer(fichier.name)
+        verifier()
+
+        with connection.cursor() as curseur:
+            curseur.execute("DROP SCHEMA public CASCADE")
+            curseur.execute("CREATE SCHEMA public")
+        (self.medias / "a.pdf").unlink()
+        self.restaurer(str(copie))
+        verifier()
 
     def test_webdav(self):
         with self.assertRaises(sauvegarde.ErreurSauvegarde):

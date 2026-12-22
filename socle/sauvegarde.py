@@ -8,6 +8,7 @@ et de l'aléa ; le nonce porte le rang du bloc et « dernier bloc » : troncatur
 """
 
 import base64
+import fcntl
 import http.client
 import io
 import logging
@@ -52,10 +53,15 @@ ENTETE = len(MAGIE) + 1 + 16 + 16
 PHRASE_MIN = 12
 NOM = re.compile(r"lmp-(\d{8}-\d{6})\.sauvegarde(\.partiel)?")
 TEMPORAIRE = ".restauration"  # sous-dossier de travail dans les fichiers envoyés, jamais sauvegardé
+ANCIENS = f"{TEMPORAIRE}-anciens-"  # les fichiers remplacés, gardés jusqu'à la fin de la restauration
 
 
 class ErreurSauvegarde(Exception):
     pass
+
+
+class RestaurationInterrompue(ErreurSauvegarde):
+    """La base est déjà remplacée, les fichiers pas tous."""
 
 
 # Chiffrement
@@ -476,10 +482,31 @@ def alerte(reglage):
 # Restauration
 
 
+def anciens_fichiers():
+    """Dossiers laissés par une restauration interrompue : les fichiers d'avant."""
+    return sorted(Path(settings.MEDIA_ROOT).glob(f"{ANCIENS}*"))
+
+
+@contextmanager
+def restauration_unique():
+    """Verrou sur le dossier et non dans la base, que la restauration remplace. Libéré par le système si le processus meurt."""
+    with _erreurs():
+        dossier = os.open(settings.MEDIA_ROOT, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(dossier, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ErreurSauvegarde(_("Une restauration est déjà en cours, peut-être lancée depuis une connexion coupée. Attendez qu'elle se termine, puis recommencez. Si elle ne finit pas, « docker ps » montre son conteneur : arrêtez-le avec « docker stop ».")) from None
+        yield
+    finally:
+        os.close(dossier)
+
+
 def restaurer(chemin, phrase):
-    """Remplace la base et les fichiers. Tout est déchiffré et vérifié avant de toucher à quoi que ce soit."""
+    """Remplace la base et les fichiers. Tout est déchiffré et vérifié avant de toucher à quoi que ce soit.
+    Les fichiers remplacés restent dans `anciens_fichiers()` : à l'appelant de finir par `effacer_restes()`."""
     medias = Path(settings.MEDIA_ROOT)
-    with _erreurs(), tempfile.TemporaryDirectory(prefix=TEMPORAIRE, dir=medias) as travail:
+    with _erreurs(), tempfile.TemporaryDirectory(prefix=TEMPORAIRE, dir=medias, ignore_cleanup_errors=True) as travail:
         travail = Path(travail)
         with open(chemin, "rb") as source:
             clair = Dechiffreur(source, phrase)
@@ -489,16 +516,36 @@ def restaurer(chemin, phrase):
                 pass
         sql = travail / "base.sql"
         postgresql("pg_restore", "--no-owner", "--no-privileges", f"--file={sql}", str(travail / "base.dump"))
+        os.sync()  # coupure de courant : les nouveaux fichiers doivent être sur le disque avant que les anciens s'effacent
         connection.close()
-        # Une seule transaction : un échec laisse la base telle quelle.
-        postgresql(
-            "psql", "--no-psqlrc", "--quiet", "--single-transaction", "--set=ON_ERROR_STOP=1",
-            "--command=DROP SCHEMA public CASCADE", "--command=CREATE SCHEMA public", f"--file={sql}",
-            PGOPTIONS="-c lock_timeout=30s",
-        )
-        for ancien in medias.iterdir():
-            if not ancien.name.startswith(TEMPORAIRE):
-                shutil.rmtree(ancien) if ancien.is_dir() and not ancien.is_symlink() else ancien.unlink()
-        if (travail / "fichiers").is_dir():
-            for fichier in (travail / "fichiers").iterdir():
-                fichier.rename(medias / fichier.name)
+        anciens = medias / f"{ANCIENS}{datetime.now():%Y%m%d-%H%M%S-%f}"
+        anciens.mkdir()  # avant la base : après une coupure, sa présence dit qu'il faut recommencer
+        try:
+            # Une seule transaction : un échec laisse la base telle quelle.
+            postgresql(
+                "psql", "--no-psqlrc", "--quiet", "--single-transaction", "--set=ON_ERROR_STOP=1",
+                "--command=DROP SCHEMA public CASCADE", "--command=CREATE SCHEMA public", f"--file={sql}",
+                PGOPTIONS="-c lock_timeout=30s",
+            )
+        except BaseException:
+            anciens.rmdir()
+            raise
+        try:
+            for ancien in list(medias.iterdir()):
+                if not ancien.name.startswith(TEMPORAIRE):
+                    ancien.rename(anciens / ancien.name)
+            if (travail / "fichiers").is_dir():
+                for fichier in list((travail / "fichiers").iterdir()):
+                    fichier.rename(medias / fichier.name)
+        except (Exception, KeyboardInterrupt) as e:
+            raise RestaurationInterrompue(
+                _("La base est restaurée, mais pas tous les fichiers (%(erreur)s). Les fichiers d'avant ne sont pas perdus : ils sont dans %(anciens)s, ou encore à leur place dans %(medias)s. Vérifiez les droits et la place libre de ce dossier, puis relancez la même restauration.")
+                % {"erreur": str(e) or type(e).__name__, "anciens": anciens, "medias": medias}
+            ) from e
+
+
+def effacer_restes():
+    """Après une restauration complète : fichiers remplacés et restes de restaurations interrompues."""
+    with _erreurs():
+        for reste in Path(settings.MEDIA_ROOT).glob(f"{TEMPORAIRE}*"):
+            shutil.rmtree(reste)
