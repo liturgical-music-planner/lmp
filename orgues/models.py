@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db.models import Q
 from django.utils.crypto import get_random_string, salted_hmac
 from django.utils.formats import date_format
 from django.utils.timezone import localdate, localtime, now
@@ -85,6 +86,9 @@ class Usage(Ordonnee):
         return self.nom
 
 
+EFFACE = "(effacé)"  # remplace un nom effacé ; marque aussi ce qui est déjà fait : l'effacement reste idempotent
+
+
 def empreinte_email(email):
     """Relie les demandes d'une même adresse une fois celle-ci effacée, sans permettre de la retrouver sans la clé secrète."""
     return salted_hmac("orgues.demandeur", email.strip().lower(), algorithm="sha256").hexdigest()
@@ -114,7 +118,7 @@ class Reservation(models.Model):
         _("contact"), max_length=300, blank=True, help_text=_("Visible par la gestion des orgues seulement.")
     )
     email = models.EmailField(_("e-mail"), blank=True, help_text=_("Visible par la gestion des orgues seulement."))
-    empreinte = models.CharField(max_length=64, blank=True, editable=False)  # de l'e-mail, formulaire public seulement ; effacée avec le nom
+    empreinte = models.CharField(max_length=64, blank=True, editable=False)  # de l'e-mail, voir `de_passage` ; effacée avec le nom
     note = models.CharField(
         _("note"), max_length=300, blank=True, help_text=_("Visible par la personne qui a réservé et par la gestion des orgues.")
     )
@@ -161,8 +165,34 @@ class Reservation(models.Model):
     def __str__(self):
         return f"{self.orgue}, {self.creneau}"
 
+    @classmethod
+    def de_passages(cls):
+        """Demandes du formulaire public et réservations saisies par la gestion pour un nom tapé : mêmes règles d'effacement."""
+        return cls.objects.filter(Q(publique=True) | Q(personne=None, exterieur=None, entretien=None))
+
+    @property
+    def de_passage(self):
+        """Même condition que `de_passages`."""
+        return self.publique or not (self.personne_id or self.exterieur_id or self.entretien_id)
+
+    @property
+    def effacable(self):
+        """Il reste de quoi reconnaître ou joindre le demandeur."""
+        return self.de_passage and bool(self.groupe not in ("", EFFACE) or self.email or self.contact or self.empreinte)
+
+    def du_meme_demandeur(self):
+        """Celle-ci et celles de la même adresse, ou de son empreinte quand l'adresse est déjà effacée."""
+        memes = Q(pk=self.pk)
+        if self.email:
+            memes |= Q(email__iexact=self.email)
+        if self.empreinte:
+            memes |= Q(empreinte=self.empreinte)
+        return Reservation.de_passages().filter(memes)
+
     def save(self, *args, **kwargs):
-        if self.publique and self.email:
+        if not self.de_passage:
+            self.empreinte = ""  # passée au nom d'un compte ou d'un extérieur : ses propres règles
+        elif self.email:
             self.empreinte = empreinte_email(self.email)
         super().save(*args, **kwargs)
 

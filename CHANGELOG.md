@@ -56,6 +56,8 @@ Les liens d'aide de l'application ouvrent la documentation de sa version (0.2).
 
 Le générateur d'installation ne demande plus le serveur d'e-mails ni le fuseau horaire : ils se règlent dans l'application.
 
+Réservations d'orgue saisies par la gestion pour un nom tapé : elles suivent les mêmes durées d'effacement que les demandes du formulaire public, et les deux se comptent ensemble pour une même adresse e-mail. Celles d'un compte, d'un extérieur enregistré ou d'un entretien ne changent pas. S'il en existe à la mise à jour, l'effacement automatique des demandes d'orgue s'arrête jusqu'à ce que vous vérifiiez l'aperçu et l'activiez de nouveau dans Réglages › Données personnelles. Nouveau bouton « Effacer ce demandeur », pour la gestion des orgues : il efface les données personnelles de toutes ses réservations, après confirmation ; les créneaux restent.
+
 ## 0.1.0-beta.2
 
 Mode démonstration (`DEMO=1`) : consultation seulement, aucun e-mail envoyé, comptes d'essai affichés à la connexion, données inventées recréées par `manage.py demo`.

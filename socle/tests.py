@@ -5108,6 +5108,7 @@ class AdressesDestructrices(Base):
         objets = {
             "reservation": reservation,
             "reservation_annuler": Reservation.objects.create(orgue=orgue, exterieur=exterieur, debut=demain + timedelta(days=1), fin=demain + timedelta(days=1, hours=1)),
+            "reservation_effacer": Reservation.objects.create(orgue=orgue, groupe="Chorale", debut=demain + timedelta(days=2), fin=demain + timedelta(days=2, hours=1)),
             "usage": Usage.objects.create(nom="Concert"),
             "orgue": orgue,
             "entretien": Entretien.objects.create(orgue=orgue, date=timezone.localdate(), objet="Accord"),

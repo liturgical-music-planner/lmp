@@ -24,7 +24,7 @@ from django.views.decorators.http import require_POST
 from planning.models import Office, motif_blocage
 from planning.views import debut_semaine, jour_demande
 from socle import donnees
-from socle.droits import titulaires
+from socle.droits import journaliser, titulaires
 from socle.emails import a_confirmer_envoi, envoyer
 from socle.forms import PastilleUnique
 from socle.models import Instance, Lieu, Notification
@@ -33,6 +33,7 @@ from socle.views import droit, formulaire, ranger, retenir, supprimer
 
 from . import inventaire, precisions
 from .affiche import affiche
+from .effacement import effacer_demandeur
 from .forms import EntretienForm, OrgueForm, ReservationForm, SignalementForm
 from .models import Entretien, Facteur, Orgue, Photo, Reservation, Signalement, Usage
 from .occupation import chercher_genes, decrire_genes, marges, verrouiller
@@ -477,6 +478,26 @@ def reservation_corriger(request, pk):
         messages.success(request, _("Demande corrigée."))
         return redirect("orgues_demandes")
     return formulaire(request, form, _("Corriger la demande"), reverse("orgues_demandes"))
+
+
+@droit("orgues.gerer_orgues")
+def reservation_effacer(request, pk):
+    """Effacer un demandeur sans compte ni fiche : ses données partent de toutes ses réservations, les créneaux restent."""
+    objet = get_object_or_404(Reservation.de_passages(), pk=pk)
+    if request.method == "POST":
+        n = effacer_demandeur(objet)
+        journaliser(request.user, _("Données personnelles effacées : demandeur d'orgue"), objet, _("%d réservation(s)") % n, module="orgues")
+        messages.success(request, _("Données du demandeur effacées sur %d réservation(s).") % n)
+        return redirect("orgues_demandes")
+    siennes = objet.du_meme_demandeur()
+    detail = _(
+        "Nom, e-mail, téléphone, précision et notes seront effacés définitivement sur %(n)d réservation(s), dont %(futures)d à venir. "
+        "Les créneaux restent. Pour libérer un créneau à venir ou prévenir le demandeur, faites-le avant."
+    ) % {"n": siennes.count(), "futures": siennes.filter(refusee=False, fin__gt=now()).count()}
+    if not objet.email and not objet.empreinte:
+        detail += " " + _("Sans e-mail, ses autres réservations ne peuvent pas être retrouvées : seule celle-ci est concernée.")
+    contexte = {"titre": _("Effacer le demandeur « %s » ?") % objet.titulaire, "detail": detail, "bouton": _("Effacer ce demandeur")}
+    return render(request, "socle/supprimer.html", contexte | {"retour": reverse("orgues_demandes")})
 
 
 # Fiches

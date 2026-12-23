@@ -1,7 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n socle %}
 {% block titre %}{% translate "Réservation" %}{% endblock %}
 {% block h1 %}{{ r }}{% endblock %}
-{% block actions %}{% if modifiable %}<a class="b" href="{% url 'reservation_modifier' r.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% endif %}{% if notable %}<a class="b" href="{% url 'reservation_noter' r.pk %}">{% translate "Noter après coup" %}</a>{% endif %}{% if annulable %}{% url 'reservation_annuler' r.pk as adresse %}{% bouton_supprimer adresse texte=_("Annuler la réservation") icone="croix" %}{% endif %}{% endblock %}
+{% block actions %}{% if modifiable %}<a class="b" href="{% url 'reservation_modifier' r.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% endif %}{% if notable %}<a class="b" href="{% url 'reservation_noter' r.pk %}">{% translate "Noter après coup" %}</a>{% endif %}{% if r.effacable and perms.orgues.gerer_orgues %}<a class="b danger" href="{% url 'reservation_effacer' r.pk %}">{% translate "Effacer ce demandeur" %}</a>{% endif %}{% if annulable %}{% url 'reservation_annuler' r.pk as adresse %}{% bouton_supprimer adresse texte=_("Annuler la réservation") icone="croix" %}{% endif %}{% endblock %}
 {% block contenu %}{% if genes %}<p class="message error">{% translate "L'orgue est pris aussi par :" %} {{ genes }}</p>{% endif %}
 <section class="carte"><dl class="infos"><dt>{% translate "Orgue" %}</dt><dd><a href="{% url 'orgue' r.orgue_id %}">{{ r.orgue }}</a></dd>
 <dt>{% translate "Réservé par" %}</dt><dd>{{ r.titulaire }}</dd>

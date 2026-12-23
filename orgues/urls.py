@@ -12,6 +12,7 @@ urlpatterns = [
     path("bookings/<int:pk>/note/", views.reservation_noter, name="reservation_noter"),
     path("bookings/<int:pk>/delete/", views.reservation_supprimer, name="reservation_supprimer"),
     path("bookings/<int:pk>/fix/", views.reservation_corriger, name="reservation_corriger"),
+    path("bookings/<int:pk>/erase/", views.reservation_effacer, name="reservation_effacer"),
     path("bookings/<int:pk>/cancel/", views.reservation_annuler, name="reservation_annuler"),
     path("uses/", views.usages, name="usages"),
     path("uses/reorder/", views.usages_ranger, name="usages_ranger"),

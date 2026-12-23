@@ -1608,7 +1608,7 @@ class LotF8Tests(OrguesBase):
 
 
 class EffacementDemandesTests(OrguesBase):
-    """R1 : suppression, correction et effacement automatique des demandes publiques."""
+    """R1 : suppression, correction et effacement automatique des demandes publiques et des réservations saisies par la gestion."""
 
     def ancienne(self, jours, **champs):
         debut = now() - timedelta(days=jours)
@@ -1661,7 +1661,7 @@ class EffacementDemandesTests(OrguesBase):
         seule = self.ancienne(200, acceptee=True, email="d@exemple.org")
         self.ancienne(10, refusee=True, traitee_le=now(), email="d@exemple.org")  # ne prolonge pas
         self.ancienne(10, email="d@exemple.org")  # sans réponse : non plus
-        self.ancienne(10, acceptee=True, publique=False, email="d@exemple.org")  # hors formulaire public
+        self.ancienne(10, acceptee=True, publique=False, personne=self.ana, email="d@exemple.org")  # au nom d'un compte
         marquee = self.ancienne(200, acceptee=True, email="e@exemple.org")
         self.ancienne(10, acceptee=True, annulee=True, email="e@exemple.org")  # n'a pas eu lieu : ne prolonge pas
         sans_adresse = self.ancienne(200, acceptee=True, email="")
@@ -1715,7 +1715,7 @@ class EffacementDemandesTests(OrguesBase):
             "refusee": {"refusee": True, "traitee_le": now()},
             "attente": {},
             "annulee": {"acceptee": True, "annulee": True},
-            "interne": {"acceptee": True, "publique": False},
+            "compte": {"acceptee": True, "publique": False, "personne": self.ana},
         }
         effacees = [self.ancienne(400, acceptee=True, email="")]  # sans e-mail : comptée seule
         self.ancienne(10, acceptee=True, email="")
@@ -1734,7 +1734,7 @@ class EffacementDemandesTests(OrguesBase):
     def test_empreinte_oubliee_a_la_correction_et_absente_du_journal(self):
         demande = self.ancienne(100, acceptee=True)
         self.assertNotIn("a@exemple.org", demande.empreinte)
-        self.assertEqual(self.ancienne(5, publique=False).empreinte, "")
+        self.assertEqual(self.ancienne(5, publique=False, personne=self.ana).empreinte, "")
         self.entrer(self.gestion)
         corriger = lambda **champs: self.envoyer("reservation_corriger", demande.pk, **{"groupe": "Paroisse", "contact": "", "email": "", "motif": "", "note": ""} | champs)
         avant = demande.empreinte
@@ -1769,7 +1769,7 @@ class EffacementDemandesTests(OrguesBase):
 
         from django.apps import apps
 
-        avec, sans, interne = self.ancienne(400, acceptee=True), self.ancienne(400, email=""), self.ancienne(400, publique=False)
+        avec, sans, interne = self.ancienne(400, acceptee=True), self.ancienne(400, email=""), self.ancienne(400, publique=False, personne=self.ana)
         attendue = avec.empreinte
         Reservation.objects.update(empreinte="")
         import_module("orgues.migrations.0018_empreinte").remplir(apps, None)
@@ -1791,9 +1791,84 @@ class EffacementDemandesTests(OrguesBase):
         acceptee.refresh_from_db(), ancienne.refresh_from_db(), interne.refresh_from_db()
         self.assertEqual((acceptee.contact, acceptee.email, acceptee.note, acceptee.groupe), ("", "", "", "Paroisse"))
         self.assertEqual((ancienne.groupe, ancienne.motif), ("(effacé)", ""))
-        self.assertEqual(interne.contact, "09")  # seulement le formulaire public
+        self.assertEqual(interne.contact, "09")  # au nom d'un compte : ses propres règles
         self.regler(durees_donnees={"orgue_refusee": 1})
         self.assertEqual(Reservation.objects.filter(pk=recente.pk).count(), 1)
+
+    def test_saisie_par_la_gestion_memes_regles(self):
+        donnees.valider(Instance.objects.get())
+        saisie = {"publique": False, "acceptee": True, "motif": "libre", "suivi": "s"}
+        ancienne = self.ancienne(400, **saisie, email="g@exemple.org")
+        moyenne = self.ancienne(200, **saisie, email="h@exemple.org")
+        seule = self.ancienne(400, **saisie, email="")
+        revenue = self.ancienne(400, **saisie, email="R@exemple.org")
+        self.ancienne(-10, acceptee=True, email="r@exemple.org")  # revient par le formulaire public : même personne
+        demande = self.ancienne(400, acceptee=True, email="p@exemple.org")
+        self.ancienne(-10, **saisie, email="P@exemple.org")  # et dans l'autre sens
+        exterieur = Exterieur.objects.create(nom="Passage")
+        entretien = Entretien.objects.create(orgue=self.orgue, date=localdate(), objet="Accord")
+        autres = [self.ancienne(400, **saisie, **titulaire) for titulaire in ({"personne": self.ana}, {"exterieur": exterieur}, {"entretien": entretien})]
+        self.passe()
+        for r in (ancienne, moyenne, seule, revenue, demande, *autres):
+            r.refresh_from_db()
+        for r in (ancienne, seule):
+            self.assertEqual((r.groupe, r.email, r.contact, r.note, r.motif, r.suivi, r.empreinte), ("(effacé)", "", "", "", "", "", ""))
+        self.assertEqual((moyenne.groupe, moyenne.email, moyenne.contact, moyenne.note, moyenne.suivi), ("Paroisse", "", "", "", "s"))
+        for r in (revenue, demande):
+            self.assertEqual((r.groupe, r.contact, r.note), ("Paroisse", "06", ""))
+        for r in autres:
+            self.assertEqual((r.groupe, r.contact, r.suivi, r.empreinte), ("Paroisse", "06", "s", ""))
+
+    def test_effacer_un_demandeur(self):
+        ancienne = self.ancienne(200, acceptee=True, publique=False)
+        self.ancienne(5, refusee=True, email="A@Exemple.org", suivi="s", motif="m")
+        self.ancienne(-10, acceptee=True)
+        Reservation.objects.filter(pk=ancienne.pk).update(email="", contact="")  # déjà passée par l'effacement automatique
+        autre = self.ancienne(5, acceptee=True, email="b@exemple.org")
+        compte = self.ancienne(5, acceptee=True, publique=False, personne=self.ana)
+        self.entrer(self.ana)
+        self.assertEqual(self.envoyer("reservation_effacer", ancienne.pk).status_code, 403)
+        self.entrer(self.gestion)
+        self.assertEqual(self.envoyer("reservation_effacer", compte.pk).status_code, 404)
+        adresse = reverse("reservation_effacer", args=[ancienne.pk])
+        self.assertContains(self.lire("reservation", ancienne.pk), adresse)
+        self.assertContains(self.lire("orgues_demandes"), "Effacer ce demandeur")
+        self.assertNotContains(self.lire("reservation", compte.pk), "Effacer ce demandeur")
+        self.assertContains(self.client.get(adresse), "3 réservation(s), dont 1 à venir")
+        self.assertFalse(Reservation.objects.filter(groupe="(effacé)").exists())  # la visite ne fait que demander
+        self.assertContains(self.envoyer("reservation_effacer", ancienne.pk), "effacées sur 3 réservation(s)")
+        effacees = Reservation.objects.filter(groupe="(effacé)", email="", contact="", note="", motif="", suivi="", empreinte="")
+        self.assertEqual((effacees.count(), Reservation.objects.count()), (3, 5))
+        self.assertNotContains(self.lire("reservation", ancienne.pk), "Effacer ce demandeur")
+        for r in (autre, compte):
+            r.refresh_from_db()
+            self.assertEqual((r.groupe, r.contact, r.note), ("Paroisse", "06", "n"))
+        ligne = Journal.objects.get(action__startswith="Données personnelles effacées")
+        self.assertNotIn("Paroisse", ligne.cible + ligne.detail)
+
+    def test_effacer_sans_e_mail_ne_touche_que_celle_ci(self):
+        premiere, seconde = (self.ancienne(5, publique=False, acceptee=True, email="") for _n in range(2))
+        self.entrer(self.gestion)
+        self.assertContains(self.lire("reservation_effacer", premiere.pk), "seule celle-ci est concernée")
+        self.envoyer("reservation_effacer", premiere.pk)
+        seconde.refresh_from_db()
+        self.assertEqual(seconde.groupe, "Paroisse")
+
+    def test_migration_des_saisies_redemande_un_apercu(self):
+        etendre = import_module("orgues.migrations.0019_reservations_gestion").etendre
+        donnees.valider(Instance.objects.get())
+        self.ancienne(5)
+        etendre(apps, None)
+        self.assertTrue(donnees.validee(Instance.objects.get(), "orgue_nom"))  # aucune saisie : rien ne change
+        saisie = self.ancienne(5, publique=False, acceptee=True)
+        attendue = saisie.empreinte
+        Reservation.objects.filter(pk=saisie.pk).update(empreinte="")
+        etendre(apps, None)
+        saisie.refresh_from_db()
+        self.assertEqual(saisie.empreinte, attendue)
+        instance = Instance.objects.get()
+        self.assertFalse(donnees.validee(instance, "orgue_nom"))
+        self.assertTrue(donnees.validee(instance, "notification_lue"))
 
     def test_signalement_regle_perd_nom_et_photos(self):
         import os
