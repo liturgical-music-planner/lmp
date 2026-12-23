@@ -13,7 +13,7 @@ class Command(BaseCommand):
     def handle(self, **options):
         faits = effacer(Instance.objects.get())
         if faits is None:
-            self.stdout.write("Aperçu non validé : rien n'est effacé.")
+            self.stdout.write("Aperçu non validé : rien n'est effacé. Validez-le dans Réglages › Données personnelles.")
             return
         if any(faits.values()):
             journaliser("effacement automatique", "Données personnelles effacées", "", ", ".join(f"{k} : {n}" for k, n in faits.items() if n))

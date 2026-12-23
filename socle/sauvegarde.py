@@ -267,11 +267,11 @@ def _injoignable(e):
         return f"{texte} (HTTP {e.code})"
     cause = getattr(e, "reason", e)
     if isinstance(cause, socket.gaierror):
-        texte = _("l'adresse est introuvable : vérifiez le nom du serveur")
+        texte = _("l'adresse est introuvable : vérifiez le nom du serveur dans Réglages › Sauvegardes")
     elif isinstance(cause, ssl.SSLCertVerificationError):
         texte = _("son certificat de sécurité n'est pas reconnu : corrigez-le sur le serveur de destination")
     else:
-        texte = _("le serveur est injoignable : vérifiez qu'il est allumé et que l'adresse est juste")
+        texte = _("le serveur est injoignable : vérifiez qu'il est allumé, et l'adresse dans Réglages › Sauvegardes")
     return f"{texte} ({str(cause)[:200]})"
 
 
