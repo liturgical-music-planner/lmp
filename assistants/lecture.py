@@ -13,6 +13,7 @@ from socle.models import Instance
 from .outils import ErreurOutil, outil
 
 PERIODE_MAX = 92  # jours
+JOUR = {"type": "string", "maxLength": 10, "description": "AAAA-MM-JJ"}
 
 
 @outil("Mon compte", "Nom et droits du compte au nom duquel l'assistant agit, et si l'écriture est autorisée sur cette instance.", droit=None)
@@ -61,27 +62,24 @@ def voir_chant(compte, id):
     }
 
 
-def _jour(texte):
+def periode(debut, fin):
     try:
-        return date.fromisoformat(texte)
+        debut, fin = date.fromisoformat(debut), date.fromisoformat(fin)
     except ValueError:
         raise ErreurOutil("Date attendue sous la forme AAAA-MM-JJ.") from None
+    if not timedelta() <= fin - debut < timedelta(days=PERIODE_MAX):
+        raise ErreurOutil(f"La fin doit suivre le début, {PERIODE_MAX} jours au plus.")
+    return debut, fin
 
 
 @outil(
     "Lister les offices",
     f"Offices visibles par le compte entre deux dates comprises ({PERIODE_MAX} jours au plus). Heures dans le fuseau de l'instance.",
     droit="planning.voir_planning",
-    parametres={
-        "debut": {"type": "string", "maxLength": 10, "description": "AAAA-MM-JJ"},
-        "fin": {"type": "string", "maxLength": 10, "description": "AAAA-MM-JJ"},
-    },
-    requis=["debut", "fin"],
+    parametres={"debut": JOUR, "fin": JOUR}, requis=["debut", "fin"],
 )
 def lister_offices(compte, debut, fin):
-    debut, fin = _jour(debut), _jour(fin)
-    if not timedelta() <= fin - debut < timedelta(days=PERIODE_MAX):
-        raise ErreurOutil(f"La fin doit suivre le début, {PERIODE_MAX} jours au plus.")
+    debut, fin = periode(debut, fin)
     offices = Office.objects.visibles(compte).filter(debut__date__gte=debut, debut__date__lte=fin).select_related("type", "lieu")
     return {
         "offices": [

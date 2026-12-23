@@ -1,7 +1,7 @@
 import json
 import logging
 from base64 import b64decode, b64encode, urlsafe_b64encode
-from datetime import timedelta
+from datetime import datetime, timedelta
 from hashlib import sha256
 from io import BytesIO
 from secrets import token_urlsafe
@@ -17,19 +17,22 @@ from django.core.management import call_command
 from django.db import connection
 from django.test import Client, override_settings
 from django.urls import reverse
-from django.utils.timezone import now
+from django.utils.timezone import localtime, make_aware, now
 from fpdf import FPDF
 from oauth2_provider.models import AccessToken, Application, Grant, RefreshToken
 from PIL import Image, ImageDraw, ImageFont
 
-from planning.models import Office, TypeOffice
-from repertoire.models import Chant, Ligne, Moment, Partition, Programme, Recueil, Reference, Temps
+from orgues.models import Orgue, Reservation
+from orgues.tests import JOUR, OrguesBase
+from planning.models import Absence, Candidature, Office, Poste, TypeOffice
+from planning.tests import AffectationBase
+from repertoire.models import Chant, Lectures, Ligne, Moment, Partition, Programme, Recueil, Reference, Temps
 from repertoire.paroles import ocr_possible
 from repertoire.tests import RepertoireBase
 from socle.droits import catalogue, code
 from socle.export import exporter
 from socle.liens import chemin_acces
-from socle.models import Instance, Journal
+from socle.models import Instance, Journal, Notification
 from socle.tests import MDP, Base
 
 from . import mcp, oauth
@@ -70,6 +73,17 @@ class AvecMcp(Base):
     def direct(self, compte, nom, /, **arguments):
         """Un outil appelé sans passer par le jeton : un administrateur a tous les droits, un autre compte montre qu'ils sont contrôlés."""
         return mcp._appeler(Instance.objects.get(), Acces(compte, True, "Mon assistant"), {"name": nom, "arguments": arguments})
+
+    def reussi(self, nom, /, **arguments):
+        reponse = self.direct(self.chef, nom, **arguments)
+        self.assertFalse(reponse["isError"], reponse["content"][0]["text"])
+        return reponse["structuredContent"]
+
+    def refuse_outil(self, nom, /, *extraits, **arguments):
+        reponse = self.direct(self.chef, nom, **arguments)
+        self.assertTrue(reponse["isError"])
+        for extrait in extraits:
+            self.assertIn(extrait, reponse["content"][0]["text"])
 
     def poster(self, jeton, message, **entetes):
         if jeton:
@@ -311,19 +325,10 @@ class RepertoireTests(AvecMcp, RepertoireBase):
         document.image(image, x=0, y=0, w=210)
         self.recueil = Recueil.objects.create(nom="Chants du verger", sigle="CV", pages=4, fichier=ContentFile(bytes(document.output()), "x.pdf"))
 
-    def reussi(self, nom, /, **arguments):
-        reponse = self.direct(self.chef, nom, **arguments)
-        self.assertFalse(reponse["isError"], reponse["content"][0]["text"])
-        return reponse["structuredContent"]
-
-    def refuse(self, nom, /, *extraits, **arguments):
-        reponse = self.direct(self.chef, nom, **arguments)
-        self.assertTrue(reponse["isError"])
-        for extrait in extraits:
-            self.assertIn(extrait, reponse["content"][0]["text"])
-
     def test_ecriture_reservee(self):
         ecrits = {"creer_chant", "modifier_chant", "supprimer_chant", "creer_recueil", "modifier_recueil", "supprimer_recueil", "completer_sommaire", "corriger_sommaire", "retirer_du_sommaire"}
+        ecrits |= {"creer_office", "modifier_office", "annuler_office", "publier_offices", "affecter_poste", "repondre_volontaire", "affecter_offices", "supprimer_offices"}
+        ecrits |= {"composer_programme", "publier_programme", "traiter_demande_partition", "reserver_orgue", "modifier_reservation", "annuler_reservation", "traiter_demande_orgue"}
         self.assertEqual({o.nom for o in OUTILS.values() if o.ecrit}, ecrits)
         lecteur = self.compte("ana@exemple.org", "voir_partitions")
         appel = {"nom": "Autre", "sigle": "AU"}
@@ -332,7 +337,7 @@ class RepertoireTests(AvecMcp, RepertoireBase):
         self.assertTrue(self.direct(self.compte("bob@exemple.org"), "lire_pages_recueil", recueil=self.recueil.pk, premiere=1)["isError"])
         self.assertEqual(self.outil(self.jeton(self.chef), "creer_recueil", **appel).status_code, 403)
         Instance.objects.update(mcp_ecriture=False)
-        self.refuse("creer_recueil", **appel)
+        self.refuse_outil("creer_recueil", **appel)
         self.assertEqual(Recueil.objects.count(), 1)
 
     def test_sommaire_de_bout_en_bout(self):
@@ -376,9 +381,9 @@ class RepertoireTests(AvecMcp, RepertoireBase):
         with patch("assistants.recueils.POIDS_MAX", 10):  # toujours une page au moins, sinon rien n'avancerait
             lu = self.reussi("lire_pages_recueil", recueil=self.recueil.pk, premiere=1)
         self.assertEqual((len(lu["pages"]), lu["suite"]), (1, 2))
-        self.refuse("lire_pages_recueil", "4", recueil=self.recueil.pk, premiere=5)
-        self.refuse("lire_pages_recueil", recueil=self.recueil.pk, premiere=1, nombre=5)
-        self.refuse("lire_pages_recueil", "PDF", recueil=Recueil.objects.create(nom="Papier", sigle="P").pk, premiere=1)
+        self.refuse_outil("lire_pages_recueil", "4", recueil=self.recueil.pk, premiere=5)
+        self.refuse_outil("lire_pages_recueil", recueil=self.recueil.pk, premiere=1, nombre=5)
+        self.refuse_outil("lire_pages_recueil", "PDF", recueil=Recueil.objects.create(nom="Papier", sigle="P").pk, premiere=1)
 
     def test_lignes_refusees(self):
         chant = Chant.objects.create(titre="Le verger")
@@ -396,11 +401,11 @@ class RepertoireTests(AvecMcp, RepertoireBase):
             (papier, {"numero": "1", "chant": chant.pk, "premiere": 1}, "PDF"),
         ]:
             with self.subTest(ligne):
-                self.refuse("completer_sommaire", extrait, recueil=recueil.pk, lignes=[ligne])
+                self.refuse_outil("completer_sommaire", extrait, recueil=recueil.pk, lignes=[ligne])
         meme = {"numero": "1", "chant": chant.pk}
-        self.refuse("completer_sommaire", "Ligne 2", recueil=self.recueil.pk, lignes=[meme, meme])
+        self.refuse_outil("completer_sommaire", "Ligne 2", recueil=self.recueil.pk, lignes=[meme, meme])
         jumeaux = [{"numero": n, "titre": "Kyrie des collines"} for n in ("1", "2")]
-        self.refuse("completer_sommaire", "ligne 1 de ce lot", recueil=self.recueil.pk, lignes=jumeaux)
+        self.refuse_outil("completer_sommaire", "ligne 1 de ce lot", recueil=self.recueil.pk, lignes=jumeaux)
         self.assertEqual((Chant.objects.count(), Reference.objects.count()), (1, 0))
         jumeaux[1]["nouveau"] = True
         self.reussi("completer_sommaire", recueil=self.recueil.pk, lignes=jumeaux)
@@ -415,9 +420,9 @@ class RepertoireTests(AvecMcp, RepertoireBase):
         moment, temps = Moment.objects.first(), Temps.objects.first()
         fiche = {"titre": "Le verger", "auteur": "A. Dupré", "langues": ["Latin", "Français"], "moments": [moment.nom.upper()], "temps": [temps.nom], "paroles": "Un matin"}
         pk = self.reussi("creer_chant", **fiche)["id"]
-        self.refuse("creer_chant", str(pk), titre="Le Verger")
-        self.refuse("creer_chant", moment.nom, titre="Autre chose", moments=["Inexistant"])
-        self.refuse("creer_chant", "langue", titre="Autre chose", langues=["Martien"])
+        self.refuse_outil("creer_chant", str(pk), titre="Le Verger")
+        self.refuse_outil("creer_chant", moment.nom, titre="Autre chose", moments=["Inexistant"])
+        self.refuse_outil("creer_chant", "langue", titre="Autre chose", langues=["Martien"])
         self.reussi("modifier_chant", id=pk, compositeur="B. Martin", auteur_couplets="C. Petit", archive=True)
         chant = Chant.objects.get()
         self.assertEqual((chant.titre, chant.auteur, chant.auteur_couplets, chant.compositeur), ("Le verger", "A. Dupré", "C. Petit", "B. Martin"))
@@ -427,14 +432,14 @@ class RepertoireTests(AvecMcp, RepertoireBase):
         chant.refresh_from_db()
         self.assertEqual((chant.auteur_couplets, chant.temps.count(), chant.archive), ("", 0, True))
         partition = Partition.objects.create(chant=chant, pages=1, fichier="x.pdf", proprietaire=self.compte("autre@exemple.org"))
-        self.refuse("supprimer_chant", "archiver", id=pk)
+        self.refuse_outil("supprimer_chant", "archiver", id=pk)
         partition.delete()
         self.reussi("supprimer_chant", id=pk)
         self.assertFalse(Chant.objects.exists())
 
     def test_recueil_utilise(self):
         neuf = self.reussi("creer_recueil", nom="Autre", sigle="AU")
-        self.refuse("modifier_recueil", "sigle", id=neuf["id"], sigle="CV")
+        self.refuse_outil("modifier_recueil", "sigle", id=neuf["id"], sigle="CV")
         self.assertEqual(self.reussi("modifier_recueil", id=self.recueil.pk, nom="Vergers")["pages"], 4)
         self.recueil.refresh_from_db()
         self.assertTrue(self.recueil.fichier)
@@ -442,14 +447,221 @@ class RepertoireTests(AvecMcp, RepertoireBase):
         office = Office.objects.create(type=TypeOffice.objects.create(nom="Essai", duree=60), debut=now() + timedelta(days=1), fin=now() + timedelta(days=1, hours=1), publie=True)
         programme = Programme.objects.create(office=office, publie=True)
         Ligne.objects.create(programme=programme, ordre=1, chant_id=ligne["chant"], partition=Partition.objects.get())
-        self.refuse("retirer_du_sommaire", "malgre_programmes", ids=[ligne["id"]])
-        self.refuse("supprimer_chant", "utilisé", id=ligne["chant"])
+        self.refuse_outil("retirer_du_sommaire", "malgre_programmes", ids=[ligne["id"]])
+        self.refuse_outil("supprimer_chant", "utilisé", id=ligne["chant"])
         Office.objects.update(debut=now() - timedelta(days=1), fin=now() - timedelta(hours=20))  # passé : aucune confirmation n'y suffit
-        self.refuse("supprimer_recueil", "Le verger", id=self.recueil.pk, malgre_programmes=True)
-        self.refuse("corriger_sommaire", "gardez-en", lignes=[{"id": ligne["id"], "premiere": 0}])
+        self.refuse_outil("supprimer_recueil", "Le verger", id=self.recueil.pk, malgre_programmes=True)
+        self.refuse_outil("corriger_sommaire", "gardez-en", lignes=[{"id": ligne["id"], "premiere": 0}])
         Office.objects.update(debut=now() + timedelta(days=1), fin=now() + timedelta(days=1, hours=1))
         self.reussi("supprimer_recueil", id=self.recueil.pk, malgre_programmes=True)
         self.assertEqual((Reference.objects.count(), Chant.objects.count()), (0, 1))
+
+
+class PlanningOutilsTests(AvecMcp, AffectationBase):
+    """Offices, affectations et programmes."""
+
+    def setUp(self):
+        super().setUp()
+        self.chef = self.admin("chef@exemple.org")
+        self.fonction = self.poste.fonction
+        Notification.objects.all().delete()
+
+    def dates(self):
+        return [localtime(o.debut).strftime("%d/%m %H:%M") for o in Office.objects.order_by("debut")]
+
+    def test_droits(self):
+        simple = self.compte("eve@exemple.org", "voir_planning")
+        self.assertFalse(self.direct(simple, "voir_office", id=self.office.pk)["isError"])
+        for nom, arguments in [
+            ("creer_office", {"type": self.messe.pk, "date": "2100-04-04", "heure": "10:00"}), ("modifier_office", {"id": self.office.pk, "titre": "Volé"}),
+            ("annuler_office", {"id": self.office.pk, "annule": True}), ("publier_offices", {"offices": [self.office.pk]}),
+            ("affecter_poste", {"poste": self.poste.pk, "personne": f"u{self.ana.pk}"}), ("apercu_suppression", {"offices": [self.office.pk]}),
+            ("supprimer_offices", {"offices": [self.office.pk], "nombre": 1}), ("composer_programme", {"office": self.office.pk, "version": 0, "lignes": []}),
+        ]:
+            self.assertIn("droit", self.direct(simple, nom, **arguments)["content"][0]["text"], nom)
+        Office.objects.update(publie=False)
+        self.assertTrue(self.direct(simple, "voir_office", id=self.office.pk)["isError"])
+        Instance.objects.update(mcp_ecriture=False)
+        self.refuse_outil("supprimer_offices", "écriture", offices=[self.office.pk], nombre=1)
+        self.assertEqual(Office.objects.get().titre, "")
+
+    def test_creer_et_modifier(self):
+        reperes = self.reussi("reperes_planning")
+        self.assertIn({"id": self.fonction.pk, "nom": "Organiste"}, reperes["fonctions"])
+        besoins = [{"fonction": self.fonction.pk, "nombre": 2}]
+        crees = self.reussi("creer_office", type=self.messe.pk, date="2100-04-04", heure="09:00", repetition="semaine", occurrences=2, besoins=besoins, moments=["Entrée"])["offices"]
+        self.assertEqual(self.dates(), ["07/03 10:30", "04/04 09:00", "11/04 09:00"])
+        premier, second = (Office.objects.get(pk=o["id"]) for o in crees)
+        self.assertEqual((premier.publie, premier.besoins()[self.fonction], premier.programme.ligne_set.get().moment.nom), (False, 2, "Entrée"))
+        self.reussi("modifier_office", id=premier.pk, heure="08:00", note="Salle froide", suivants=True)
+        self.assertEqual(self.dates(), ["07/03 10:30", "04/04 08:00", "11/04 08:00"])
+        second.refresh_from_db()
+        self.assertEqual((second.note, second.besoins()[self.fonction]), ("Salle froide", 2))
+        self.refuse_outil("modifier_office", "date", id=premier.pk, date="demain")
+        self.refuse_outil("modifier_office", "Clés possibles", id=premier.pk, celebration="jamais")
+        self.refuse_outil("creer_office", "Fonction inconnue", type=self.messe.pk, date="2100-04-04", heure="09:00", besoins=[{"fonction": 99999, "nombre": 1}])
+        self.assertEqual(self.reussi("publier_offices", offices=[premier.pk, self.office.pk]), {"publies": 1})
+        self.reussi("annuler_office", id=premier.pk, annule=True, motif="Travaux")
+        premier.refresh_from_db()
+        self.assertEqual((premier.publie, premier.annule, premier.motif_annulation), (True, True, "Travaux"))
+
+    def test_affecter_un_poste(self):
+        self.reussi("affecter_poste", poste=self.poste.pk, personne=f"u{self.ana.pk}")
+        self.assertEqual(self.avis(self.ana), ["Votre présence est prévue : Messe, dimanche 7 mars 2100, 10:30"])
+        vu = self.reussi("voir_office", id=self.office.pk)
+        self.assertIn(f"u{self.ana.pk}", [p["personne"] for p in vu["postes"]])
+        self.assertIn(str(self.ana), json.dumps(vu, ensure_ascii=False))
+        self.assertNotIn("@", json.dumps(vu))
+        self.refuse_outil("affecter_poste", "pas disponible", poste=self.poste.pk, personne=f"u{self.chef.pk}")  # sans cette fonction
+        # Le déplacer là où cette personne est prise : refusé avec la raison donnée par la page, et rien ne change.
+        [_o, autre] = self.creer("2100-03-14")
+        self.reussi("affecter_poste", poste=autre.poste_set.get(fonction=self.fonction).pk, personne=f"u{self.ana.pk}")
+        self.refuse_outil("modifier_office", "Retirez d'abord cette personne", id=autre.pk, date="2100-03-07")
+        self.assertEqual(self.dates(), ["07/03 10:30", "14/03 10:30"])
+        self.reussi("affecter_poste", poste=self.poste.pk, personne="")
+        self.poste.refresh_from_db()
+        self.assertIsNone(self.poste.titulaire)
+
+    def test_volontaire(self):
+        c = Candidature.objects.create(office=self.office, fonction=self.fonction, personne=self.ana)
+        self.assertEqual([v["id"] for v in self.reussi("voir_office", id=self.office.pk)["volontaires"]], [c.pk])
+        self.reussi("repondre_volontaire", id=c.pk, accepter=True)
+        self.poste.refresh_from_db()
+        self.assertEqual((self.poste.personne, self.poste.confirme), (self.ana, True))
+
+    def test_affecter_en_masse(self):
+        self.creer("2100-03-14")
+        self.creer("2100-03-21")
+        offices = list(Office.objects.order_by("debut"))
+        debut = offices[1].debut - timedelta(hours=1)
+        Absence.objects.create(personne=self.ana, debut=debut, fin=debut + timedelta(hours=3), etat=Absence.Etat.VALIDEE)
+        choix = {"offices": [o.pk for o in offices], "fonction": self.fonction.pk}
+        proposees = self.reussi("proposer_personnes", **choix)
+        self.assertIn((f"u{self.ana.pk}", 2, 3), [(p["personne"], p["disponible"], p["sur"]) for p in proposees["personnes"]])
+        self.assertNotIn("@", json.dumps(proposees))
+        choix["personne"] = f"u{self.ana.pk}"
+        apercu = self.reussi("apercu_affectation", **choix)
+        self.assertEqual((apercu["nombre"], [o["possible"] for o in apercu["offices"]]), (2, [True, False, True]))
+        tenus = Poste.objects.filter(personne=self.ana)
+        self.assertFalse(tenus.exists())
+        self.refuse_outil("affecter_offices", "nombre", **choix)  # sans aperçu
+        self.refuse_outil("affecter_offices", "Refaire l'aperçu", nombre=3, **choix)
+        self.assertFalse(tenus.exists() or Notification.objects.filter(destinataire=self.ana).exists())
+        self.assertEqual(self.reussi("affecter_offices", nombre=2, **choix)["affectes"], 2)
+        self.assertEqual(tenus.count(), 2)
+        self.refuse_outil("apercu_affectation", "ne peut pas tenir", **choix | {"personne": f"u{self.chef.pk}"})
+
+    def test_supprimer_en_masse(self):
+        self.creer("2100-03-14")
+        passe = Office.objects.create(type=self.messe, debut=now() - timedelta(days=2), fin=now() - timedelta(days=2, hours=-1))
+        choix = {"offices": list(Office.objects.values_list("pk", flat=True))}
+        apercu = self.reussi("apercu_suppression", **choix)
+        self.assertEqual((apercu["nombre"], [o["id"] for o in apercu["gardes_car_passes"]]), (2, [passe.pk]))
+        self.refuse_outil("supprimer_offices", "Refaire l'aperçu", nombre=3, **choix)
+        self.assertEqual(Office.objects.count(), 3)
+        self.assertEqual(self.reussi("supprimer_offices", nombre=2, **choix), {"supprimes": 2})
+        self.assertEqual(Office.objects.get(), passe)
+
+    def test_programme(self):
+        entree = Moment.objects.get(nom="Entrée")
+        chant, autre = Chant.objects.create(titre="Le jardin vermeil"), Chant.objects.create(titre="Au soir")
+        chant.moments.add(entree)
+        partition = Partition.objects.create(chant=chant, fichier="x.pdf", etat=Partition.Etat.PUBLIEE, pages=1)
+        self.poste.affecter(self.ana)
+        Lectures.objects.create(office=self.office, texte="Is 9, 1-6")
+        self.assertEqual([c["id"] for c in self.reussi("proposer_chants", office=self.office.pk, moment="entrée")["chants"]], [chant.pk])
+        self.assertEqual(self.reussi("voir_programme", office=self.office.pk)["version"], 0)
+        lignes = [{"moment": "Entrée", "chant": chant.pk}, {"libre": "Procession", "texte": "Silence"}]
+        self.assertEqual(self.reussi("composer_programme", office=self.office.pk, version=0, lignes=lignes)["version"], 1)
+        self.assertTrue(self.direct(self.ana, "voir_programme", office=self.office.pk)["isError"])  # brouillon
+        vu = self.reussi("voir_programme", office=self.office.pk)
+        self.assertEqual([(x["moment"], x["libre"], x["titre"], x["partition"], x["texte"]) for x in vu["lignes"]], [("Entrée", "", "Le jardin vermeil", partition.pk, ""), ("", "Procession", "", 0, "Silence")])
+        self.assertEqual(vu["lectures"], "Is 9, 1-6")
+        Lectures.objects.update(aelf="reprises avant un changement de date")
+        self.assertEqual(self.reussi("voir_programme", office=self.office.pk)["lectures"], "")
+        self.refuse_outil("composer_programme", "entre-temps", office=self.office.pk, version=0, lignes=[])
+        for fausse in ({"chant": 99999}, {"chant": autre.pk, "partition": partition.pk}, {"moment": "Inconnu"}, {}):
+            self.refuse_outil("composer_programme", office=self.office.pk, version=1, lignes=[fausse])
+        self.reussi("composer_programme", office=self.office.pk, version=1, lignes=vu["lignes"])  # rendu tel quel
+        self.assertEqual(self.reussi("voir_programme", office=self.office.pk)["lignes"], vu["lignes"])
+        self.reussi("publier_programme", office=self.office.pk, publie=True)
+        self.assertIn("Programme des chants publié", self.avis(self.ana)[-1])
+        self.assertFalse(self.direct(self.ana, "voir_programme", office=self.office.pk)["isError"])
+        self.reussi("publier_programme", office=self.office.pk, publie=False)
+        self.assertFalse(Programme.objects.get().publie)
+
+    def test_demande_de_partition(self):
+        p = Partition.objects.create(chant=Chant.objects.create(titre="Au soir"), fichier="y.pdf", etat=Partition.Etat.DEMANDEE, proprietaire=self.ana, pages=1)
+        [demande] = self.reussi("lister_demandes_partition")["demandes"]
+        self.assertEqual((demande["id"], demande["de"]), (p.pk, str(self.ana)))
+        self.refuse_outil("traiter_demande_partition", "changé", id=p.pk, fichier="autre.pdf", accepter=True)
+        self.reussi("traiter_demande_partition", id=p.pk, fichier=demande["fichier"], accepter=True)
+        p.refresh_from_db()
+        self.assertEqual(p.etat, Partition.Etat.PUBLIEE)
+        self.assertEqual(self.avis(self.ana), ["Votre partition est publiée : Au soir"])
+
+
+class OrguesOutilsTests(AvecMcp, OrguesBase):
+    def setUp(self):
+        super().setUp()
+        self.chef = self.admin("patron@exemple.org")
+        self.creneau = {"orgue": self.orgue.pk, "date": JOUR, "de": "14:00", "a": "16:00"}
+        Orgue.objects.update(contact="facteur@exemple.org", consignes="Clé sous le banc")
+
+    def demande(self, **champs):
+        debut = make_aware(datetime.fromisoformat(f"{JOUR}T14:00"))
+        contact = {"groupe": "Chœur du verger", "email": "choeur@exemple.org", "contact": "01 02 03 04 05", "publique": True}
+        return Reservation.objects.create(orgue=self.orgue, debut=debut, fin=debut + timedelta(hours=2), **contact | champs)
+
+    def test_reserver(self):
+        r = self.reussi("reserver_orgue", **self.creneau, personne=f"u{self.ana.pk}")
+        self.assertEqual((r["acceptee"], r["pour"]), (True, str(self.ana)))
+        self.refuse_outil("reserver_orgue", "déjà pris", **self.creneau)
+        modifiee = self.reussi("modifier_reservation", id=r["id"], de="15:00", note="Accord fait")
+        self.assertEqual((modifiee["pour"], modifiee["note"], modifiee["debut"][11:16], modifiee["fin"][11:16]), (str(self.ana), "Accord fait", "15:00", "16:00"))
+        bornes = {"debut": JOUR, "fin": JOUR}
+        self.assertEqual([x["id"] for x in self.reussi("lister_reservations", **bornes)["reservations"]], [r["id"]])
+        [vue] = self.direct(self.compte("eve@exemple.org", "voir_orgues"), "lister_reservations", **bornes)["structuredContent"]["reservations"]
+        self.assertEqual((vue["pour"], "note" in vue), ("", False))  # sans le droit de savoir qui
+        self.assertTrue(self.direct(self.bob, "annuler_reservation", id=r["id"])["isError"])
+        self.assertTrue(self.direct(self.bob, "reserver_orgue", **self.creneau, personne=f"u{self.ana.pk}")["isError"])
+        self.reussi("annuler_reservation", id=r["id"])
+        self.assertFalse(Reservation.objects.exists())
+
+    def test_demandes_sans_coordonnees_ni_email(self):
+        self.regler(orgue_conflits=Instance.Conflits.BLOQUER)
+        r = self.demande()
+        liste = self.reussi("lister_demandes_orgue")
+        self.assertEqual([(d["id"], d["pour"]) for d in liste["demandes"]], [(r.pk, "Chœur du verger")])
+        with patch("orgues.views.envoyer") as envoyer:
+            refus = self.direct(self.chef, "traiter_demande_orgue", id=r.pk, accepter=True, de="13:00")
+            self.assertTrue(refus["isError"])  # hors de la plage demandée
+            deplacee = self.reussi("modifier_reservation", id=r.pk, note="Vu")
+            reponse = self.reussi("traiter_demande_orgue", id=r.pk, accepter=True, de="15:00")
+            autre = self.reussi("traiter_demande_orgue", id=self.demande().pk, accepter=False, motif="Concert")
+            annulee = self.reussi("annuler_reservation", id=r.pk)
+        envoyer.assert_not_called()
+        self.assertEqual((reponse["acceptee"], reponse["demandeur_a_prevenir"], autre["demandeur_a_prevenir"], annulee["demandeur_a_prevenir"]), (True, True, True, True))
+        self.refuse_outil("traiter_demande_orgue", "déjà traitée", id=autre["id"], accepter=True)
+        tout = json.dumps([liste, deplacee, reponse, autre, annulee, self.reussi("lister_orgues")], ensure_ascii=False)
+        for secret in ("@", "01 02 03", "Clé sous le banc"):
+            self.assertNotIn(secret, tout)
+
+    def test_demande_deplacee(self):
+        """En attente, la page affiche les coordonnées à la gestion : elles ne doivent pas suivre dans la réponse."""
+        deplacee = self.reussi("modifier_reservation", id=self.demande().pk, de="15:00")
+        self.assertTrue(deplacee["demandeur_a_prevenir"])
+        self.assertNotIn("@", json.dumps(deplacee))
+
+    def test_droits(self):
+        r = self.demande()
+        for nom, arguments in [("lister_demandes_orgue", {}), ("traiter_demande_orgue", {"id": r.pk, "accepter": True})]:
+            self.assertTrue(self.direct(self.ana, nom, **arguments)["isError"])
+        self.assertEqual(self.direct(self.ana, "lister_reservations", debut=JOUR, fin=JOUR)["structuredContent"]["reservations"], [])
+        Instance.objects.update(mcp_ecriture=False)
+        self.refuse_outil("traiter_demande_orgue", "écriture", id=r.pk, accepter=True)
+        r.refresh_from_db()
+        self.assertFalse(r.acceptee)
 
 
 class ReglagesTests(AvecMcp):

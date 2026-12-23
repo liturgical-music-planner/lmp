@@ -5,6 +5,7 @@ from django.db.models import ProtectedError
 from repertoire.forms import ChantForm
 from repertoire.models import Chant, Moment, Temps
 
+from .formulaires import actuel
 from .outils import ErreurOutil, outil
 
 GERER = "repertoire.gerer_repertoire"
@@ -30,7 +31,7 @@ def erreurs(form):
     return ErreurOutil(" ".join(f"{champ} : {' '.join(textes)}" if champ != "__all__" else " ".join(textes) for champ, textes in form.errors.items()))
 
 
-def _par_nom(modele, noms):
+def par_nom(modele, noms):
     connus = {o.nom.casefold(): o for o in modele.objects.all()}
     if inconnus := [n for n in noms if n.casefold() not in connus]:
         raise ErreurOutil(f"{modele._meta.verbose_name} : inconnu, {', '.join(inconnus)}. Noms possibles : {', '.join(o.nom for o in connus.values())}.")
@@ -44,9 +45,8 @@ def remplir(chant, champs):
         champs["langue"] = champs.pop("langues")
     for nom, modele in (("moments", Moment), ("temps", Temps)):
         if nom in champs:
-            champs[nom] = _par_nom(modele, champs[nom])
-    actuel = ChantForm(instance=chant)
-    donnees = {nom: champ.prepare_value(actuel.get_initial_for_field(champ, nom)) for nom, champ in actuel.fields.items()} | champs
+            champs[nom] = par_nom(modele, champs[nom])
+    donnees = actuel(ChantForm(instance=chant)) | champs
     donnees["couplets"] = [role for role in Chant.ROLES if donnees[f"{role}_couplets"]]  # la case que cocherait la personne
     form = ChantForm(donnees, instance=chant)
     if not form.is_valid():
