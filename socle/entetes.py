@@ -4,6 +4,9 @@ import secrets
 
 from django.conf import settings
 from django.template.loader import render_to_string
+from django.utils.translation import override
+
+from .langues import du_navigateur
 
 # Scripts : seuls ceux du site et ceux portant le nonce de la requête (pas de gestionnaire onclick en ligne).
 # 'unsafe-inline' reste pour les styles. 'wasm-unsafe-eval' et worker-src : pdf.js.
@@ -46,7 +49,8 @@ def pages_d_erreur(get_response):
     def middleware(request):
         reponse = get_response(request)
         if reponse.status_code >= 400 and not reponse.streaming and not reponse.content and request.accepts("text/html"):
-            reponse.content = render_to_string("socle/erreur.html")
+            with override(du_navigateur(request) or settings.LANGUAGE_CODE):
+                reponse.content = render_to_string("socle/erreur.html")
             reponse["Content-Type"] = "text/html; charset=utf-8"
             reponse["Content-Length"] = len(reponse.content)
         return reponse

@@ -3,11 +3,13 @@ LABEL org.opencontainers.image.source="https://github.com/liturgical-music-plann
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 # pg_dump, pg_restore et psql des sauvegardes : même version majeure que le service « base » de compose.yaml.
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client-17 && rm -rf /var/lib/apt/lists/*
+# gettext : compilation des traductions, et contrôle de celles-ci dans les tests.
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client-17 gettext && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 # La copie garde les droits du serveur : des fichiers illisibles pour les autres (umask 077, sudo) bloqueraient « app ».
+RUN CLE_SECRETE=construction python manage.py compilemessages
 RUN chmod -R a+rX /app
 RUN CLE_SECRETE=construction python manage.py collectstatic --noinput
 # Un volume neuf reprend le propriétaire de ce dossier.

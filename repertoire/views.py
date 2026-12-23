@@ -13,12 +13,14 @@ from django.urls import reverse
 from django.utils.cache import get_conditional_response
 from django.utils.timezone import localdate, now
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 from django.utils.translation import ngettext
 from django.views.decorators.cache import cache_control, never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from planning.models import Office, TypeOffice
 from socle.droits import journaliser, titulaires
+from socle.langues import plus_tard
 from socle.models import Instance, Journal, Notification
 from socle.forms import Pastilles
 from socle.views import droit, formulaire, ranger, retenir, supprimer
@@ -151,7 +153,7 @@ def chant_fusionner(request, pk):
     if form.is_valid():
         garde = form.cleaned_data["vers"]
         garde.absorber(objet)
-        journaliser(request.user, _("Fusion : chant"), garde, _("Absorbe « %s »") % objet, module="repertoire")
+        journaliser(request.user, gettext_lazy("Fusion : chant"), garde, gettext_lazy("Absorbe « %s »") % objet, module="repertoire")
         messages.success(request, _("Fiches fusionnées."))
         return redirect("chant", garde.pk)
     return formulaire(request, form, _("Fusionner « %s » avec une autre fiche") % objet, reverse("chant", args=[pk]))
@@ -291,7 +293,7 @@ def partition_proposer(request, pk):
     objet = get_object_or_404(mienne, pk=pk)
     demande = request.POST.get("propose") == "1"
     if demande and objet.etat == Partition.Etat.PERSONNELLE:
-        texte = _("%(personne)s propose une partition : %(partition)s") % {"personne": request.user, "partition": objet}
+        texte = plus_tard(lambda: _("%(personne)s propose une partition : %(partition)s") % {"personne": request.user, "partition": objet})
         genre = Notification.Genre.REPERTOIRE
         Notification.objects.envoyer(
             Notification(destinataire=p, texte=texte, lien=reverse("demandes"), genre=genre, importante=True)
@@ -320,9 +322,8 @@ def partition_traiter(request, pk):
     accepte = request.POST.get("accepte") == "1"
     objet.etat = Partition.Etat.PUBLIEE if accepte else Partition.Etat.PERSONNELLE
     objet.save(update_fields=["etat"])
-    texte = (_("Votre partition est publiée : %s") if accepte else _("Votre partition reste personnelle : %s")) % objet
-    if motif := request.POST.get("motif", "").strip()[:300]:
-        texte += f" ({motif})"
+    motif = request.POST.get("motif", "").strip()[:300]
+    texte = plus_tard(lambda: (_("Votre partition est publiée : %s") if accepte else _("Votre partition reste personnelle : %s")) % objet + (f" ({motif})" if motif else ""))
     if objet.proprietaire != request.user:
         lien = reverse("chant", args=[objet.chant_id])
         genre = Notification.Genre.REPERTOIRE
@@ -707,8 +708,8 @@ def programme_publier(request, acces):
     # Nouvelle version : un brouillon resté ouvert ailleurs ne doit pas se diffuser en s'enregistrant.
     brouillon = Programme.objects.filter(office=acces.office, publie=False, office__programmepdf=None)
     if brouillon.update(publie=True, version=F("version") + 1):
-        journaliser(acces.titulaire, _("Publication : programme"), acces.office.resume(), module="repertoire")
-        prevenir(acteur(acces), acces.office, _("Programme des chants publié : %s"))
+        journaliser(acces.titulaire, gettext_lazy("Publication : programme"), plus_tard(acces.office.resume), module="repertoire")
+        prevenir(acteur(acces), acces.office, gettext_lazy("Programme des chants publié : %s"))
         messages.success(request, _("Programme publié."))
     return redirect(acces.retour)
 
@@ -721,9 +722,9 @@ def programme_depublier(request, acces):
     publie = Programme.objects.filter(office=acces.office, publie=True, office__programmepdf=None)
     if publie.update(publie=False, version=F("version") + 1):
         niveau = Journal.Niveau.WARNING if acces.office.est_passe else Journal.Niveau.INFO
-        journaliser(acces.titulaire, _("Retour en brouillon : programme"), acces.office.resume(), "", niveau, "repertoire")
+        journaliser(acces.titulaire, gettext_lazy("Retour en brouillon : programme"), plus_tard(acces.office.resume), "", niveau, "repertoire")
         if Instance.objects.get().prevenir_brouillon:
-            prevenir(acteur(acces), acces.office, _("Programme des chants retiré, en cours de modification : %s"))
+            prevenir(acteur(acces), acces.office, gettext_lazy("Programme des chants retiré, en cours de modification : %s"))
         messages.success(request, _("Programme repassé en brouillon."))
     return redirect(acces.retour)
 
@@ -747,7 +748,7 @@ def programme_pdf(request, acces):
 
 def noter_pdf(acces, action):
     niveau = Journal.Niveau.WARNING if acces.office.est_passe else Journal.Niveau.INFO
-    journaliser(acces.titulaire, action, acces.office.resume(), "", niveau, "repertoire")
+    journaliser(acces.titulaire, action, plus_tard(acces.office.resume), "", niveau, "repertoire")
 
 
 @never_cache
@@ -761,8 +762,8 @@ def programme_fichier(request, acces):
     if form.is_valid():
         if form.has_changed():
             form.save()
-            noter_pdf(acces, _("Envoi : programme en PDF"))
-            texte = _("Programme des chants modifié : %s") if acces.diffuse else _("Programme des chants publié : %s")
+            noter_pdf(acces, gettext_lazy("Envoi : programme en PDF"))
+            texte = gettext_lazy("Programme des chants modifié : %s") if acces.diffuse else gettext_lazy("Programme des chants publié : %s")
             prevenir(acteur(acces), acces.office, texte)
             messages.success(request, _("PDF du programme envoyé."))
         return redirect(acces.retour)
@@ -780,11 +781,11 @@ def programme_retirer(request, acces):
         return redirect(acces.retour)
     if request.method == "POST":
         objet.delete()
-        noter_pdf(acces, _("Retrait : programme en PDF"))
+        noter_pdf(acces, gettext_lazy("Retrait : programme en PDF"))
         if acces.programme and acces.programme.publie:
-            prevenir(acteur(acces), acces.office, _("Programme des chants modifié : %s"))
+            prevenir(acteur(acces), acces.office, gettext_lazy("Programme des chants modifié : %s"))
         elif Instance.objects.get().prevenir_brouillon:
-            prevenir(acteur(acces), acces.office, _("Programme des chants retiré, en cours de modification : %s"))
+            prevenir(acteur(acces), acces.office, gettext_lazy("Programme des chants retiré, en cours de modification : %s"))
         messages.success(request, _("PDF du programme retiré."))
         return redirect(acces.retour)
     detail = _("Le fichier sera effacé.")

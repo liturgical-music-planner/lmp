@@ -2,8 +2,11 @@ from django.apps import AppConfig
 from django.db.models.signals import post_migrate
 from django.utils.translation import gettext_lazy as _
 
-TECHNIQUE = "Administrateur technique"
-MAITRE = "Maître de chapelle"
+from .langues import NP
+
+TECHNIQUE = NP("modèle de droits", "Administrateur technique")
+MAITRE = NP("modèle de droits", "Maître de chapelle")
+MODELES = [TECHNIQUE, MAITRE, NP("modèle de droits", "Organiste"), NP("modèle de droits", "Gestion des orgues"), NP("modèle de droits", "Chantre")]
 
 
 REGLAGES = ["modifier_instance", "regler_identite", "regler_planning", "regler_repertoire", "regler_orgues"]

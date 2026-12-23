@@ -10,7 +10,8 @@
 {% elif messes and not sections %}<p class="message" role="status">{% translate "Plusieurs messes sont possibles : choisissez celle des lectures." %}</p>
 {% elif not sections %}<p class="message" role="status">{% translate "AELF n'a pas de lectures pour cette date." %}</p>
 {% else %}<p class="doux">{{ jour|join:" · " }}{% if nom and not messes %}{% if jour %} · {% endif %}{{ nom }}{% endif %}</p>
-{% for s in sections %}<section class="carte"><h2>{{ s.titre }}{% if s.reference %} <small class="doux">{{ s.reference }}</small>{% endif %}</h2>
+{# Les textes d'AELF ne sont jamais traduits. #}
+{% for s in sections %}<section class="carte" lang="fr"><h2>{{ s.titre }}{% if s.reference %} <small class="doux">{{ s.reference }}</small>{% endif %}</h2>
 {% if s.sous_titre %}<p><strong>{{ s.sous_titre }}</strong></p>{% endif %}
 {% if s.refrain %}<div><strong>{% translate "Refrain" %}</strong> {{ s.refrain }}</div>{% endif %}
 {% if s.verset %}<div><strong>{% translate "Acclamation" %}</strong> {{ s.verset }}</div>{% endif %}

@@ -6,7 +6,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 
 from django.apps import apps
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils.timezone import make_aware, now
 
@@ -107,7 +107,7 @@ class ClientTests(SimpleTestCase):
             self.assertIsNone(self.appel)
 
 
-class DeductionTests(SimpleTestCase):
+class DeductionTests(TestCase):
     def deduire(self, jour, heure, cle=""):
         """Date déduite, puis messe attendue à cette date."""
         jour = date.fromisoformat(jour)

@@ -256,7 +256,7 @@ class OfficeCreationForm(BesoinsForm):
         label=gettext_lazy("Jours de la semaine"),
         required=False,
         choices=enumerate(
-            [gettext_lazy(j) for j in ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")]  # noqa: F821
+            [gettext_lazy("Lundi"), gettext_lazy("Mardi"), gettext_lazy("Mercredi"), gettext_lazy("Jeudi"), gettext_lazy("Vendredi"), gettext_lazy("Samedi"), gettext_lazy("Dimanche")]
         ),
         widget=Pastilles,
         help_text=gettext_lazy("Aucun : le jour de la première date."),

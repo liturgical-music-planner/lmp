@@ -966,6 +966,19 @@ class DemandePubliqueTests(OrguesBase):
         self.assertIn("Autre", contenu)
 
     @avec_mail()
+    def test_e_mails_dans_la_langue_du_demandeur(self):
+        self.public.defaults["HTTP_ACCEPT_LANGUAGE"] = "de"
+        with self.captureOnCommitCallbacks(execute=True):
+            self.demander()
+        r = Reservation.objects.get()
+        self.assertEqual(r.langue, "de")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("reservation_traiter", args=[r.pk]), {"accepte": "1"})
+        accuse, reponse = mail_outbox()
+        for mail in (accuse, reponse):
+            self.assertIn('<html lang="de"', str(mail.alternatives[0][0]))
+
+    @avec_mail()
     def test_accuse_seulement_une_fois_enregistree(self):
         with self.captureOnCommitCallbacks(execute=True):
             self.demander(email="faux")

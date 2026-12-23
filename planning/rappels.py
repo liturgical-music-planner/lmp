@@ -13,6 +13,7 @@ from django.utils.translation import ngettext
 
 from socle.droits import titulaires
 from socle.journal import purger
+from socle.langues import plus_tard
 from socle.recapitulatif import envoyer as recapituler
 from socle.sauvegarde import lancer_si_due
 from socle.models import Instance, Notification
@@ -70,17 +71,17 @@ def rappeler():
         liste, genres = [], Notification.Genre
         vacants = Poste.objects.vacants().filter(office__in=nouveaux(instance.delai_vacants).filter(publie=True)).count()
         if vacants:
-            texte = ngettext("%d poste reste à pourvoir pour bientôt.", "%d postes restent à pourvoir pour bientôt.", vacants)
-            liste += [avis(p, texte % vacants, reverse("accueil"), genres.EQUIPE) for p in titulaires("planning.affecter")]
+            texte = plus_tard(lambda: ngettext("%d poste reste à pourvoir pour bientôt.", "%d postes restent à pourvoir pour bientôt.", vacants) % vacants)
+            liste += [avis(p, texte, reverse("accueil"), genres.EQUIPE) for p in titulaires("planning.affecter")]
         brouillons = nouveaux(instance.delai_brouillons).filter(publie=False).count()
         if brouillons:
-            texte = ngettext("%d office proche est encore en brouillon.", "%d offices proches sont encore en brouillon.", brouillons)
-            liste += [avis(p, texte % brouillons, reverse("accueil"), genres.EQUIPE) for p in titulaires("planning.publier_planning")]
+            brouillon = plus_tard(lambda: ngettext("%d office proche est encore en brouillon.", "%d offices proches sont encore en brouillon.", brouillons) % brouillons)
+            liste += [avis(p, brouillon, reverse("accueil"), genres.EQUIPE) for p in titulaires("planning.publier_planning")]
         attendus = Poste.objects.filter(
             confirme=False, personne__is_active=True, office__in=nouveaux(instance.delai_reponses).filter(publie=True)
         )
         for poste in attendus.select_related("personne", "office__type"):
-            texte = _("Votre réponse est attendue : %s") % poste.office.resume()
+            texte = plus_tard(lambda poste=poste: _("Votre réponse est attendue : %s") % poste.office.resume())
             lien = reverse("office", args=[poste.office_id])
             liste.append(avis(poste.personne, texte, lien, genres.PRESENCE, poste.office.debut))
         Notification.objects.envoyer(liste)

@@ -1,6 +1,7 @@
 {% extends "socle/reglages.html" %}{% load i18n %}
 {% block rubrique %}
 <section class="carte champs"><h2>{% translate "Affichage" %}</h2>
+<div>{{ form.langue.as_field_group }}</div>
 <div>{{ form.tri_personnes.as_field_group }}</div>
 <div>{{ form.debut_semaine.as_field_group }}</div>
 <div>{{ form.fuseau.as_field_group }}</div>

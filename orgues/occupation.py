@@ -11,6 +11,7 @@ from django.utils.translation import ngettext
 
 from planning.models import Office
 from socle.droits import titulaires
+from socle.langues import plus_tard
 from socle.models import Instance, Notification
 
 from .models import Orgue, Reservation
@@ -96,15 +97,14 @@ def controler_offices(request, offices):
         return []
     if instance.orgue_conflits == Instance.Conflits.BLOQUER:
         return [_("L'orgue est déjà réservé : %s") % r for r in genees]
-    texte = _("Votre réservation d'orgue est en conflit avec un office : %s")
     genre = {"genre": Notification.Genre.ORGUES, "importante": True}
     avis = [
-        Notification(destinataire=r.personne, texte=texte % r, lien=reverse("orgues"), echeance=r.debut, **genre)
+        Notification(destinataire=r.personne, texte=plus_tard(lambda r=r: _("Votre réservation d'orgue est en conflit avec un office : %s") % r), lien=reverse("orgues"), echeance=r.debut, **genre)
         for r in genees
         if r.personne and r.personne != request.user
     ]
     n = len(genees)
-    texte = ngettext("%d réservation d'orgue en conflit avec un office.", "%d réservations d'orgue en conflit avec un office.", n) % n
+    texte = plus_tard(lambda: ngettext("%d réservation d'orgue en conflit avec un office.", "%d réservations d'orgue en conflit avec un office.", n) % n)
     prevenus = [p for p in titulaires("orgues.gerer_orgues") if p != request.user]
     premier = min(r.debut for r in genees)
     avis += [Notification(destinataire=p, texte=texte, lien=reverse("orgues_demandes"), echeance=premier, **genre) for p in prevenus]

@@ -16,7 +16,9 @@ from django.urls import reverse
 from django.utils.formats import date_format
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.timezone import localdate, localtime, make_aware, now
+from django.utils.translation import activate
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 from django.utils.translation import ngettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
@@ -25,6 +27,7 @@ from socle import debit
 from socle.droits import code, journaliser
 from socle.emails import mail_configure
 from socle.forms import CouleurInput, Pastilles, PastilleUnique
+from socle.langues import NN, langue_de, plus_tard
 from socle.models import LIMITES, PALETTE, Instance, Journal, Notification, Utilisateur, trier
 from socle.views import droit, envoyer_lien, formulaire, ranger, retenir, supprimer
 
@@ -309,7 +312,7 @@ def office_celebration(request, pk):
     if cle != objet.celebration and cle in celebrations_possibles(objet):
         objet.celebration = cle
         objet.save(update_fields=["celebration"])
-        avertir_concernes(request.user, [objet], _("Célébration modifiée : %s"))
+        avertir_concernes(request.user, [objet], gettext_lazy("Célébration modifiée : %s"))
         messages.success(request, _("Célébration enregistrée."))
     return redirect("office", pk)
 
@@ -396,8 +399,8 @@ def poste_affecter(request, pk):
     elif form.choisi() != poste.titulaire:
         ancien = poste.personne
         poste.affecter(form.choisi())
-        avertir(request.user, [(ancien, objet)], _("Votre présence n'est plus prévue : %s"), importante=True)
-        avertir(request.user, [(poste.personne, objet)], _("Votre présence est prévue : %s"))
+        avertir(request.user, [(ancien, objet)], gettext_lazy("Votre présence n'est plus prévue : %s"), importante=True)
+        avertir(request.user, [(poste.personne, objet)], gettext_lazy("Votre présence est prévue : %s"))
     return redirect(suite(request, "office", poste.office_id))
 
 
@@ -433,10 +436,10 @@ def office_affecter(request, pk):
             poste.confirme = True
             poste.save()
     apres = fonctions_par_personne(postes)
-    avertir(request.user, [(p, objet) for p in avant.keys() - apres.keys()], _("Votre présence n'est plus prévue : %s"), importante=True)
-    avertir(request.user, [(p, objet) for p in apres.keys() - avant.keys()], _("Votre présence est prévue : %s"))
+    avertir(request.user, [(p, objet) for p in avant.keys() - apres.keys()], gettext_lazy("Votre présence n'est plus prévue : %s"), importante=True)
+    avertir(request.user, [(p, objet) for p in apres.keys() - avant.keys()], gettext_lazy("Votre présence est prévue : %s"))
     deplaces = [p for p in avant.keys() & apres.keys() if avant[p] != apres[p]]
-    avertir(request.user, [(p, objet) for p in deplaces], _("Votre poste a changé : %s"), importante=True)
+    avertir(request.user, [(p, objet) for p in deplaces], gettext_lazy("Votre poste a changé : %s"), importante=True)
     if choix_faits:
         messages.success(request, _("Équipe enregistrée."))
     return redirect("office", pk)
@@ -464,8 +467,7 @@ def poste_repondre(request, pk):
             poste.save()
     elif request.POST.get("reponse") == "non":
         poste.affecter(None)
-        texte = _("%(personne)s ne peut pas venir (%(fonction)s)")
-        texte %= {"personne": request.user, "fonction": poste.fonction}
+        texte = plus_tard(lambda: _("%(personne)s ne peut pas venir (%(fonction)s)") % {"personne": request.user, "fonction": poste.fonction})
         avertir_responsables(request.user, poste.office, texte, importante=True)
         if not Office.objects.visibles(request.user).filter(pk=poste.office_id).exists():
             return redirect("accueil")
@@ -505,8 +507,8 @@ def poste_proposer(request, pk):
         raise Http404
     _c, nouvelle = Candidature.objects.get_or_create(office=objet, fonction=poste.fonction, personne=request.user)
     if nouvelle:
-        texte = _("%(personne)s se propose (%(fonction)s)")
-        avertir_responsables(request.user, objet, texte % {"personne": request.user, "fonction": poste.fonction})
+        texte = plus_tard(lambda: _("%(personne)s se propose (%(fonction)s)") % {"personne": request.user, "fonction": poste.fonction})
+        avertir_responsables(request.user, objet, texte)
     return redirect("office", objet.pk)
 
 
@@ -530,7 +532,7 @@ def candidature_traiter(request, pk):
         else:
             poste.affecter(candidature.titulaire)
             if candidature.personne:
-                avertir(request.user, [(candidature.personne, objet)], _("Votre présence est prévue : %s"))
+                avertir(request.user, [(candidature.personne, objet)], gettext_lazy("Votre présence est prévue : %s"))
             messages.success(request, _("Proposition acceptée."))
     else:
         candidature.delete()
@@ -545,7 +547,7 @@ def office_creer(request):
         offices = form.offices
         n = len(offices)
         niveau = Journal.Niveau.WARNING if any(o.est_passe for o in offices) else Journal.Niveau.DEBUG
-        journaliser_offices(request.user, _("Création : office"), offices, niveau)
+        journaliser_offices(request.user, gettext_lazy("Création : office"), offices, niveau)
         messages.success(request, ngettext("%d office créé en brouillon.", "%d offices créés en brouillon.", n) % n)
         if n == 1 and Office.objects.visibles(request.user).filter(pk=offices[0].pk).exists():
             return redirect("office", offices[0].pk)  # pour choisir la célébration et affecter
@@ -563,16 +565,16 @@ def office_modifier(request, pk):
             avertir_concernes(
                 request.user,
                 form.offices,
-                _("Office modifié : %s"),
-                _("%d offices qui vous concernent ont été modifiés."),
+                gettext_lazy("Office modifié : %s"),
+                gettext_lazy("%d offices qui vous concernent ont été modifiés."),
                 importante=True,
             )
         if form.retires:
             avertir(
                 request.user,
                 [(poste.personne, poste.office) for poste in form.retires],
-                _("Votre présence n'est plus prévue : %s"),
-                _("Votre présence n'est plus prévue à %d offices."),
+                gettext_lazy("Votre présence n'est plus prévue : %s"),
+                gettext_lazy("Votre présence n'est plus prévue à %d offices."),
                 importante=True,
             )
             noms = ", ".join(sorted({f"{poste.titulaire} ({poste.fonction})" for poste in form.retires}))
@@ -622,7 +624,7 @@ def journaliser_offices(acteur, action, offices, niveau=Journal.Niveau.INFO):
 
 def publier_offices(acteur, brouillons):
     offices = list(brouillons.select_for_update())
-    journaliser_offices(acteur, _("Publication : office"), offices)
+    journaliser_offices(acteur, gettext_lazy("Publication : office"), offices)
     Office.objects.filter(pk__in=[o.pk for o in offices]).update(publie=True)
     avertir_concernes(
         acteur, offices, _("Votre présence est prévue : %s"), _("Votre présence est prévue à %d offices publiés.")
@@ -650,8 +652,8 @@ def office_annuler(request, pk):
     for texte in textes:
         messages.error(request, texte)
     if not textes:
-        journaliser_offices(request.user, _("Annulation : office") if annule else _("Rétablissement : office"), [objet])
-        avertir_concernes(request.user, [objet], _("Office annulé : %s") if annule else _("Office rétabli : %s"), importante=True)
+        journaliser_offices(request.user, gettext_lazy("Annulation : office") if annule else gettext_lazy("Rétablissement : office"), [objet])
+        avertir_concernes(request.user, [objet], gettext_lazy("Office annulé : %s") if annule else gettext_lazy("Office rétabli : %s"), importante=True)
     return redirect("office", pk)
 
 
@@ -667,8 +669,8 @@ def supprimer_offices(acteur, offices):
     avertir_concernes(
         acteur,
         offices,
-        _("Office supprimé : %s"),
-        _("%d offices qui vous concernaient ont été supprimés."),
+        gettext_lazy("Office supprimé : %s"),
+        gettext_lazy("%d offices qui vous concernaient ont été supprimés."),
         lien=False,
         importante=True,
     )
@@ -708,7 +710,7 @@ def office_vider(request, pk):
         personnes = {p.personne for p in postes}
         for poste in postes:
             poste.affecter(None)
-        avertir(request.user, [(p, objet) for p in personnes], _("Votre présence n'est plus prévue : %s"), importante=True)
+        avertir(request.user, [(p, objet) for p in personnes], gettext_lazy("Votre présence n'est plus prévue : %s"), importante=True)
         messages.success(request, _("Équipe vidée."))
         return redirect("office", pk)
     contexte = {
@@ -749,12 +751,12 @@ def selection(request, form, offices, agir, textes):
         manque = sum(o.manque for o in choisis if not o.annule)
         passes = sum(o.passe for o in choisis)
         effets = [
-            ("at", len(prevenus), "%d personne recevra une notification", "%d personnes recevront une notification"),
-            ("", passes, "%d office déjà passé", "%d offices déjà passés"),
+            ("at", len(prevenus), *NN("%d personne recevra une notification", "%d personnes recevront une notification")),
+            ("", passes, *NN("%d office déjà passé", "%d offices déjà passés")),
         ]
         if not textes.get("danger"):
             contexte["charge"] = par_personne(depassements(choisis))
-            effets.insert(1, ("al", manque, "%d poste encore à pourvoir", "%d postes encore à pourvoir"))
+            effets.insert(1, ("al", manque, *NN("%d poste encore à pourvoir", "%d postes encore à pourvoir")))
         contexte["effets"] = [(classe, ngettext(un, plusieurs, x) % x) for classe, x, un, plusieurs in effets if x]
         contexte["effets"] = contexte["effets"] if prevenus else [("", _("Personne ne sera prévenu")), *contexte["effets"]]
         contexte["resume"] = ngettext(*textes["resume"], n) % n
@@ -784,8 +786,8 @@ def offices_supprimer(request):
         "danger": True,
         "aucun": _("Aucun office à venir de ce type sur cette période. Ce qui est passé ne se supprime plus."),
         "confirmer": _("J'ai vérifié la liste : ces offices et leurs équipes seront supprimés définitivement."),
-        "resume": ("%d office sera supprimé", "%d offices seront supprimés"),
-        "bouton": ("Supprimer %d office", "Supprimer %d offices"),
+        "resume": NN("%d office sera supprimé", "%d offices seront supprimés"),
+        "bouton": NN("Supprimer %d office", "Supprimer %d offices"),
     }
     # Tant que le type n'est pas choisi, le formulaire n'est que prérempli.
     complet = request.method == "POST" or request.GET.get("type")
@@ -806,8 +808,8 @@ def publier(request):
     textes = {
         "titre": _("Publier les brouillons d'une période"),
         "aucun": _("Aucun brouillon à publier sur cette période."),
-        "resume": ("%d office sera publié", "%d offices seront publiés"),
-        "bouton": ("Publier %d office", "Publier %d offices"),
+        "resume": NN("%d office sera publié", "%d offices seront publiés"),
+        "bouton": NN("Publier %d office", "Publier %d offices"),
     }
     return selection(request, PublicationForm(periode(request)), offices, agir, textes)
 
@@ -989,7 +991,7 @@ def competences(request, pk):
                 personne.user_permissions.add(*octroyer)
                 personne.user_permissions.remove(*retirer)
                 noms = ", ".join([f"+{code(p)}" for p in octroyer] + [f"-{code(p)}" for p in retirer])
-                journaliser(request.user, _("Droits modifiés par les fonctions"), personne, noms, niveau=Journal.Niveau.WARNING)
+                journaliser(request.user, gettext_lazy("Droits modifiés par les fonctions"), personne, noms, niveau=Journal.Niveau.WARNING)
         messages.success(request, _("Fonctions enregistrées."))
         return redirect("utilisateurs" if request.user.has_perm("socle.voir_utilisateurs") else "accueil")
     return formulaire(request, form, _("Fonctions de %s") % personne, "utilisateurs")
@@ -1066,7 +1068,7 @@ def absence_creer(request):
     form = AbsenceForm(request.POST or None, instance=Absence(personne=request.user), pour_autrui=pour_autrui)
     if form.is_valid():
         absence = form.save()
-        texte = _("%(qui)s demande une absence %(quand)s.") % {"qui": absence.personne, "quand": absence}
+        texte = plus_tard(lambda: _("%(qui)s demande une absence %(quand)s.") % {"qui": absence.personne, "quand": absence})
         avertir_valideurs(request.user, texte, absence)
         messages.success(request, _("Demande enregistrée : il reste à la valider.") if pour_autrui else _("Demande envoyée."))
         return redirect("absences")
@@ -1081,10 +1083,10 @@ def absence_supprimer(request, pk):
         return redirect("absences")
     if request.method == "POST":
         if absence.personne != request.user:
-            texte = _("Votre absence %s a été supprimée.") % absence
+            texte = plus_tard(lambda: _("Votre absence %s a été supprimée.") % absence)
             Notification.objects.envoyer([avis_absence(absence.personne, texte, absence, importante=True)])
         elif absence.etat == Absence.Etat.VALIDEE and absence.fin > now():
-            texte = _("%(qui)s renonce à son absence %(quand)s.") % {"qui": request.user, "quand": absence}
+            texte = plus_tard(lambda: _("%(qui)s renonce à son absence %(quand)s.") % {"qui": request.user, "quand": absence})
             avertir_valideurs(request.user, texte, absence)
         absence.delete()
         return redirect("absences")
@@ -1100,7 +1102,6 @@ def absence_traiter(request, pk):
     absence = get_object_or_404(Absence, pk=pk, etat=Absence.Etat.DEMANDEE)
     if request.POST.get("reponse") == "oui":
         absence.etat = Absence.Etat.VALIDEE
-        texte = _("Votre absence %s est validée.") % absence
         postes = list(absence.postes())
         for poste in postes:
             poste.affecter(None)
@@ -1108,13 +1109,16 @@ def absence_traiter(request, pk):
             personne=absence.personne_id, office__debut__lt=absence.fin, office__fin__gt=absence.debut
         ).delete()
         publies = len({poste.office_id for poste in postes if poste.office.publie})
-        if publies:
-            texte += " " + ngettext(
-                "Votre présence n'est plus prévue à %d office.", "Votre présence n'est plus prévue à %d offices.", publies
-            ) % publies
+
+        def valide():
+            texte = _("Votre absence %s est validée.") % absence
+            retrait = ngettext("Votre présence n'est plus prévue à %d office.", "Votre présence n'est plus prévue à %d offices.", publies)
+            return f"{texte} {retrait % publies}" if publies else texte
+
+        texte = plus_tard(valide)
     elif request.POST.get("reponse") == "non":
         absence.etat = Absence.Etat.REFUSEE
-        texte = _("Votre absence %s est refusée.") % absence
+        texte = plus_tard(lambda: _("Votre absence %s est refusée.") % absence)
     else:
         return redirect("absences")
     absence.save()
@@ -1197,11 +1201,11 @@ def calendrier_importer(request):
             n = len(coches)
             texte = ngettext("%d jour repris d'AELF.", "%d jours repris d'AELF.", n) % n
             if n:
-                journaliser(request.user, _("Calendrier d'AELF appliqué"), texte, ", ".join(x.date.isoformat() for x in coches), module="planning")
+                journaliser(request.user, gettext_lazy("Calendrier d'AELF appliqué"), texte, ", ".join(x.date.isoformat() for x in coches), module="planning")
             messages.success(request, texte)
         elif action == "retirer":
             JourAelf.objects.filter(etat=JourAelf.Etat.APPLIQUE).delete()
-            journaliser(request.user, _("Calendrier d'AELF retiré"), _("Calendrier liturgique"), module="planning")
+            journaliser(request.user, gettext_lazy("Calendrier d'AELF retiré"), gettext_lazy("Calendrier liturgique"), module="planning")
             messages.success(request, _("Le calendrier est de nouveau calculé par l'application."))
         elif action == "ignorer":
             bandeau = "bandeau" in request.POST
@@ -1272,7 +1276,7 @@ def exterieur_lien(request, pk):
     if not lien or lien.exterieur != objet:  # sinon, on envoie par email le lien déjà affiché
         expire = now() + timedelta(days=Instance.objects.get().validite_liens)
         jeton = creer(Lien.Nature.EXTERIEUR, expire, exterieur=objet)
-        journaliser(request.user, _("Lien d'accès généré"), objet, _("Extérieur"), Journal.Niveau.WARNING, module="planning")
+        journaliser(request.user, gettext_lazy("Lien d'accès généré"), objet, gettext_lazy("Extérieur"), Journal.Niveau.WARNING, module="planning")
     adresse = request.build_absolute_uri(reverse("acces", args=[jeton]))
     expire = localtime(objet.lien_set.get().expire)
     texte = _("Ce lien montre à cette personne les offices où elle est attendue, sans mot de passe, jusqu'au %s.")
@@ -1285,8 +1289,8 @@ def exterieur_lien(request, pk):
         "smtp": mail_configure() and objet.email,
     }
     if "envoyer" in request.POST and contexte["smtp"]:
-        corps = _("Bonjour,\n\nVoici les offices où vous êtes attendu(e). Ce lien vous est personnel, valable jusqu'au %(date)s :\n%(lien)s")
-        envoyer_lien(request, objet.email, corps % {"date": date_format(expire, "j F Y"), "lien": adresse}, adresse, _("Voir mes offices"))
+        corps = plus_tard(lambda: _("Bonjour,\n\nVoici les offices où vous êtes attendu(e). Ce lien vous est personnel, valable jusqu'au %(date)s :\n%(lien)s") % {"date": date_format(expire, "j F Y"), "lien": adresse})
+        envoyer_lien(request, objet.email, corps, adresse, gettext_lazy("Voir mes offices"), langue_de(objet))
     return render(request, "socle/lien.html", contexte)
 
 
@@ -1295,7 +1299,7 @@ def exterieur_lien(request, pk):
 def exterieur_revoquer(request, pk):
     objet = get_object_or_404(Exterieur, pk=pk)
     if objet.lien_set.all().delete()[0]:
-        journaliser(request.user, _("Lien d'accès révoqué"), objet, _("Extérieur"), Journal.Niveau.WARNING, module="planning")
+        journaliser(request.user, gettext_lazy("Lien d'accès révoqué"), objet, gettext_lazy("Extérieur"), Journal.Niveau.WARNING, module="planning")
         messages.success(request, _("Le lien ne marche plus."))
     return redirect("exterieurs")
 
@@ -1359,8 +1363,8 @@ def acces_proposer(request, jeton, pk):
             raise Http404
         _c, nouvelle = Candidature.objects.get_or_create(office=poste.office, fonction=poste.fonction, exterieur=exterieur)
         if nouvelle:
-            texte = _("%(personne)s se propose (%(fonction)s)")
-            avertir_responsables(exterieur, poste.office, texte % {"personne": exterieur, "fonction": poste.fonction})
+            texte = plus_tard(lambda: _("%(personne)s se propose (%(fonction)s)") % {"personne": exterieur, "fonction": poste.fonction})
+            avertir_responsables(exterieur, poste.office, texte)
     return redirect("acces", jeton)
 
 
@@ -1395,6 +1399,7 @@ def agenda_ics(request, jeton):
     lien = trouver(jeton)
     if not lien or not lien.personne:
         raise Http404
+    activate(langue_de(lien.personne))  # le service d'agenda n'en demande aucune ; `choisir_langue` rétablit ensuite
     complet = lien.nature == Lien.Nature.COMPLET
     if complet and not lien.personne.has_perm("planning.voir_planning"):
         raise Http404

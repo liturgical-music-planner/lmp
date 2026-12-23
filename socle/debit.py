@@ -9,6 +9,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.cache import cache
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 
 from .droits import journaliser
 from .models import Journal
@@ -49,7 +50,7 @@ def echec(request):
     """Un mot de passe ou un code refusé."""
     if compter(request, "echecs", ECHECS_DUREE) == ECHECS_MAX and not settings.DEMO:  # démo : journal visible des visiteurs
         detail = _("%d essais refusés depuis une même adresse") % ECHECS_MAX
-        journaliser(_("Sans compte"), _("Connexion bloquée quelques minutes"), _("Une adresse IP"), detail, Journal.Niveau.CRITICAL)
+        journaliser(gettext_lazy("Sans compte"), gettext_lazy("Connexion bloquée quelques minutes"), gettext_lazy("Une adresse IP"), detail, Journal.Niveau.CRITICAL)
 
 
 def trop_de_liens(request):

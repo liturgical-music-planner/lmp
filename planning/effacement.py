@@ -4,15 +4,16 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.timezone import localdate
 
 from socle.donnees import effacement, regle
+from socle.langues import plus_tard
 
 from django.db.models import Q
 
 from .models import Absence, Autorisation, Candidature, Lien, Office, Poste
 
-regle("lien_expire", "Lien d'accès expiré : effacé après son expiration", 1)
-regle("absence_passee", "Absence passée : effacée (avec son motif) après", 12)
-regle("autorisation_majeur", "Autorisation d'un mineur devenu majeur : document effacé après ses 18 ans", 1)
-regle("office_ancien", "Office passé : personnes affectées et note effacées après (l'office et son programme restent)", 24)
+regle("lien_expire", _("Lien d'accès expiré : effacé après son expiration"), 1)
+regle("absence_passee", _("Absence passée : effacée (avec son motif) après"), 12)
+regle("autorisation_majeur", _("Autorisation d'un mineur devenu majeur : document effacé après ses 18 ans"), 1)
+regle("office_ancien", _("Office passé : personnes affectées et note effacées après (l'office et son programme restent)"), 24)
 
 
 def passees(limite):
@@ -67,7 +68,7 @@ def effacer_autorisations(liste):
 
     faits = 0
     for a in list(liste):
-        texte = _("%s a 18 ans : l'autorisation de ses responsables est effacée ; demandez-lui son propre accord.") % a.titulaire
+        texte = plus_tard(lambda: _("%s a 18 ans : l'autorisation de ses responsables est effacée ; demandez-lui son propre accord.") % a.titulaire)
         Notification.objects.envoyer(
             Notification(destinataire=r, texte=texte, genre=Notification.Genre.EQUIPE, importante=True) for r in titulaires("planning.gerer_autorisation_mineur")
         )

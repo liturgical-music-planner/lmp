@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.test import TestCase
 from django.urls import reverse
 
 from socle.apps import MAITRE
@@ -11,14 +11,14 @@ from socle.tests import Base
 from .calendrier_base import importer, lire
 from .liturgie import anticipee_par_defaut, avent, calendrier, calendrier_annuel, choix, paques
 from .models import Celebration, Office, TypeOffice
-from .noms import ANNEE
+from .noms import separer_annee
 
 
 def annuel(annee, *ajouts):
     return calendrier_annuel(annee, [*lire(), *ajouts])
 
 
-class CalculTests(SimpleTestCase):
+class CalculTests(TestCase):
     """Cas réels, vérifiés avec les calendriers publiés."""
 
     def verifier(self, attendus, *ajouts):
@@ -34,8 +34,8 @@ class CalculTests(SimpleTestCase):
 
     def test_annee_apres_le_nom(self):
         for texte in ("Noël, année A", "Noël  (année b)", "Noël année paire"):
-            self.assertEqual(ANNEE.sub("", texte), "Noël")
-        self.assertIsNone(ANNEE.search(" " * 100_000 + "x"))  # des minutes avec l'ancienne expression
+            self.assertEqual(separer_annee(texte)[0], "Noël")
+        self.assertIsNone(separer_annee(" " * 100_000 + "x")[1])  # des minutes avec l'ancienne expression
 
     def test_temps(self):
         self.verifier(

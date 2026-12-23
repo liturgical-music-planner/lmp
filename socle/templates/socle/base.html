@@ -1,5 +1,5 @@
 {% load i18n static %}{% static 'socle/icones.svg' as icones %}<!doctype html>
-<html lang="fr" style="--marque:{{ instance.couleur }};--sur-marque:{{ instance.texte }}">
+{% get_current_language as LANGUAGE_CODE %}<html lang="{{ LANGUAGE_CODE }}" style="--marque:{{ instance.couleur }};--sur-marque:{{ instance.texte }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -33,7 +33,7 @@
 <div id="messages">{% for message in messages %}<p class="message {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}</div>
 {% block contenu %}{% endblock %}
 </main>
-<footer class="pied"><a href="{% url 'page_mentions' %}">{% translate "Mentions légales" %}</a> · <a href="{% url 'page_donnees' %}">{% translate "Données personnelles" %}</a> · <a href="{% url 'page_cookies' %}">{% translate "Cookies" %}</a></footer>
+<footer class="pied"><a href="{% url 'page_mentions' %}">{% translate "Mentions légales" %}</a> · <a href="{% url 'page_donnees' %}">{% translate "Données personnelles" %}</a> · <a href="{% url 'page_cookies' %}">{% translate "Cookies" %}</a>{% if LANGUAGE_CODE != "fr" %} · <a href="https://github.com/liturgical-music-planner/lmp" target="_blank" rel="noopener noreferrer">{% translate "Traduction automatique, corrections bienvenues" %}</a>{% endif %}</footer>
 <div id="attente" role="status" data-range="{% translate 'Ordre enregistré.' %}" data-texte="{% translate 'Chargement…' %}" data-envoi="{% translate 'Envoi du fichier…' %}" data-examen="{% translate 'Fichier reçu, vérification en cours…' %}" data-trop="{% translate '« NOM » dépasse MAX Mo. L’administrateur peut relever cette limite : Réglages, Répertoire.' %}" data-echec="{% translate 'L’envoi a échoué. Vérifiez la connexion, puis réessayez.' %}"></div>
 <dialog class="fenetre" id="confirmation" aria-labelledby="confirmation-titre" data-oui="{% translate 'Confirmer' %}" data-non="{% translate 'Annuler' %}" data-quitter="{% translate 'Modifications non enregistrées' %}" data-perdre="{% translate 'Si vous quittez cette page maintenant, vos changements seront perdus.' %}" data-rester="{% translate 'Rester sur la page' %}" data-partir="{% translate 'Quitter sans enregistrer' %}" data-enregistrer="{% translate 'Enregistrer' %}" data-prevenir="{% translate 'À prévenir vous-même' %}" data-note="{% translate 'C’est noté' %}"><h2 id="confirmation-titre"></h2><div></div></dialog>
 {% if user.is_authenticated %}

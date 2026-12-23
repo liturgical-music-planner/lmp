@@ -4,6 +4,7 @@
 - Une correction : une demande par sujet, avec son test.
 - Tests (Docker suffit) : `outils/tests.sh`, ou `outils/tests.sh orgues` pour un seul module.
 - Code, commentaires et interface sont en français.
+- Traductions : corrigez `locale/<langue>/LC_MESSAGES/django.po`. Après un changement de texte dans le code, `outils/traductions.sh` met ces fichiers à jour et les vérifie.
 - Une faille de sécurité se signale en privé : voir [SECURITY.md](https://github.com/liturgical-music-planner/lmp/blob/main/SECURITY.md).
 
 ## Sélecteur de période

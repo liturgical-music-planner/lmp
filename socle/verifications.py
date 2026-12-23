@@ -19,6 +19,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -181,7 +182,7 @@ def tester(request):
     if not (mail_configure() or emplacements):
         messages.warning(request, _("Rien à tester : ni serveur d'e-mails, ni destination de sauvegarde."))
         return redirect("reglages_verifications")
-    journaliser(request.user, _("Envois testés"), "")
+    journaliser(request.user, gettext_lazy("Envois testés"), "")
     if mail_configure():
         try:
             envoyer_compte("code", request.user.email, _("E-mail d'essai"), _("Cet e-mail confirme que l'envoi fonctionne."))

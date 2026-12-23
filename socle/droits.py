@@ -6,6 +6,7 @@ from django.contrib.auth.backends import ModelBackend
 from django.contrib.auth.models import Group, Permission
 from django.db.models import Q
 
+from .langues import langue_commune
 from .models import Instance, Journal, Utilisateur
 
 
@@ -96,6 +97,7 @@ def journaliser(acteur, action, cible, detail="", niveau=Journal.Niveau.INFO, mo
     seuil = Instance.objects.values_list("journal_niveau", flat=True).first()
     if seuil and niveau < seuil:
         return
-    Journal.objects.create(
-        acteur=str(acteur)[:300], action=action[:300], cible=str(cible)[:300], detail=detail, niveau=niveau, module=module
-    )
+    with langue_commune():
+        Journal.objects.create(
+            acteur=str(acteur)[:300], action=str(action)[:300], cible=str(cible)[:300], detail=str(detail), niveau=niveau, module=module
+        )

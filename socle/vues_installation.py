@@ -20,6 +20,7 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.crypto import constant_time_compare
+from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.cache import never_cache
@@ -30,6 +31,7 @@ from .apps import MAITRE, TECHNIQUE
 from .droits import journaliser
 from .forms import ServeurEmailForm
 from .fuseau import valides as fuseaux
+from .langues import traduire_depart
 from .models import Instance, Journal, ReglageEmail, Utilisateur
 from .vues_email import essayer
 
@@ -108,7 +110,7 @@ class OrganisationForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["nom", "fuseau"]
+        fields = ["nom", "langue", "fuseau"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -147,7 +149,10 @@ def compte(request):
             nouveau.set_password(form.cleaned_data["mot_de_passe1"])
             nouveau.save()
             nouveau.groups.add(*Group.objects.filter(name__in=[TECHNIQUE, MAITRE]))
-            journaliser(nouveau, _("Compte administrateur créé par l'assistant d'installation"), nouveau, niveau=Journal.Niveau.WARNING)
+            langue = get_language()  # celle du navigateur : la suite s'affiche dedans, et l'étape suivante permet d'en changer
+            Instance.objects.update(langue=langue)
+            traduire_depart(langue)
+            journaliser(nouveau, gettext_lazy("Compte administrateur créé par l'assistant d'installation"), nouveau, niveau=Journal.Niveau.WARNING)
         login(request, nouveau)  # nouvelle session
         request.session[SESSION] = [nouveau.pk, time.time()]
         return redirect("installation_organisation")
@@ -174,7 +179,8 @@ def reserve(vue):
 def organisation(request):
     form = OrganisationForm(request.POST or None, instance=Instance.objects.get())
     if form.is_valid():
-        form.save()
+        with transaction.atomic():
+            traduire_depart(form.save().langue)
         return redirect("installation_email")
     return page(request, 2, form, _("Le nom de l'organisation s'affiche en haut des pages et dans les e-mails."))
 

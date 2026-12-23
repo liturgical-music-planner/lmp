@@ -12,7 +12,7 @@ from socle.forms import ChampLangues, Pastilles, PastilleUnique
 from socle.models import Instance
 
 from .devine import devinettes
-from .langues import COURANTES, LANGUES
+from .langues import COURANTES, LANGUES, choix
 from .models import Chant, Etiquette, Moment, Partition, ProgrammePdf, Recueil, Reference, indispensables, retirer
 from .pdf import controler
 
@@ -70,7 +70,7 @@ class ChantForm(forms.ModelForm):
         for role, (tout, refrain, _couplets) in Chant.ROLES.items():
             self.fields[role].label = format_html('<span class="tout">{}</span><span class="refrain">{}</span>', tout, refrain)
         ancien = self.fields["langue"].prepare_value(self.initial.get("langue", ""))  # une langue d'une ancienne fiche reste
-        self.fields["langue"].choices += [(n, n) for n in ancien if n not in LANGUES]
+        self.fields["langue"].choices = [*choix(), *((n, n) for n in ancien if n not in LANGUES)]
         if not self.instance.pk:  # à la création seulement ; `socle.js` pré-coche, la personne corrige
             self.fields["titre"].widget.attrs["data-devine"] = json.dumps(devinettes(Moment.objects.all()))
         if bref:

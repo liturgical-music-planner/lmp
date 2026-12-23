@@ -14,12 +14,14 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.timezone import localdate, now
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 
 from planning.acces import trouver
 from planning.avis import avertir
 from planning.liturgie import ANTICIPEE, calendrier, choix, saison
 from planning.models import Exterieur, Office, Poste
 from socle.droits import journaliser
+from socle.langues import plus_tard
 from socle.models import Journal, Notification, Utilisateur
 
 from .models import Chant, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Temps, relier
@@ -198,7 +200,7 @@ def enregistrer(acces, acteur, lignes, version, publier):
     if change:
         niveau = Journal.Niveau.WARNING if programme.est_passe else Journal.Niveau.DEBUG
         detail = _("Avant : %(avant)s. Après : %(apres)s.") % {"avant": ecrire(anciennes), "apres": ecrire(lignes)}
-        journaliser(acces.titulaire, _("Modification : programme"), acces.office.resume(), detail, niveau, "repertoire")
+        journaliser(acces.titulaire, gettext_lazy("Modification : programme"), plus_tard(acces.office.resume), detail, niveau, "repertoire")
         programme.ligne_set.all().delete()
         for n, x in enumerate(lignes):
             x.programme, x.ordre = programme, n
@@ -208,9 +210,9 @@ def enregistrer(acces, acteur, lignes, version, publier):
     programme.version += 1
     programme.save()
     if programme.publie and not deja:
-        journaliser(acces.titulaire, _("Publication : programme"), acces.office.resume(), module="repertoire")
+        journaliser(acces.titulaire, gettext_lazy("Publication : programme"), plus_tard(acces.office.resume), module="repertoire")
     if programme.publie and (change or not deja) and not acces.pdf:
-        prevenir(acteur, acces.office, _("Programme des chants modifié : %s") if deja else _("Programme des chants publié : %s"))
+        prevenir(acteur, acces.office, gettext_lazy("Programme des chants modifié : %s") if deja else gettext_lazy("Programme des chants publié : %s"))
     return True
 
 

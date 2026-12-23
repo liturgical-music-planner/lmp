@@ -18,7 +18,7 @@ from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.utils.timezone import localdate, localtime, now
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_lazy as _lazy
+from django.utils.translation import gettext_lazy
 from django.views.decorators.http import require_POST
 
 from planning.models import Office, motif_blocage
@@ -27,6 +27,7 @@ from socle import donnees
 from socle.droits import journaliser, titulaires
 from socle.emails import a_confirmer_envoi, envoyer
 from socle.forms import PastilleUnique
+from socle.langues import langue_commune, plus_tard
 from socle.models import Instance, Lieu, Notification
 from socle.templatetags.socle import lien_externe
 from socle.views import droit, formulaire, ranger, retenir, supprimer
@@ -94,10 +95,10 @@ def jour_filtre(request, nom):
 
 VISIBLES = 5  # créneaux par jour avant « Voir plus »
 TYPES = [  # filtre du planning : ce qu'on y voit, cumulatif
-    ("office", _lazy("Offices")),
-    ("interne", _lazy("Réservations internes")),
-    ("publique", _lazy("Réservations publiques")),
-    ("entretien", _lazy("Entretiens")),
+    ("office", gettext_lazy("Offices")),
+    ("interne", gettext_lazy("Réservations internes")),
+    ("publique", gettext_lazy("Réservations publiques")),
+    ("entretien", gettext_lazy("Entretiens")),
 ]
 TYPES_URL = {"office": "office", "internal": "interne", "public": "publique", "maintenance": "entretien"}  # valeurs vues dans l'adresse
 URL_TYPES = {interne: url for url, interne in TYPES_URL.items()}
@@ -192,7 +193,7 @@ def demander(request, objet):
         messages.success(request, _("Demande envoyée : vous serez prévenu de la réponse."))
     else:  # un extérieur n'a pas de notifications : sa page montre l'état de sa demande
         messages.success(request, _("Demande envoyée : elle reste « en attente de réponse » sur cette page jusqu'à la décision."))
-    texte = _("%(personne)s demande un orgue : %(creneau)s") % {"personne": objet.titulaire, "creneau": objet}
+    texte = plus_tard(lambda: _("%(personne)s demande un orgue : %(creneau)s") % {"personne": objet.titulaire, "creneau": objet})
     prevenir(titulaires("orgues.gerer_orgues"), request.user, texte, "orgues_demandes", importante=True, echeance=objet.debut)
 
 
@@ -213,14 +214,15 @@ def reservation_creer(request):
         objet, instance = form.instance, Instance.objects.get()
         if entretien:
             objet.entretien, objet.personne, objet.nature = entretien, None, Reservation.Nature.ENTRETIEN
-            objet.groupe = str(entretien.facteur or _("Entretien"))
+            with langue_commune():
+                objet.groupe = str(entretien.facteur or _("Entretien"))
         verrouiller(pk=objet.orgue_id)
         objet.acceptee = gere(request.user) or instance.orgue_direct
         if ajouter(request, objet, instance, form):
             form.save()
             if objet.acceptee:
                 messages.success(request, _("Orgue réservé : %s") % objet)
-                prevenir([objet.personne], request.user, _("Un orgue est réservé pour vous : %s") % objet, "orgues", echeance=objet.debut)
+                prevenir([objet.personne], request.user, plus_tard(lambda: _("Un orgue est réservé pour vous : %s") % objet), "orgues", echeance=objet.debut)
             else:
                 demander(request, objet)
             return redirect(retour)
@@ -258,7 +260,7 @@ def orgues_demandes(request):
     return render(request, "orgues/demandes.html", contexte)
 
 
-TRAITEES = [(_lazy("Traitées : formulaire public"), True), (_lazy("Traitées : utilisateurs et extérieurs"), False)]
+TRAITEES = [(gettext_lazy("Traitées : formulaire public"), True), (gettext_lazy("Traitées : utilisateurs et extérieurs"), False)]
 PAR_BLOC = 50
 
 
@@ -283,7 +285,7 @@ def prevenir_par_mail(request, reservation, cle, valeurs, decision):
     def agir():
         if request.POST.get("envoi") == "0" and reservation.email:  # décidé sans envoyer : la gestion prévient elle-même
             rappeler_contact(request, reservation, decision)
-        elif reservation.email and envoyer(cle, reservation.email, valeurs):
+        elif reservation.email and envoyer(cle, reservation.email, valeurs, reservation.langue):
             messages.success(request, _("Réponse envoyée par e-mail à %s.") % reservation.email)
         else:
             rappeler_contact(request, reservation, decision, echec=bool(reservation.email))
@@ -292,7 +294,8 @@ def prevenir_par_mail(request, reservation, cle, valeurs, decision):
 
 
 def valeurs_mail(r):
-    return {"orgue": str(r.orgue), "creneau": r.creneau, "usage": r.usage, "consignes": r.orgue.consignes}
+    """Composées à l'envoi, dans la langue du demandeur."""
+    return {"orgue": str(r.orgue), "creneau": plus_tard(lambda: r.creneau), "usage": plus_tard(lambda: r.usage), "consignes": r.orgue.consignes}
 
 
 def reduire(reservation, donnees):
@@ -333,13 +336,13 @@ def reservation_traiter(request, pk):
         if not reduire(objet, request.POST):
             messages.error(request, _("Horaires refusés : ils doivent rester dans ceux demandés (%s).") % demande)
         elif ajouter(request, objet, Instance.objects.get()):
-            texte = _("Votre réservation d'orgue est acceptée : %s") % objet
+            texte = plus_tard(lambda: _("Votre réservation d'orgue est acceptée : %s") % objet + (f". {objet.suivi}" if reduite else ""))
             reduite = demande != f"{localtime(objet.debut):%H:%M} – {localtime(objet.fin):%H:%M}"
             if reduite:
-                objet.suivi = _("Horaires réduits, vous aviez demandé %s.") % demande
-                if motif:
-                    objet.suivi = f"{objet.suivi} {_('Motif : %s') % motif}"[:300]
-                texte += f". {objet.suivi}"
+                with langue_commune():
+                    objet.suivi = _("Horaires réduits, vous aviez demandé %s.") % demande
+                    if motif:
+                        objet.suivi = f"{objet.suivi} {_('Motif : %s') % motif}"[:300]
             objet.acceptee, objet.traitee_le = True, now()
             objet.save(update_fields=["acceptee", "debut", "fin", "suivi", "traitee_le"])
             prevenir([objet.personne], request.user, texte, "orgues", echeance=objet.debut)
@@ -350,16 +353,14 @@ def reservation_traiter(request, pk):
             else:
                 prevenir_par_mail(request, objet, "orgue_acceptee", valeurs, _("Demande acceptée : %s") % objet.creneau)
     else:
-        texte = _("Votre demande d'orgue est refusée : %s") % objet
-        if motif:
-            texte += ". " + _("Motif : %s") % motif
+        texte = plus_tard(lambda: _("Votre demande d'orgue est refusée : %s") % objet + (". " + _("Motif : %s") % motif if motif else ""))
         objet.refusee, objet.suivi, objet.traitee_le = True, motif, now()
         objet.save(update_fields=["refusee", "suivi", "traitee_le"])
         prevenir([objet.personne], request.user, texte, "orgues", importante=True, echeance=objet.debut)
         decision = _("Demande refusée") + (". " + _("Motif : %s") % motif if motif else "")
         valeurs = valeurs_mail(objet) | {"motif": motif}
         if objet.publique and objet.motif and not Usage.objects.filter(nom=objet.motif).exists():
-            valeurs["usage"] = objet.get_nature_display()  # texte libre d'un inconnu, peut-être écrit pour un tiers
+            valeurs["usage"] = plus_tard(objet.get_nature_display)  # texte libre d'un inconnu, peut-être écrit pour un tiers
         prevenir_par_mail(request, objet, "orgue_refusee", valeurs, decision)
     return redirect(request.session.get("retour") or "orgues_demandes")
 
@@ -417,14 +418,14 @@ def reservation_modifier(request, pk):
                     ancien = str(avant) if avant.orgue_id != objet.orgue_id else avant.creneau
                     decision = _("Réservation déplacée : %(creneau)s (elle était : %(ancien)s)") % {"creneau": objet.creneau, "ancien": ancien}
                     if objet.acceptee:  # en attente, l'e-mail laisserait croire à un accord
-                        prevenir_par_mail(request, objet, "orgue_deplacee", valeurs_mail(objet) | {"ancien": ancien}, decision)
+                        prevenir_par_mail(request, objet, "orgue_deplacee", valeurs_mail(objet) | {"ancien": plus_tard(lambda: str(avant) if avant.orgue_id != objet.orgue_id else avant.creneau)}, decision)
                     else:
                         rappeler_contact(request, objet, decision)
             if avant.personne_id != objet.personne_id:
-                prevenir([avant.personne], request.user, _("Votre réservation d'orgue est annulée : %s") % avant, "orgues", importante=True, echeance=avant.debut)
-                prevenir([objet.personne], request.user, _("Un orgue est réservé pour vous : %s") % objet, "orgues", echeance=objet.debut)
+                prevenir([avant.personne], request.user, plus_tard(lambda: _("Votre réservation d'orgue est annulée : %s") % avant), "orgues", importante=True, echeance=avant.debut)
+                prevenir([objet.personne], request.user, plus_tard(lambda: _("Un orgue est réservé pour vous : %s") % objet), "orgues", echeance=objet.debut)
             elif form.has_changed():
-                prevenir([objet.personne], request.user, _("Votre réservation d'orgue est modifiée : %s") % objet, "orgues", importante=True, echeance=objet.debut)
+                prevenir([objet.personne], request.user, plus_tard(lambda: _("Votre réservation d'orgue est modifiée : %s") % objet), "orgues", importante=True, echeance=objet.debut)
             return redirect("reservation", pk)
     return formulaire(request, form, _("Modifier la réservation"), reverse("reservation", args=[pk]))
 
@@ -436,7 +437,7 @@ def reservation_annuler(request, pk):
         verrouiller(pk=objet.orgue_id)  # une modification en cours la recréerait
         objet = reservation_permise(request, pk)
     if request.method == "POST" and not objet.est_passe:
-        prevenir([objet.personne], request.user, _("Votre réservation d'orgue est annulée : %s") % objet, "orgues", importante=True, echeance=objet.debut)
+        prevenir([objet.personne], request.user, plus_tard(lambda: _("Votre réservation d'orgue est annulée : %s") % objet), "orgues", importante=True, echeance=objet.debut)
     pk, ouverte = objet.pk, request.method == "POST" and not objet.est_passe and gere(request.user)
     reponse = supprimer(request, objet, request.session.get("retour") or "orgues")
     if ouverte and not Reservation.objects.filter(pk=pk).exists():  # seulement une fois supprimée
@@ -488,7 +489,7 @@ def reservation_effacer(request, pk):
     form = EffacerDemandeurForm(request.POST if request.method == "POST" else None, siennes=siennes)
     if form.is_valid():
         n = effacer_demandeur(form.cleaned_data["reservations"])
-        journaliser(request.user, _("Données personnelles effacées : demandeur d'orgue"), objet, _("%d réservation(s)") % n, module="orgues")
+        journaliser(request.user, gettext_lazy("Données personnelles effacées : demandeur d'orgue"), objet, gettext_lazy("%d réservation(s)") % n, module="orgues")
         messages.success(request, _("Données du demandeur effacées sur %d réservation(s).") % n)
         return redirect("orgues_demandes")
     total = siennes.count()
@@ -759,7 +760,7 @@ def signalement_creer(request):
     if form.is_valid():
         form.instance.precisions = precisions.resumer(choix)
         objet = form.save()
-        texte = _("%(personne)s signale : %(objet)s") % {"personne": request.user, "objet": objet}
+        texte = plus_tard(lambda: _("%(personne)s signale : %(objet)s") % {"personne": request.user, "objet": objet})
         prevenir(titulaires("orgues.gerer_orgues"), request.user, texte, "signalements", importante=True)
         messages.success(request, _("Signalement envoyé : vous serez prévenu de la suite."))
         return redirect("signalements")
@@ -837,7 +838,7 @@ def signalement_suivre(request, pk):
         if form.has_changed():
             objet.rattaches.update(etat=objet.etat, archive=objet.archive)
             Signalement.dater_reglement(objet.rattaches.all())
-            texte = _("Votre signalement est suivi : %(objet)s (%(etat)s)") % {"objet": objet, "etat": objet.get_etat_display()}
+            texte = plus_tard(lambda: _("Votre signalement est suivi : %(objet)s (%(etat)s)") % {"objet": objet, "etat": objet.get_etat_display()})
             prevenir({objet.auteur, *(r.auteur for r in objet.rattaches.select_related("auteur"))}, request.user, texte, "signalements")
         return redirect("signalements")
     candidats = Signalement.objects.filter(orgue=objet.orgue, principal=None).exclude(pk=pk).select_related("orgue")

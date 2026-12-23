@@ -1,5 +1,5 @@
 {% load i18n %}<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
+{% get_current_language as LANGUAGE_CODE %}<html lang="{{ LANGUAGE_CODE }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
 <style>
 @media (prefers-color-scheme: dark) {
   .fond { background: #1b1f1f !important; } .carte { background: #262b2b !important; } .texte, .texte a { color: #e8ecec !important; }

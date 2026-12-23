@@ -16,7 +16,7 @@
 <section class="carte"><h2>{% translate "Fiche" %}</h2><dl class="infos">
 {% for role, nom in chant.credits %}<dt>{{ role }}</dt><dd>{{ nom }}</dd>
 {% endfor %}{% if chant.cote %}<dt>{% translate "Cote" %}</dt><dd>{{ chant.cote }}</dd>{% endif %}
-{% if chant.langue %}<dt>{% translate "Langue" %}</dt><dd>{{ chant.langue }}</dd>{% endif %}
+{% if chant.langue %}<dt>{% translate "Langue" %}</dt><dd>{{ chant.langues_affichees }}</dd>{% endif %}
 {% if references %}<dt>{% translate "Recueils" %}</dt><dd>{% for r in references %}<a href="{% url 'recueil' r.recueil_id %}" title="{{ r.recueil }}">{{ r }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
 {% if chant.moments.all %}<dt>{% translate "Moments" %}</dt><dd>{{ chant.moments.all|join:", " }}</dd>{% endif %}
 {% if chant.temps.all %}<dt>{% translate "Temps" %}</dt><dd>{{ chant.temps.all|join:", " }}</dd>{% endif %}

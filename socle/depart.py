@@ -12,6 +12,7 @@ from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.utils.translation import gettext as _
 
+from .langues import langue_commune
 from .models import Utilisateur
 
 FOURNISSEURS = []
@@ -28,6 +29,7 @@ def ancien():
     return _("Ancien membre")
 
 
+@langue_commune()
 def anonymiser(personne):
     """Tout ou rien. Les verrous (soi-même, droits supérieurs, dernier administrateur) sont aux vues."""
     for module in MODULES:

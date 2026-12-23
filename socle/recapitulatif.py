@@ -12,6 +12,7 @@ from django.utils.timezone import localdate, now
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 
+from .langues import plus_tard
 from .models import Instance, Notification, Utilisateur
 
 MAX_LIGNES = 8  # au-delà : « et x autres »
@@ -40,5 +41,5 @@ def envoyer():
         )
         textes = changements.order_by("texte").values_list("texte", flat=True).distinct()  # un même texte reçu deux fois ne compte qu'une fois
         if total := textes.count():
-            avis.append(Notification(destinataire=personne, texte=texte(list(textes[:MAX_LIGNES]), total), lien=reverse("accueil"), genre=Notification.Genre.RECAP))
+            avis.append(Notification(destinataire=personne, texte=plus_tard(lambda t=list(textes[:MAX_LIGNES]), n=total: texte(t, n)), lien=reverse("accueil"), genre=Notification.Genre.RECAP))
     Notification.objects.envoyer(avis)

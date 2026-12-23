@@ -1,4 +1,4 @@
-"""Fuseau horaire de l'instance : réglé en base, activé pour chaque page et chaque commande."""
+"""Fuseau horaire de l'instance : réglé en base, activé pour chaque page et chaque commande, avec la langue de l'instance."""
 
 import logging
 from contextlib import contextmanager
@@ -29,9 +29,11 @@ def du_env():
 @contextmanager
 def fuseau_de_l_instance():
     """Aussi utilisable en décorateur, pour ce qui tourne hors d'une requête."""
+    from .langues import activer_instance
     from .models import Instance
 
-    with timezone.override(Instance.objects.values_list("fuseau", flat=True).first()):
+    fuseau, langue = Instance.objects.values_list("fuseau", "langue").first() or (None, None)
+    with timezone.override(fuseau), activer_instance(langue):
         yield
 
 

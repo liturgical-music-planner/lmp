@@ -26,6 +26,7 @@ from .droits import journaliser
 from .emails import mail_configure
 from .forms import ConnexionForm, PastilleUnique
 from .chiffrement import chiffrer, dechiffrer
+from .langues import plus_tard
 from .models import Instance, Journal, SecondFacteur, Utilisateur
 from .views import compte_gerable, droit, formulaire
 
@@ -136,7 +137,7 @@ def verification(request):
             login(request, compte, backend=settings.AUTHENTICATION_BACKENDS[0])
             if resultat == "secours":
                 restants = len(sf.secours)
-                journaliser(compte, _("Code de secours utilisé"), compte, _("%d restant(s)") % restants, ALERTE)
+                journaliser(compte, gettext_lazy("Code de secours utilisé"), compte, gettext_lazy("%d restant(s)") % restants, ALERTE)
                 messages.warning(request, _("Code de secours utilisé : il vous en reste %d.") % restants)
             suivant = etat["next"]
             if not url_has_allowed_host_and_scheme(suivant, {request.get_host()}, request.is_secure()):
@@ -235,20 +236,20 @@ def enregistrer(request, etat, pas):
         else:
             sf.email, sf.email_depuis = True, timezone.now()
         sf.save(update_fields=["secret", "dernier_pas", "email", "application_depuis", "application_nom", "email_depuis"])
-        action = _("Moyen de double authentification changé") if application and etat.get("remplace") else _("Moyen de double authentification ajouté")
+        action = gettext_lazy("Moyen de double authentification changé") if application and etat.get("remplace") else gettext_lazy("Moyen de double authentification ajouté")
     else:
         clairs, empreintes = da.secours_neufs()
         SecondFacteur.objects.create(
             utilisateur=request.user, email=not application, secret=etat.get("secret", ""), dernier_pas=pas or 0, secours=empreintes, jeton=secrets.token_hex(16),
             email_depuis=None if application else timezone.now(), application_depuis=timezone.now() if application else None,
         )
-        action = _("Double authentification activée")
+        action = gettext_lazy("Double authentification activée")
     sf = du_compte(request)  # le rappel (et le délai) ne s'effacent que si le compte est en règle ; sinon, aucun nouveau délai
     if da.en_regle(request.user, Instance.objects.get().double_auth, sf.email, sf.application):
         request.double_auth_limite = None  # plus de rappel sur le kit, qui s'imprime
     moyen = SecondFacteur.Moyen(etat["moyen"]).label
     journaliser(request.user, action, request.user, moyen, INFO)
-    da.avertir(request.user, _("%s.") % action)
+    da.avertir(request.user, plus_tard(lambda: _("%s.") % action))
     da.fermer_autres_sessions(request)
     return clairs
 
@@ -270,7 +271,7 @@ def codes(request):
     sf = neuf(request)
     sf.secours, sf.jeton = empreintes, secrets.token_hex(16)  # les anciens codes et appareils cessent de servir
     sf.save(update_fields=["secours", "jeton"])
-    journaliser(request.user, _("Codes de secours régénérés"), request.user, niveau=INFO)
+    journaliser(request.user, gettext_lazy("Codes de secours régénérés"), request.user, niveau=INFO)
     da.avertir(request.user, _("Vos codes de secours ont été régénérés."))
     return kit(request, clairs)
 
@@ -295,12 +296,12 @@ def desactiver(request, moyen):
         if not application:
             sf.application_depuis, sf.application_nom = None, ""
         sf.save(update_fields=["email", "secret", "email_depuis", "application_depuis", "application_nom"])
-        journaliser(request.user, _("Moyen de double authentification retiré"), request.user, nom, ALERTE)
+        journaliser(request.user, gettext_lazy("Moyen de double authentification retiré"), request.user, nom, ALERTE)
         da.avertir(request.user, _("Un moyen de double authentification a été retiré : %s.") % nom)
         messages.success(request, _("Moyen retiré."))
     else:
         sf.delete()
-        journaliser(request.user, _("Double authentification désactivée"), request.user, niveau=ALERTE)
+        journaliser(request.user, gettext_lazy("Double authentification désactivée"), request.user, niveau=ALERTE)
         da.avertir(request.user, _("Votre double authentification a été désactivée."))
         messages.success(request, _("Double authentification désactivée."))
     return redirect("double_auth")
@@ -323,7 +324,7 @@ def oublier(request):
         sf.jeton = secrets.token_hex(16)
         sf.save(update_fields=["jeton"])
         da.fermer_autres_sessions(request)
-        journaliser(request.user, _("Appareils mémorisés oubliés"), request.user, niveau=INFO)
+        journaliser(request.user, gettext_lazy("Appareils mémorisés oubliés"), request.user, niveau=INFO)
         messages.success(request, _("Tous vos appareils sont oubliés et vos autres sessions fermées : un code sera redemandé à la prochaine connexion."))
     return redirect("double_auth")
 
@@ -340,7 +341,7 @@ def retirer(request, pk):
     sf = get_object_or_404(SecondFacteur, utilisateur=cible)
     sf.delete()
     da.lever(cible)
-    journaliser(request.user, _("Double authentification retirée"), cible, niveau=ALERTE)
-    da.avertir(cible, _("Un administrateur a retiré votre double authentification."))
+    journaliser(request.user, gettext_lazy("Double authentification retirée"), cible, niveau=ALERTE)
+    da.avertir(cible, gettext_lazy("Un administrateur a retiré votre double authentification."))
     messages.success(request, _("Double authentification retirée. Envoyez-lui un nouveau lien d'accès avec le bouton « Lien d'accès » : il choisira un nouveau mot de passe."))
     return redirect("utilisateurs")

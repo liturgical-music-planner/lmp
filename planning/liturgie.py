@@ -9,9 +9,13 @@ from copy import copy
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
+from django.utils.translation import get_language, pgettext
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop as N
 
-from .calendrier_base import modifiee
+from socle.langues import CODES, activer_instance, langue_commune
+
+from .calendrier_base import modifiee, nom_francais
 from .models import Celebration, JourAelf
 
 Rang, Regle, Couleur = Celebration.Rang, Celebration.Regle, Celebration.Couleur
@@ -108,6 +112,14 @@ def date_dans(celebration, annee):
     return dimanche_avant(jour + jours(6)) if celebration.regle == Regle.DIMANCHE else jour
 
 
+def anglais(n):
+    """« 2nd », « 23rd » : aucun modèle à traduire ne suffit. Vide dans les autres langues."""
+    if get_language() != "en":
+        return ""
+    return f"{n}{'th' if n % 100 in (11, 12, 13) else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+@langue_commune()  # comme les célébrations en base : tous voient, cherchent et comparent les mêmes noms
 def temporal(jour):
     """Le jour sans ses fêtes : dimanche, férie, Semaine sainte…"""
     annee = jour.year
@@ -120,8 +132,10 @@ def temporal(jour):
 
     def semaine_de(n, dimanche_de, semaine_du, couleur, fort, faible):
         if dimanche:
-            return rendre(_(dimanche_de) % (_("1er") if n == 1 else _("%de") % n), couleur, fort)
-        return rendre(f"{semaine} {_(semaine_du) % (_('1re') if n == 1 else _('%de') % n)}", couleur, faible)
+            rang = pgettext("dimanche", "1er") if n == 1 else pgettext("dimanche", "%de") % n
+            return rendre(_(dimanche_de) % (anglais(n) or rang), couleur, fort)
+        rang = pgettext("semaine", "1re") if n == 1 else pgettext("semaine", "%de") % n
+        return rendre(f"{semaine} {_(semaine_du) % (anglais(n) or rang)}", couleur, faible)
 
     ecart = (jour - pq).days
     if jour >= date(annee, 12, 25):
@@ -133,7 +147,7 @@ def temporal(jour):
         if jour >= date(annee, 12, 17) and not dimanche:
             return rendre(_("%(semaine)s %(jour)d décembre") % {"semaine": semaine, "jour": jour.day}, Couleur.VIOLET, FERIE_FORTE)
         couleur = Couleur.ROSE if dimanche and n == 3 else Couleur.VIOLET
-        return semaine_de(n, "%s dimanche de l'Avent", "de la %s semaine de l'Avent", couleur, GRAND_JOUR, FERIE)
+        return semaine_de(n, N("%s dimanche de l'Avent"), N("de la %s semaine de l'Avent"), couleur, GRAND_JOUR, FERIE)
     if jour <= bt:
         if dimanche:
             return rendre(_("2e dimanche après la Nativité"), Couleur.BLANC, DIMANCHE)
@@ -145,7 +159,7 @@ def temporal(jour):
     if -42 <= ecart < -7:
         n = (ecart + 42) // 7 + 1
         couleur = Couleur.ROSE if dimanche and n == 4 else Couleur.VIOLET
-        return semaine_de(n, "%s dimanche de Carême", "de la %s semaine de Carême", couleur, GRAND_JOUR, FERIE_FORTE)
+        return semaine_de(n, N("%s dimanche de Carême"), N("de la %s semaine de Carême"), couleur, GRAND_JOUR, FERIE_FORTE)
     if ecart == -7:
         return rendre(_("Dimanche des Rameaux et de la Passion"), Couleur.ROUGE, GRAND_JOUR)
     if -7 < ecart < 0:
@@ -157,7 +171,7 @@ def temporal(jour):
         return rendre(_("%s dans l'octave de Pâques") % semaine, Couleur.BLANC, GRAND_JOUR)
     if 7 <= ecart < 49:
         n = ecart // 7 + 1
-        return semaine_de(n, "%s dimanche de Pâques", "de la %s semaine de Pâques", Couleur.BLANC, GRAND_JOUR, FERIE)
+        return semaine_de(n, N("%s dimanche de Pâques"), N("de la %s semaine de Pâques"), Couleur.BLANC, GRAND_JOUR, FERIE)
     if ecart == 49:
         return rendre(_("Dimanche de la Pentecôte"), Couleur.ROUGE, GRAND_JOUR)
     # Avant le Carême on compte depuis le Baptême ; après la Pentecôte, à rebours depuis l'Avent (34e semaine).
@@ -166,8 +180,26 @@ def temporal(jour):
     else:
         n = 34 - (av - jours(7) - dimanche_avant(jour)).days // 7
     return semaine_de(
-        n, "%s dimanche du temps ordinaire", "de la %s semaine du temps ordinaire", Couleur.VERT, DIMANCHE, FERIE
+        n, N("%s dimanche du temps ordinaire"), N("de la %s semaine du temps ordinaire"), Couleur.VERT, DIMANCHE, FERIE
     )
+
+
+def annees():
+    """Les années des lectures, telles que `Jour.annee` les donne."""
+    return [*(_("année %s") % lettre for lettre in "ABC"), _("année paire"), _("année impaire")]
+
+
+@langue_commune()
+def noms_du_jour(j):
+    """Nom du jour, sans puis avec l'année, dans chaque langue : un recueil garde celle où il a été rempli."""
+    noms = {j.nom, f"{j.nom}, {j.annee}"}
+    n = annees().index(j.annee) if j.annee else None
+    du_temps = not j.celebration and temporal(j.date).nom == j.nom
+    for code in CODES:
+        with activer_instance(code):
+            nom = temporal(j.date).nom if du_temps else _(nom_francais(j.celebration)) if j.celebration else j.nom
+            noms |= {nom} if n is None else {nom, f"{nom}, {annees()[n]}"}
+    return noms
 
 
 def saison(jour):
@@ -187,6 +219,7 @@ def preseance(celebration):
     return PRESEANCE[celebration.rang]
 
 
+@langue_commune()
 def calendrier_annuel(annee, celebrations):
     """Tous les jours de l'année civile, avec la célébration retenue pour chacun."""
     debut = date(annee, 1, 1)
@@ -327,6 +360,7 @@ def anticipee_par_defaut(j, demain):
     return demain.preseance < j.preseance or (dimanche and demain.preseance == j.preseance)
 
 
+@langue_commune()
 def choix(j, demain):
     """Célébrations possibles ce jour-là : clé enregistrée sur l'office -> jour liturgique célébré."""
 

@@ -44,9 +44,11 @@ from django.urls import reverse
 from django.utils.crypto import salted_hmac
 from django.utils.timezone import localdate, localtime, now
 from django.utils.translation import gettext as _
+from django.utils.translation import override
 
 from .chiffrement import chiffrer, dechiffrer
 from .emails import envoyer_compte, mail_configure
+from .langues import langue_de, plus_tard
 from .models import EmplacementSauvegarde, Notification, ReglageSauvegarde, Utilisateur
 
 MAGIE = b"MUSAUV1\n"
@@ -406,14 +408,15 @@ def _noter_echecs(echecs):
     if deja_prevenus:
         return
     administrateurs = list(Utilisateur.objects.filter(is_superuser=True, is_active=True))
-    texte, lien = _("La sauvegarde a échoué : %s") % _resume(echecs), reverse("reglages_sauvegardes")
+    texte, lien = plus_tard(lambda: _("La sauvegarde a échoué : %s") % _resume(echecs)), reverse("reglages_sauvegardes")
     # Genre vide : aucun réglage du profil ne fait taire cet avis.
     Notification.objects.envoyer(Notification(destinataire=p, texte=texte, lien=lien, genre="", importante=True) for p in administrateurs)
     if mail_configure():
         adresse = settings.URL_PUBLIQUE + lien
         for p in administrateurs:
             try:
-                envoyer_compte("code", p.email, _("Sauvegarde en échec"), f"{texte}\n\n{adresse}", adresse, _("Voir les sauvegardes"))
+                with override(langue_de(p)):
+                    envoyer_compte("code", p.email, _("Sauvegarde en échec"), f"{texte}\n\n{adresse}", adresse, _("Voir les sauvegardes"))
             except OSError as e:
                 logging.getLogger(__name__).error("Avis d'échec de sauvegarde non envoyé (%s)", type(e).__name__)
 

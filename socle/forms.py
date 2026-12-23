@@ -16,6 +16,7 @@ from django.urls import reverse
 from django.utils.crypto import get_random_string
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
+from django.utils.translation import override
 from PIL import Image
 
 from . import debit, demo, donnees
@@ -23,6 +24,7 @@ from .confirmations import ACTIONS
 from .droits import catalogue, code, dernier_administrateur, droits, journaliser, par_categorie
 from .emails import CHOIX, CONFIRMABLES, ETATS, GROUPES, HTML_MAX, LIENS_MAX, MODELES, ORANGE, ORIGINE, PIED_MAX, ROUGE, VERT, action, actuel, envoyer_compte, lien_valide, mail_configure, permises, reglages, variables_inconnues, verifier_html
 from .fuseau import valides as fuseaux
+from .langues import langue_de, langue_instance
 from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Niveau, Notification, ReglageEmail, Semaine, Utilisateur
 
 
@@ -114,7 +116,7 @@ class ConnexionForm(AuthenticationForm):
             if cache.incr(cle) == ESSAIS_MAX and not settings.DEMO:  # démo : rien au journal
                 detail = _("%d mots de passe refusés de suite") % ESSAIS_MAX
                 email = self.cleaned_data.get("username", "")
-                journaliser(_("Sans compte"), _("Connexion bloquée quelques minutes"), email, detail, Niveau.CRITICAL)
+                journaliser(gettext_lazy("Sans compte"), gettext_lazy("Connexion bloquée quelques minutes"), email, detail, Niveau.CRITICAL)
             raise
         if self.get_user():  # sans mot de passe saisi, Django ne vérifie rien : ce n'est pas une réussite
             cache.delete(cle)
@@ -127,8 +129,9 @@ class OubliForm(PasswordResetForm):
     def send_mail(self, sujet, gabarit, contexte, from_email, to_email, html_email_template_name=None):
         chemin = reverse("password_reset_confirm", kwargs={"uidb64": contexte["uid"], "token": contexte["token"]})
         lien = f"{contexte['protocol']}://{contexte['domain']}{chemin}"
-        sujet = "".join(loader.render_to_string(sujet, contexte).splitlines())
-        envoyer_compte("oubli", to_email, sujet, loader.render_to_string(gabarit, contexte), lien, _("Choisir mon mot de passe"))
+        with override(langue_de(contexte["user"])):
+            sujet = "".join(loader.render_to_string(sujet, contexte).splitlines())
+            envoyer_compte("oubli", to_email, sujet, loader.render_to_string(gabarit, contexte), lien, _("Choisir mon mot de passe"))
 
 
 class ProfilForm(forms.ModelForm):
@@ -142,12 +145,13 @@ class ProfilForm(forms.ModelForm):
 
     class Meta:
         model = Utilisateur
-        fields = ["prenom", "nom", "telephone", "telephone_pro", "debut_semaine", "urgentes"]
+        fields = ["prenom", "nom", "telephone", "telephone_pro", "langue", "debut_semaine", "urgentes"]
         widgets = {"debut_semaine": PastilleUnique}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["debut_semaine"].choices = Semaine.choices  # sans choix vide
+        self.fields["langue"].choices = [("", _("Celle de l'instance (%s)") % dict(settings.LANGUAGES)[langue_instance()]), *settings.LANGUAGES]
         self.fields["urgentes"].label_suffix = ""
         self.initial["notifications"] = [g for g in Notification.Genre.values if g not in self.instance.sans_notifications]
 
@@ -311,7 +315,7 @@ class GeneralForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "fuseau", "langues_offices", "langue_unique", "zone_aelf", "aelf_auto", "verifier_version", "double_auth", "journal_niveau", *CONSERVATION]
+        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "langue", "fuseau", "langues_offices", "langue_unique", "zone_aelf", "aelf_auto", "verifier_version", "double_auth", "journal_niveau", *CONSERVATION]
         widgets = {n: PastilleUnique for n in ("tri_personnes", "debut_semaine", "ecrire_champ", "double_auth", "journal_niveau")}
         help_texts = {**{c: gettext_lazy("En jours ; 0 : ne jamais effacer.") for c in CONSERVATION}, "copie_debug": gettext_lazy("Débogage : reçoit en copie cachée les e-mails d'orgue (jamais ceux de compte : codes, liens, mot de passe). Vide : aucune.")}
 

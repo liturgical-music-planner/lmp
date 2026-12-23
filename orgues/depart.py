@@ -1,4 +1,5 @@
 from socle.depart import fournisseur
+from socle.langues import langue_commune
 from socle.models import Utilisateur
 
 from .effacement import EFFACE, UTILISATEUR_EFFACE
@@ -14,4 +15,5 @@ def orgues(personne):
     if isinstance(personne, Utilisateur):
         propres = Signalement.objects.filter(auteur=personne)
         effacer_signalements(propres)  # nom et photos
-        propres.update(texte=UTILISATEUR_EFFACE, notes="", precisions=[])
+        with langue_commune():
+            propres.update(texte=str(UTILISATEUR_EFFACE), notes="", precisions=[])

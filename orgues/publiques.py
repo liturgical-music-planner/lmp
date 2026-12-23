@@ -13,6 +13,7 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.timezone import now
+from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 
@@ -21,6 +22,7 @@ from planning.models import Exterieur
 from socle import debit
 from socle.droits import titulaires
 from socle.emails import envoyer, mail_configure
+from socle.langues import plus_tard
 from socle.models import Instance
 
 from . import precisions
@@ -95,9 +97,9 @@ def signaler_lien(request, jeton):
             form.instance.precisions = resume
             form.instance.principal = next((s for s in connus if str(s.pk) == meme), None)
             objet = form.save()
-            texte = _("Un signalement arrive de la page publique : %s") % objet
+            texte = plus_tard(lambda: _("Un signalement arrive de la page publique : %s") % objet)
             if objet.principal:
-                texte = _("Un signalement arrive de la page publique, rattaché à un problème connu : %s") % objet
+                texte = plus_tard(lambda: _("Un signalement arrive de la page publique, rattaché à un problème connu : %s") % objet)
             prevenir(titulaires("orgues.gerer_orgues"), None, texte, "signalements", importante=True)
             return sans_index(redirect(f"{request.path}?thanks=1"))
     contexte |= {"form": form, "choix": choix, "ouvert": bool(precisions.resumer(choix))}
@@ -126,12 +128,13 @@ def demander_orgue(request):
         elif attente.filter(email__iexact=objet.email).count() >= PAR_ADRESSE:
             form.add_error("email", _("Trois demandes attendent déjà une réponse à cette adresse. Attendez-la avant d'en envoyer une autre."))
         elif ajouter(request, objet, instance, form):
+            objet.langue = get_language()
             form.save()
             # Rien de tapé par l'inconnu dans l'accusé : il ferait écrire à un tiers.
             usage = form.usages.get(form.cleaned_data["pour"], _("Autre"))
             valeurs = {"orgue": str(objet.orgue), "creneau": objet.creneau, "usage": usage}
-            transaction.on_commit(lambda: envoyer("orgue_recue", objet.email, valeurs))
-            texte = _("Demande d'orgue par le formulaire public : %s") % objet  # sans le nom : il survivrait à son effacement
+            transaction.on_commit(lambda: envoyer("orgue_recue", objet.email, valeurs, objet.langue))
+            texte = plus_tard(lambda: _("Demande d'orgue par le formulaire public : %s") % objet)  # sans le nom : il survivrait à son effacement
             prevenir(titulaires("orgues.gerer_orgues"), None, texte, "orgues_demandes", importante=True, echeance=objet.debut)
             return sans_index(redirect(f"{request.path}?thanks=1"))
     return sans_index(render(request, "orgues/demander_public.html", contexte | {"form": form}))
@@ -186,7 +189,7 @@ def annuler_orgue_lien(request, jeton):
         verrouiller(pk=objet.orgue_id)  # une décision de la gestion en cours la changerait
         objet = reservations.first()
     if objet:
-        texte = _("%(personne)s annule sa réservation d'orgue : %(creneau)s") % {"personne": exterieur, "creneau": objet}
+        texte = plus_tard(lambda: _("%(personne)s annule sa réservation d'orgue : %(creneau)s") % {"personne": exterieur, "creneau": objet})
         objet.delete()
         prevenir(titulaires("orgues.gerer_orgues"), None, texte, "orgues_demandes", echeance=objet.debut)
         messages.success(request, _("Créneau annulé."))

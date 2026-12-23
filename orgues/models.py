@@ -86,7 +86,7 @@ class Usage(Ordonnee):
         return self.nom
 
 
-EFFACE = "(effacé)"  # remplace un nom effacé ; marque aussi ce qui est déjà fait : l'effacement reste idempotent
+EFFACE = N("(effacé)")  # remplace un nom effacé ; marque aussi ce qui est déjà fait : l'effacement reste idempotent
 
 
 def empreinte_email(email):
@@ -125,6 +125,7 @@ class Reservation(models.Model):
     acceptee = models.BooleanField(default=False)
     refusee = models.BooleanField(_("refusée"), default=False, editable=False)  # le motif est dans `suivi`
     publique = models.BooleanField(default=False, editable=False)  # venue du formulaire public
+    langue = models.CharField(max_length=5, blank=True, editable=False)  # celle du demandeur sur ce formulaire, pour lui répondre ; vide : celle de l'instance
     accord_le = models.DateTimeField(null=True, editable=False)  # accord donné sur le formulaire public
     entretien = models.ForeignKey("Entretien", models.CASCADE, null=True, editable=False)  # créneau bloqué pour un entretien
     traitee_le = models.DateTimeField(null=True, editable=False)  # accord ou refus de la gestion
@@ -203,7 +204,7 @@ class Reservation(models.Model):
 
     @property
     def titulaire(self):
-        return self.personne or self.exterieur or self.groupe
+        return self.personne or self.exterieur or (_(EFFACE) if self.groupe == EFFACE else self.groupe)
 
     def clean(self):
         if self.debut and self.fin and self.fin <= self.debut:

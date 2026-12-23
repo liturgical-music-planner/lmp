@@ -7,15 +7,16 @@ from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 
 from socle.donnees import effacement, regle
+from socle.langues import dans_chaque_langue
 from socle.models import Notification
 
 from .models import EFFACE, Photo, Reservation, Signalement
 
-regle("orgue_refusee", "Demande d'orgue refusée : effacée après", 3)
-regle("orgue_sans_reponse", "Demande d'orgue sans réponse : effacée après le créneau", 3)
-regle("orgue_coordonnees", "Demande acceptée ou réservation saisie par la gestion : e-mail, téléphone et note effacés après la dernière réservation acceptée (passée ou à venir) avec le même e-mail", 3)
-regle("orgue_nom", "Demande acceptée ou réservation saisie par la gestion : nom, et code calculé à partir de l'e-mail pour relier les demandes d'une même personne, effacés après la dernière réservation acceptée (passée ou à venir) avec le même e-mail ; précision, note et note après coup effacées après le créneau", 12)
-regle("signalement_regle", "Signalement réglé : nom et photos effacés après son règlement (le texte reste)", 12)
+regle("orgue_refusee", _("Demande d'orgue refusée : effacée après"), 3)
+regle("orgue_sans_reponse", _("Demande d'orgue sans réponse : effacée après le créneau"), 3)
+regle("orgue_coordonnees", _("Demande acceptée ou réservation saisie par la gestion : e-mail, téléphone et note effacés après la dernière réservation acceptée (passée ou à venir) avec le même e-mail"), 3)
+regle("orgue_nom", _("Demande acceptée ou réservation saisie par la gestion : nom, et code calculé à partir de l'e-mail pour relier les demandes d'une même personne, effacés après la dernière réservation acceptée (passée ou à venir) avec le même e-mail ; précision, note et note après coup effacées après le créneau"), 12)
+regle("signalement_regle", _("Signalement réglé : nom et photos effacés après son règlement (le texte reste)"), 12)
 
 
 def refusees(limite):
@@ -32,7 +33,7 @@ def coordonnees(limite):
     return Reservation.de_passages().filter(~Exists(revenus), acceptee=True, fin__lt=limite).exclude(email="", contact="", note="")
 
 
-UTILISATEUR_EFFACE = "(utilisateur effacé)"  # texte d'un signalement dont l'auteur est parti
+UTILISATEUR_EFFACE = _("(utilisateur effacé)")  # texte d'un signalement dont l'auteur est parti
 
 
 def noms(limite):
@@ -49,9 +50,12 @@ def oublier_ailleurs(liste):
     """Le nom recopié hors des réservations : anciennes notifications et signalements rattachés. À appeler avant de l'effacer ici."""
     for r in liste.select_related("orgue__lieu"):
         # Jusqu'au jour seulement : la gestion a pu réduire les heures depuis.
-        creneau = f"{r.orgue}, {date_format(localtime(r.debut), 'l j F Y')}, "
-        texte = gettext("%(personne)s demande un orgue : %(creneau)s") % {"personne": r.groupe, "creneau": creneau}
-        Notification.objects.filter(genre=Notification.Genre.ORGUES, texte__startswith=texte).delete()
+        def texte():
+            creneau = f"{r.orgue}, {date_format(localtime(r.debut), 'l j F Y')}, "
+            return gettext("%(personne)s demande un orgue : %(creneau)s") % {"personne": r.groupe, "creneau": creneau}
+
+        for debut in dans_chaque_langue(texte):  # chacun l'a reçue dans la sienne
+            Notification.objects.filter(genre=Notification.Genre.ORGUES, texte__startswith=debut).delete()
     Signalement.objects.filter(reservation__in=[r.pk for r in liste]).update(nom="")
 
 

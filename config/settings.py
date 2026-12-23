@@ -68,6 +68,7 @@ MIDDLEWARE = [
     "socle.fuseau.activer_fuseau",
     "socle.vues_installation.renvoi",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "socle.langues.choisir_langue",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "socle.double_auth.ObligationMiddleware",
@@ -134,6 +135,8 @@ LOGOUT_REDIRECT_URL = "connexion"
 PASSWORD_RESET_TIMEOUT = 3 * 24 * 3600  # liens d'activation et de réinitialisation : 3 jours
 
 LANGUAGE_CODE = "fr"
+# Le français est la langue du code ; les autres viennent de locale/ (outils/traductions.sh).
+LANGUAGES = [("fr", "Français"), ("it", "Italiano"), ("es", "Español"), ("en", "English"), ("de", "Deutsch"), ("nl", "Nederlands")]
 FORM_RENDERER = "socle.rendu.Rendu"
 TIME_ZONE = "Europe/Paris"  # avant la base ; le fuseau réglé est activé par socle.fuseau
 USE_I18N = True

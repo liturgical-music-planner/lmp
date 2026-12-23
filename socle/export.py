@@ -8,6 +8,7 @@ import json
 from importlib import import_module
 
 from django.utils.timezone import now
+from django.utils.translation import gettext as _
 
 from .models import Utilisateur
 
@@ -42,7 +43,7 @@ def profil(personne):
         },
         "droits": {
             "modeles": [g.name for g in personne.groups.all()],
-            "droits": sorted(p.name for p in personne.user_permissions.all()),
+            "droits": sorted(_(p.name) for p in personne.user_permissions.all()),
             "administrateur": personne.is_superuser,
         },
         "accords": {"donnees_accordees_le": date(personne.accord_donnees_le)},

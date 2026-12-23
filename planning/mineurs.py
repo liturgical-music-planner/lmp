@@ -16,6 +16,7 @@ from django.utils.translation import gettext_lazy
 from django.views.decorators.http import require_POST
 
 from socle.droits import journaliser
+from socle.langues import plus_tard
 from socle.models import Instance, Journal, Utilisateur
 from socle.views import droit
 
@@ -89,7 +90,7 @@ def autorisation(request, genre, pk):
         objet.save()
         if ancien and ancien != objet.fichier.name:
             objet.fichier.storage.delete(ancien)
-        journaliser(request.user, _("Autorisation de mineur déposée"), objet, niveau=Journal.Niveau.INFO, module="planning")
+        journaliser(request.user, gettext_lazy("Autorisation de mineur déposée"), objet, niveau=Journal.Niveau.INFO, module="planning")
         messages.success(request, _("Autorisation enregistrée."))
         return redirect(f"autorisation_{genre}", pk)
     contexte = {"cible": cible, "genre": genre, "autorisation": existante, "form": form, "retirer": reverse(f"autorisation_retirer_{genre}", args=[pk])}
@@ -111,7 +112,7 @@ def autorisation_ouvrir(request, pk):
         )
     except FileNotFoundError:  # fichier perdu (restauration partielle)
         raise Http404
-    journaliser(request.user, _("Autorisation de mineur ouverte"), objet, niveau=Journal.Niveau.WARNING, module="planning")
+    journaliser(request.user, gettext_lazy("Autorisation de mineur ouverte"), objet, niveau=Journal.Niveau.WARNING, module="planning")
     return reponse
 
 
@@ -126,7 +127,7 @@ def autorisation_retirer(request, genre, pk):
         objet.fichier.delete(save=False)
     objet.fichier, objet.retiree_le = "", localdate()
     objet.save()
-    journaliser(request.user, _("Autorisation de mineur retirée"), objet, niveau=Journal.Niveau.WARNING, module="planning")
+    journaliser(request.user, gettext_lazy("Autorisation de mineur retirée"), objet, niveau=Journal.Niveau.WARNING, module="planning")
     retires = retirer_ou_alerter(request.user, cible, champ)
     messages.success(request, _("Autorisation retirée : plus aucune planification possible."))
     if retires:
@@ -141,18 +142,18 @@ def retirer_ou_alerter(acteur, cible, champ):
     filtre = {champ: cible, "office__fin__gt": now(), "office__annule": False}
     for poste in Poste.objects.filter(**filtre).select_related("office__type", "fonction"):
         valeurs = {"personne": str(cible), "fonction": poste.fonction}
-        texte = _("%(personne)s est mineur et l'autorisation est retirée (%(fonction)s)")
+        texte = gettext_lazy("%(personne)s est mineur et l'autorisation est retirée (%(fonction)s)")
         if retirer and poste.office.debut > now():
             setattr(poste, champ, None)
             poste.confirme = False
             poste.save()
             retires += 1
-            texte = _("Autorisation de mineur retirée : %(personne)s n'est plus affecté (%(fonction)s), le poste est vacant")
-        avertir_responsables(acteur, poste.office, texte % valeurs, importante=True)
+            texte = gettext_lazy("Autorisation de mineur retirée : %(personne)s n'est plus affecté (%(fonction)s), le poste est vacant")
+        avertir_responsables(acteur, poste.office, plus_tard(lambda: texte % valeurs), importante=True)
     if not retirer:
         return 0
     for c in Candidature.objects.filter(**filtre, office__debut__gt=now()).select_related("office__type", "fonction"):
-        texte = _("Autorisation de mineur retirée : candidature de %(personne)s supprimée (%(fonction)s)") % {"personne": cible, "fonction": c.fonction}
+        texte = plus_tard(lambda: _("Autorisation de mineur retirée : candidature de %(personne)s supprimée (%(fonction)s)") % {"personne": cible, "fonction": c.fonction})
         avertir_responsables(acteur, c.office, texte, importante=True)
         c.delete()
         retires += 1

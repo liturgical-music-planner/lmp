@@ -3,6 +3,7 @@ from django.db.models.signals import post_migrate
 from django.utils.translation import gettext_lazy as _
 
 from socle.apps import MAITRE
+from socle.langues import modele_de_depart
 
 # Droits ajoutés aux modèles de départ par chaque migration qui en crée, la première fois qu'elle passe.
 DROITS = {
@@ -16,14 +17,14 @@ DROITS = {
 
 
 def installer(using, plan=(), **kwargs):
-    from django.contrib.auth.models import Group, Permission
+    from django.contrib.auth.models import Permission
 
     from socle.droits import donner_au_modele
 
     faites = {m.name for m, retour in plan if m.app_label == "orgues" and not retour}
     for migration in faites & DROITS.keys():
         for nom, codes in DROITS[migration].items():
-            if groupe := Group.objects.using(using).filter(name=nom).first():
+            if groupe := modele_de_depart(using, nom):
                 droits = Permission.objects.using(using).filter(content_type__app_label="orgues", codename__in=codes)
                 donner_au_modele(groupe, droits)
 

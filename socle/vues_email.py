@@ -57,7 +57,7 @@ def essayer(request, reglage, envoi):
     if not reglage.hote:
         return messages.error(request, _("Indiquez d'abord le serveur."))
     parametres = reglage.parametres() | {"timeout": DELAI}
-    journaliser(request.user, _("E-mail d'essai demandé") if envoi else _("Connexion au serveur d'e-mails testée"), reglage)
+    journaliser(request.user, gettext_lazy("E-mail d'essai demandé") if envoi else gettext_lazy("Connexion au serveur d'e-mails testée"), reglage)
     try:
         if envoi:
             mail.EmailMessage(

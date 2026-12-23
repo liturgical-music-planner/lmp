@@ -13,10 +13,12 @@ from django.urls import reverse
 from django.utils.functional import lazy
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import get_language, override
 from django.utils.translation import gettext_lazy as _
 
 from .droits import journaliser
 from .journal import demandeur
+from .langues import langue_instance
 from .models import ImageMediatheque, Instance, Journal, ReglageEmail, texte_sur
 
 VARIABLE = re.compile(r"\{(\w+)\}")
@@ -294,7 +296,7 @@ def rendre(instance, blocs, sources, bouton=None, cle=None):
     if r["html"]:
         try:
             contenu = render_to_string("socle/_email_contenu.html", contexte)
-            return ('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;padding:0">'
+            return ('<!DOCTYPE html><html lang="' + get_language() + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;padding:0">'
                     + r["html"].replace(MARQUEUR, f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1c2424">{contenu}</div>') + "</body></html>")
         except Exception as e:  # secours : mise en page visuelle
             logging.getLogger(__name__).error("HTML libre de l'e-mail « %s » impossible (%s) : mise en page visuelle utilisée", cle, type(e).__name__)
@@ -356,7 +358,7 @@ def envoyer_message(cle, adresse, sujet, brut, blocs, bouton=None, reply_to=None
             message.attach(piece)
     message.send()
     if copie:
-        journaliser(demandeur.get() or _("Application"), str(_("E-mail copié à l'adresse de débogage")), cle, niveau=Journal.Niveau.INFO)
+        journaliser(demandeur.get() or _("Application"), _("E-mail copié à l'adresse de débogage"), cle, niveau=Journal.Niveau.INFO)
 
 
 def _blocs_compte(corps, lien):
@@ -372,16 +374,17 @@ def envoyer_compte(cle, adresse, sujet, corps, lien="", libelle=""):
     envoyer_message(cle, adresse, sujet, corps, _blocs_compte(corps, lien), (libelle, lien) if lien else None)
 
 
-def envoyer(cle, adresse, valeurs):
-    """False sans rien envoyer si l'instance n'a pas de serveur d'e-mails, si l'adresse manque ou en cas d'échec."""
+def envoyer(cle, adresse, valeurs, langue=""):
+    """`langue` : celle du destinataire, sinon celle de l'instance. False sans rien envoyer si l'instance n'a pas de serveur d'e-mails, si l'adresse manque ou en cas d'échec."""
     if not mail_configure() or not adresse:
         return False
     instance = Instance.objects.get()
     if not action(instance, cle)["envoyer"]:
         return False
     try:
-        sujet, brut, blocs = composer(cle, instance, valeurs)
-        envoyer_message(cle, adresse, sujet, brut, blocs, reply_to=[instance.orgue_contact] if instance.orgue_contact else None, copier=True)
+        with override(langue or langue_instance()):
+            sujet, brut, blocs = composer(cle, instance, valeurs)
+            envoyer_message(cle, adresse, sujet, brut, blocs, reply_to=[instance.orgue_contact] if instance.orgue_contact else None, copier=True)
     except OSError as e:
         # Le message d'une erreur SMTP peut citer l'adresse : on n'en garde que le genre.
         logging.getLogger(__name__).error("Envoi de l'e-mail « %s » impossible (%s)", cle, type(e).__name__)

@@ -1,4 +1,6 @@
 import re
+from functools import reduce
+from operator import or_
 
 from django.contrib.postgres.lookups import Unaccent
 from django.contrib.postgres.search import TrigramSimilarity
@@ -13,10 +15,12 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop as N
 from django.utils.translation import ngettext
 
+from planning.liturgie import noms_du_jour
 from planning.models import Fonction, Office, Poste, TypeOffice
-from planning.noms import ANNEE, SANCTORAL, noms_liturgiques, simple
+from planning.noms import SANCTORAL, noms_liturgiques, separer_annee, simple
 from socle.models import Instance, Ordonnee, Utilisateur
 
+from .langues import afficher
 from .paroles import relever
 from .pdf import pages as pages_de
 
@@ -135,7 +139,7 @@ class ChantQuerySet(models.QuerySet):
         if moment and not tout:
             self = self.filter(du_moment)
         prevus = Reference.objects.filter(chant=models.OuterRef("pk"), nature=Reference.Nature.CELEBRATION)
-        du_jour = models.Q(numero__iexact=jour.nom) | models.Q(numero__iexact=f"{jour.nom}, {jour.annee}")
+        du_jour = reduce(or_, (models.Q(numero__iexact=nom) for nom in noms_du_jour(jour)))
         du_temps = Chant.temps.through.objects.filter(chant=models.OuterRef("pk"))
         return self.annotate(
             du_moment=du_moment,
@@ -257,6 +261,10 @@ class Chant(models.Model):
         texte = ngettext("Chanté %(n)d fois, le %(date)s", "Chanté %(n)d fois, la dernière le %(date)s", self.fois)
         return texte % {"n": self.fois, "date": date_format(timezone.localtime(self.derniere), "j F Y")}
 
+    @property
+    def langues_affichees(self):
+        return afficher(self.langue)
+
     def absorber(self, autre):
         """Reprend tout ce qui dépend d'une fiche en double, puis la supprime. Les champs remplis ici restent."""
         for champ in self.ROLES:  # les couplets ne s'ajoutent pas à un refrain venu de l'autre fiche
@@ -315,7 +323,7 @@ class Recueil(models.Model):
 
         def cle(r):
             if r.nature == Reference.Nature.CELEBRATION:
-                nom = ANNEE.sub("", r.numero)
+                nom, _annee = separer_annee(r.numero)
                 return 1, noms.get(nom, (SANCTORAL + 1, 0)), simple(r.numero)
             return 0, [(0, int(m), "") if m.isdecimal() else (1, 0, m) for m in re.findall(r"\d+|\D+", r.numero.casefold())]
 
@@ -545,7 +553,7 @@ def relever_paroles(instance, **kwargs):
 def garder_fonction(instance, **kwargs):
     """Sans elle, une partition qui lui est réservée deviendrait celle de tous."""
     if partitions := set(instance.partition_set.all()):
-        raise models.ProtectedError("Fonction utilisée par des partitions", partitions)
+        raise models.ProtectedError(_("Fonction utilisée par des partitions"), partitions)
 
 
 def retirer(stockage, nom):

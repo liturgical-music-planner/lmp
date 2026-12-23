@@ -13,6 +13,7 @@ Les modifications en masse (`update`, `bulk_create`) échappent à Django : les 
 import sys
 from contextvars import ContextVar
 from datetime import timedelta
+from functools import wraps
 
 from django.conf import settings
 from django.core.signals import got_request_exception
@@ -21,6 +22,7 @@ from django.db.models.signals import m2m_changed, post_delete, post_save, pre_sa
 from django.utils.timezone import now
 from django.utils.translation import gettext as _
 
+from .langues import langue_commune
 from .masque import masquer
 from .models import Journal
 
@@ -54,6 +56,18 @@ def inscrire(objet, action, detail="", niveau=Journal.Niveau.DEBUG):
     acteur = personne if personne.is_authenticated else _("Sans compte")
     cible = objet.resume() if hasattr(objet, "resume") else objet
     journaliser(acteur, f"{action} : {objet._meta.verbose_name}", cible, detail, niveau, module=objet._meta.app_label)
+
+
+def en_commun(fonction):
+    """Rien à inscrire hors d'une page ; sinon, dans la langue de l'instance."""
+
+    @wraps(fonction)
+    def inscription(*args, **kwargs):
+        if demandeur.get() is not None:
+            with langue_commune():
+                fonction(*args, **kwargs)
+
+    return inscription
 
 
 def montrer(champ, valeur):
@@ -91,6 +105,7 @@ def avant_enregistrement(sender, instance, raw=False, **kwargs):
         instance._avant = sender._base_manager.filter(pk=instance.pk).first() if instance.pk else None
 
 
+@en_commun
 def apres_enregistrement(sender, instance, raw=False, created=False, update_fields=None, **kwargs):
     if raw or not suivi(sender):
         return
@@ -104,6 +119,7 @@ def apres_enregistrement(sender, instance, raw=False, created=False, update_fiel
         inscrire(instance, _("Correction après coup") if passe else _("Modification"), detail, niveau)
 
 
+@en_commun
 def apres_suppression(sender, instance, origin=None, **kwargs):
     # Ce qui disparaît avec un autre élément n'est pas répété.
     directe = origin is instance or isinstance(origin, models.QuerySet) and origin.model is sender
@@ -114,6 +130,7 @@ def apres_suppression(sender, instance, origin=None, **kwargs):
     inscrire(instance, _("Suppression"), niveau=niveaux.DEBUG if detail else niveaux.WARNING)
 
 
+@en_commun
 def apres_liaison(sender, instance, action, reverse, model, pk_set, **kwargs):
     actions = {"post_add": _("Ajout"), "post_remove": _("Retrait"), "post_clear": _("Retrait de tout")}
     if action not in actions or not suivi(type(instance)) or not suivi(model) or pk_set is not None and not pk_set:

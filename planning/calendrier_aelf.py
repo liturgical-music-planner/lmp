@@ -20,7 +20,7 @@ from django.utils.timezone import localdate, now
 from socle.models import Instance
 
 from . import aelf
-from .calendrier_base import EMPREINTE, base, manquantes
+from .calendrier_base import EMPREINTE, base, manquantes, nom_francais
 from .liturgie import calendrier, calendrier_local, date_dans, garde, par_identifiant, poser
 from .models import Celebration, ImportAelf, JourAelf
 from .noms import VIDES, simple
@@ -82,8 +82,8 @@ def reconnaitre(jour, nom, rang, local, celebrations):
     if not nom:
         return next((c for c in du_jour if c.rang == rang), None)
     voulus = mots(nom)
-    if proches := [c for c in du_jour if voulus & mots(c.nom)]:
-        return max(proches, key=lambda c: len(voulus & mots(c.nom)))
+    if proches := [c for c in du_jour if voulus & mots(nom_francais(c))]:
+        return max(proches, key=lambda c: len(voulus & mots(nom_francais(c))))
     # Même nom à une autre date : une fête déplacée.
     memes = [c for c in base().values() if voulus and mots(c.nom) == voulus]
     return memes[0] if len(memes) == 1 else None

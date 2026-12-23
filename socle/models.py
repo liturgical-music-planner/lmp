@@ -13,9 +13,11 @@ from django.utils.crypto import salted_hmac
 from django.utils.timezone import localdate, now
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop as N
+from django.utils.translation import override
 
 from .chiffrement import chiffrer, dechiffrer
 from .fuseau import DEFAUT
+from .langues import langue_de
 
 # La couleur finit dans l'attribut `style` des pages : rien d'autre que #rrvvbb.
 COULEUR = [RegexValidator(r"^#[0-9a-fA-F]{6}\Z", _("Couleur attendue sous la forme #rrvvbb."))]
@@ -179,6 +181,7 @@ class Utilisateur(Coloree, Chargee, Mineure, AbstractBaseUser, PermissionsMixin)
     telephone = models.CharField(_("téléphone"), max_length=30, blank=True)
     telephone_pro = models.CharField(_("téléphone professionnel"), max_length=30, blank=True)
     is_active = models.BooleanField(_("actif"), default=True)
+    langue = models.CharField(_("langue de l'application"), max_length=5, choices=settings.LANGUAGES, blank=True)  # vide : celle de l'instance
     # Vide seulement avant l'enregistrement : `save` reprend alors le réglage de l'instance.
     debut_semaine = models.PositiveSmallIntegerField(_("début de la semaine"), choices=Semaine.choices)
 
@@ -310,6 +313,10 @@ class Instance(models.Model):
         _("nom / service"), max_length=100, blank=True, help_text=_("Affiché au-dessus du nom de l'organisation. Vide : rien.")
     )
     nom = models.CharField(_("nom de l'organisation"), max_length=200, default="LMP")
+    langue = models.CharField(
+        _("langue de l'application"), max_length=5, choices=settings.LANGUAGES, default="fr",
+        help_text=_("Chacun peut en choisir une autre dans son profil. Ce qui est déjà créé (moments, fonctions, types d'office…) garde son nom."),
+    )
     fuseau = models.CharField(
         _("fuseau horaire"), max_length=64, default=DEFAUT,
         help_text=_("Heures affichées et envoyées par e-mail. Après un changement, les offices déjà saisis s'affichent décalés."),
@@ -639,7 +646,11 @@ class NotificationQuerySet(models.QuerySet):
         """Seul chemin pour créer des notifications : chacun ne reçoit que ce qu'il a gardé dans son profil."""
 
         def gardee(a):
-            return a.genre not in a.destinataire.sans_notifications or a.destinataire.urgentes and a.urgente
+            if a.genre in a.destinataire.sans_notifications and not (a.destinataire.urgentes and a.urgente):
+                return False
+            with override(langue_de(a.destinataire)):
+                a.texte = str(a.texte)  # un texte de `plus_tard` se compose ici
+            return True
 
         return self.bulk_create(a for a in avis if gardee(a))
 

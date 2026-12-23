@@ -7,6 +7,7 @@
 <section class="carte champs"><h2>{% translate "Coordonnées" %}</h2>
 <div>{{ form.prenom.as_field_group }}</div><div>{{ form.nom.as_field_group }}</div><div>{{ form.telephone.as_field_group }}</div><div>{{ form.telephone_pro.as_field_group }}</div></section>
 <section class="carte champs"><h2>{% translate "Préférences" %}</h2>
+<div>{{ form.langue.as_field_group }}</div>
 <div>{{ form.debut_semaine.as_field_group }}</div></section>
 <section class="carte champs" data-lot><h2>{% translate "Notifications" %}</h2>
 <div>{{ form.notifications.as_field_group }}</div>{% include "socle/_tout.html" %}

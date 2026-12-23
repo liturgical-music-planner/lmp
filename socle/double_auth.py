@@ -30,11 +30,14 @@ from django.utils.crypto import salted_hmac
 from django.utils.safestring import mark_safe
 from django.utils.timezone import now
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
+from django.utils.translation import override
 
 from .chiffrement import dechiffrer
 from .droits import journaliser
 from .emails import envoyer_compte, mail_configure
 from .forms import BLOCAGE, ESSAIS_MAX
+from .langues import langue_de
 from .models import Instance, Journal, SecondFacteur, Utilisateur
 
 DUREE = 10 * 60  # validité d'une attente et d'un code envoyé
@@ -129,7 +132,7 @@ def echec(cle, compte):
     atteint = cache.incr(cle) == ESSAIS_MAX
     if atteint:
         detail = _("%d codes ou mots de passe refusés de suite") % ESSAIS_MAX
-        journaliser(compte, _("Double authentification bloquée quelques minutes"), compte, detail, Journal.Niveau.WARNING)
+        journaliser(compte, gettext_lazy("Double authentification bloquée quelques minutes"), compte, detail, Journal.Niveau.WARNING)
     if cle != cle_essais(compte):  # mot de passe redemandé à une personne connectée
         return
     # shortcut: fenêtre fixe (jusqu'à 58 essais à cheval sur deux fenêtres) et compteurs en mémoire, perdus au redémarrage ; les mettre en base si cela ne suffit plus.
@@ -137,10 +140,10 @@ def echec(cle, compte):
     if cache.incr(f"{cle}:jour") == PLAFOND_JOUR:
         cache.set(f"{cle}:jour_bloque", True, JOUR)
         detail = _("%d codes refusés en 24 heures") % PLAFOND_JOUR
-        journaliser(compte, _("Double authentification bloquée 24 heures"), compte, detail, Journal.Niveau.WARNING)
+        journaliser(compte, gettext_lazy("Double authentification bloquée 24 heures"), compte, detail, Journal.Niveau.WARNING)
         atteint = True
     if atteint and cache.add(f"{cle}:averti", True, JOUR):
-        avertir(compte, _("Plusieurs codes de vérification faux ont été saisis pour votre compte : la vérification est bloquée un moment."), _("Essais refusés sur votre compte"))
+        avertir(compte, gettext_lazy("Plusieurs codes de vérification faux ont été saisis pour votre compte : la vérification est bloquée un moment."), gettext_lazy("Essais refusés sur votre compte"))
 
 
 def cle_essais(compte, objet="code"):
@@ -199,9 +202,11 @@ def envoyer_code(request, compte, etat, manuel=False):
         code = code_email()
         page = "double_auth_confirmer" if "moyen" in etat else "verification"  # activation, ou connexion
         lien = f"{settings.URL_PUBLIQUE}{reverse(page)}?code={code}"
-        corps = _("Bonjour,\n\nVotre code de vérification : %(code)s\n\nOu ouvrez ce lien dans le navigateur où vous êtes connecté, puis cliquez sur le bouton :\n%(lien)s\n\nIl est valable 10 minutes. Si vous n'êtes pas à l'origine de cette demande, changez de mot de passe.")
+        with override(langue_de(compte)):
+            corps = _("Bonjour,\n\nVotre code de vérification : %(code)s\n\nOu ouvrez ce lien dans le navigateur où vous êtes connecté, puis cliquez sur le bouton :\n%(lien)s\n\nIl est valable 10 minutes. Si vous n'êtes pas à l'origine de cette demande, changez de mot de passe.")
         try:
-            envoyer_compte("code", compte.email, _("Votre code de vérification"), corps % {"code": code, "lien": lien}, lien, _("Ouvrir la vérification"))
+            with override(langue_de(compte)):
+                envoyer_compte("code", compte.email, _("Votre code de vérification"), corps % {"code": code, "lien": lien}, lien, _("Ouvrir la vérification"))
         except OSError:  # comprend les erreurs SMTP
             messages.error(request, _("L'envoi a échoué. Réessayez."))
             return False
@@ -296,12 +301,13 @@ def avertir(compte, evenement, sujet=None):
     """Prévient la personne par e-mail, une fois la transaction validée. Ni code ni secret ; un échec d'envoi ne bloque rien."""
     if not mail_configure():
         return
-    corps = _("Bonjour,\n\n%s\n\nSi ce n'est pas vous, changez de mot de passe sans attendre et prévenez un responsable.") % evenement
-    adresse, sujet = compte.email, sujet or _("Changement de votre double authentification")
+    adresse, langue = compte.email, langue_de(compte)
 
     def envoyer():
         try:
-            envoyer_compte("avertissement", adresse, sujet, corps)
+            with override(langue):
+                corps = _("Bonjour,\n\n%s\n\nSi ce n'est pas vous, changez de mot de passe sans attendre et prévenez un responsable.") % evenement
+                envoyer_compte("avertissement", adresse, str(sujet or _("Changement de votre double authentification")), corps)
         except OSError:  # comprend les erreurs SMTP
             logging.getLogger(__name__).error("Avertissement de double authentification non envoyé (compte %s)", compte.pk)
 

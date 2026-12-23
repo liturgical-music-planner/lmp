@@ -417,7 +417,7 @@ def maintenant(request, reglage):
         messages.error(request, _("Une sauvegarde est déjà en cours."))
     else:
         sauvegarde.lancer()
-        journaliser(request.user, _("Sauvegarde demandée"), reglage)
+        journaliser(request.user, gettext_lazy("Sauvegarde demandée"), reglage)
         messages.success(request, _("Sauvegarde lancée : actualisez la page dans un instant."))
     return redirect("reglages_sauvegardes")
 
@@ -433,7 +433,7 @@ def reprendre(request, reglage):
         except sauvegarde.ErreurSauvegarde as e:
             form.add_error(None, str(e))
         else:
-            journaliser(request.user, _("Envois de sauvegardes repris après une restauration"), reglage, niveau=Journal.Niveau.WARNING)
+            journaliser(request.user, gettext_lazy("Envois de sauvegardes repris après une restauration"), reglage, niveau=Journal.Niveau.WARNING)
             messages.success(request, _("Envois repris : la prochaine sauvegarde partira selon la fréquence réglée."))
             return redirect("reglages_sauvegardes")
     return render(request, "socle/supprimer.html", {
@@ -667,7 +667,7 @@ def phrase(request, reglage):
             form.add_error(None, _("Une sauvegarde est déjà en cours : réessayez quand elle sera finie."))
         else:
             sauvegarde.lancer("--new-passphrase", phrase=form.cleaned_data["phrase"])
-            journaliser(request.user, _("Phrase secrète des sauvegardes changée") if reglage.cle else _("Phrase secrète des sauvegardes définie"), reglage, niveau=Journal.Niveau.WARNING)
+            journaliser(request.user, gettext_lazy("Phrase secrète des sauvegardes changée") if reglage.cle else gettext_lazy("Phrase secrète des sauvegardes définie"), reglage, niveau=Journal.Niveau.WARNING)
             messages.success(request, _("Sauvegarde lancée avec cette phrase : elle sera en service dès que la sauvegarde aura réussi. Actualisez la page dans un instant."))
             return redirect("reglages_sauvegardes")
     titre = _("Régénérer la phrase secrète") if reglage.cle else _("Phrase secrète et première sauvegarde")

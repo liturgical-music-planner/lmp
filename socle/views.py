@@ -19,6 +19,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
+from django.utils.translation import override
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -29,6 +30,7 @@ from .emails import MODELES, apercu, composer, envoyer_compte, envoyer_message, 
 from . import debit, depart, donnees, export
 from .forms import RUBRIQUES, DroitsForm, EmailsForm, ImageForm, ModeleForm, NomPrenomForm, OubliForm, ProfilForm, UtilisateurForm, effacer_logo
 from .liens import chemin_acces, generateur
+from .langues import langue_de, plus_tard
 from .models import ImageMediatheque, Instance, Journal, Lieu, SecondFacteur, Utilisateur, trier
 
 
@@ -185,7 +187,7 @@ def profil(request):
         messages.success(request, _("Profil enregistré."))
         return redirect("profil")
     accordes = request.user.get_all_permissions()
-    droits = par_categorie((p, p.name) for p in catalogue() if code(p) in accordes)
+    droits = par_categorie((p, _(p.name)) for p in catalogue() if code(p) in accordes)
     return render(request, "socle/profil.html", {"form": form, "droits": droits})
 
 
@@ -266,7 +268,7 @@ def utilisateur_creer(request):
         compte = form.save(commit=False)
         compte.set_unusable_password()
         compte.save()
-        journaliser(request.user, _("Compte créé"), compte, compte.email)
+        journaliser(request.user, gettext_lazy("Compte créé"), compte, compte.email)
         messages.success(request, _("Compte créé. Attribuez ses droits, puis transmettez un lien d'accès."))
         return redirect("utilisateurs" if request.user.has_perm("socle.voir_utilisateurs") else "accueil")
     return formulaire(request, form, _("Nouvel utilisateur"), "utilisateurs")
@@ -289,7 +291,7 @@ def utilisateur_modifier(request, pk):
     if form.is_valid():
         form.save()
         if "email" in form.changed_data:
-            journaliser(request.user, _("Email modifié"), cible, f"{form.initial['email']} → {cible.email}", niveau=Journal.Niveau.WARNING)
+            journaliser(request.user, gettext_lazy("Email modifié"), cible, f"{form.initial['email']} → {cible.email}", niveau=Journal.Niveau.WARNING)
         messages.success(request, _("Modifications enregistrées."))
         return redirect("utilisateurs")
     return formulaire(request, form, _("Modifier un utilisateur"), "utilisateurs")
@@ -307,13 +309,14 @@ def utilisateur_activer(request, pk):
         messages.error(request, _("Il faut au moins un administrateur actif : nommez-en un autre avant de désactiver celui-ci."))
         return retour
     cible.save(update_fields=["is_active"])
-    journaliser(request.user, _("Compte réactivé") if cible.is_active else _("Compte désactivé"), cible, niveau=Journal.Niveau.WARNING)
+    journaliser(request.user, gettext_lazy("Compte réactivé") if cible.is_active else gettext_lazy("Compte désactivé"), cible, niveau=Journal.Niveau.WARNING)
     return retour
 
 
-def envoyer_lien(request, email, corps, lien, libelle):
+def envoyer_lien(request, email, corps, lien, libelle, langue):
     try:
-        envoyer_compte("acces", email, _("Votre accès"), corps, lien, libelle)
+        with override(langue):
+            envoyer_compte("acces", email, _("Votre accès"), str(corps), lien, str(libelle))
         messages.success(request, _("Lien envoyé par email."))
     except OSError:  # comprend les erreurs SMTP
         messages.error(request, _("L'envoi a échoué : copiez le lien à la main."))
@@ -326,10 +329,10 @@ def utilisateur_lien(request, pk):
     if not cible.is_active:
         raise PermissionDenied(_("Ce compte est désactivé."))
     lien = request.build_absolute_uri(chemin_acces(cible))
-    journaliser(request.user, _("Lien d'accès généré"), cible, niveau=Journal.Niveau.WARNING)
+    journaliser(request.user, gettext_lazy("Lien d'accès généré"), cible, niveau=Journal.Niveau.WARNING)
     if "envoyer" in request.POST and mail_configure():
-        corps = _("Bonjour,\n\nChoisissez votre mot de passe avec ce lien, valable 3 jours :\n%s") % lien
-        envoyer_lien(request, cible.email, corps, lien, _("Choisir mon mot de passe"))
+        corps = plus_tard(lambda: _("Bonjour,\n\nChoisissez votre mot de passe avec ce lien, valable 3 jours :\n%s") % lien)
+        envoyer_lien(request, cible.email, corps, lien, gettext_lazy("Choisir mon mot de passe"), langue_de(cible))
     contexte = {
         "cible": cible,
         "lien": lien,
@@ -347,7 +350,7 @@ def utilisateur_droits(request, pk):
     if form.is_valid():
         if form.changed_data:
             form.save()
-            journaliser(request.user, _("Droits modifiés"), cible, form.detail(), niveau=Journal.Niveau.WARNING)
+            journaliser(request.user, gettext_lazy("Droits modifiés"), cible, form.detail(), niveau=Journal.Niveau.WARNING)
         messages.success(request, _("Droits enregistrés."))
         return redirect("utilisateur_droits", pk)
     return render(request, "socle/droits.html", {"form": form, "cible": cible, "retour": resolve_url("utilisateurs")})
@@ -355,7 +358,7 @@ def utilisateur_droits(request, pk):
 
 def telecharger(request, personne):
     """Le droit est vérifié par l'appelant ; chaque export est inscrit, y compris celui de ses propres données."""
-    journaliser(request.user, _("Export des données d'une personne"), f"{personne._meta.verbose_name} n° {personne.pk}", niveau=Journal.Niveau.WARNING)
+    journaliser(request.user, gettext_lazy("Export des données d'une personne"), f"{personne._meta.verbose_name} n° {personne.pk}", niveau=Journal.Niveau.WARNING)
     reponse = HttpResponse(export.exporter(personne), content_type="application/json; charset=utf-8")
     reponse["Content-Disposition"] = f'attachment; filename="donnees-{personne._meta.model_name}-{personne.pk}.json"'
     return reponse
@@ -417,7 +420,7 @@ def modele_editer(request, pk=None):
         appliquer_au_modele(form.instance, avant, retenus)
         if form.changed_data:
             detail = form.detail() + (_(" ; appliqué à : %s") % ", ".join(map(str, retenus)) if retenus else "")
-            journaliser(request.user, _("Modèle de droits enregistré"), form.instance, detail, niveau=Journal.Niveau.WARNING)
+            journaliser(request.user, gettext_lazy("Modèle de droits enregistré"), form.instance, detail, niveau=Journal.Niveau.WARNING)
         messages.success(request, _("Modèle enregistré."))
         return redirect("modeles")
     return formulaire(request, form, _("Modèle de droits"), "modeles", "socle/modele.html")
@@ -430,7 +433,7 @@ def modele_supprimer(request, pk):
         raise PermissionDenied(_("Ce modèle contient des droits que vous n'avez pas."))
     if request.method == "POST":
         noms = ", ".join(str(u) for u in modele.user_set.all())
-        journaliser(request.user, _("Modèle de droits supprimé"), modele, noms, niveau=Journal.Niveau.WARNING)
+        journaliser(request.user, gettext_lazy("Modèle de droits supprimé"), modele, noms, niveau=Journal.Niveau.WARNING)
         modele.delete()
         return redirect("modeles")
     detail = _("%d personne(s) perdront les droits de ce modèle.") % modele.user_set.count()
@@ -506,7 +509,7 @@ def reglages(request, rubrique=None):
     if rubrique not in permises:
         raise PermissionDenied
     form = RUBRIQUES[rubrique][2](request.POST or None, request.FILES or None, instance=Instance.objects.get())
-    for nom in ("double_auth", "fuseau", "verifier_version"):  # désactivé : la valeur postée est ignorée
+    for nom in ("double_auth", "fuseau", "langue", "verifier_version"):  # désactivé : la valeur postée est ignorée
         if nom in form.fields and not request.user.is_superuser:
             form.fields[nom].disabled = True
             form.fields[nom].help_text = _("Seul un administrateur peut changer ce réglage.")
@@ -516,9 +519,9 @@ def reglages(request, rubrique=None):
     _sans_html(form, request.user)
     if form.is_valid():
         if "copie_debug" in form.changed_data:
-            journaliser(request.user, _("Copie de débogage modifiée"), Instance.objects.get(), form.cleaned_data["copie_debug"] or _("désactivée"), niveau=Journal.Niveau.WARNING)
+            journaliser(request.user, gettext_lazy("Copie de débogage modifiée"), Instance.objects.get(), form.cleaned_data["copie_debug"] or gettext_lazy("désactivée"), niveau=Journal.Niveau.WARNING)
         if "html" in form.changed_data:
-            journaliser(request.user, _("HTML libre des e-mails modifié"), Instance.objects.get(), niveau=Journal.Niveau.WARNING)
+            journaliser(request.user, gettext_lazy("HTML libre des e-mails modifié"), Instance.objects.get(), niveau=Journal.Niveau.WARNING)
         form.save()
         messages.success(request, _("Réglages enregistrés."))
         return redirect(f"reglages_{rubrique}")
@@ -534,7 +537,7 @@ def reglages(request, rubrique=None):
 def donnees_valider(request):
     """Autorise l'effacement automatique, à partir de maintenant et pour les durées en vigueur."""
     donnees.valider(Instance.objects.get())
-    journaliser(request.user, _("Effacements automatiques activés"), "", niveau=Journal.Niveau.WARNING)
+    journaliser(request.user, gettext_lazy("Effacements automatiques activés"), "", niveau=Journal.Niveau.WARNING)
     messages.success(request, _("Effacement automatique activé."))
     return redirect("reglages_donnees")
 
@@ -604,7 +607,7 @@ def email_essai(request, cle):
         envoyer_message(cle, request.user.email, f"[Essai] {sujet}", brut, blocs, instance=copie)
     except OSError:
         return avis("error", _("L'envoi a échoué. Réessayez."))
-    journaliser(request.user, _("E-mail d'essai envoyé"), MODELES[cle][0])
+    journaliser(request.user, gettext_lazy("E-mail d'essai envoyé"), MODELES[cle][0])
     return avis("success", _("Essai envoyé à votre adresse."))
 
 
@@ -614,7 +617,7 @@ def email_retablir(request):
     reelle = Instance.objects.get()  # le HTML libre ne s'efface que par qui en a le droit
     garde = {"html": reelle.mise_en_page["html"]} if "html" in reelle.mise_en_page and not request.user.has_perm("socle.regler_html_email") else {}
     Instance.objects.update(mise_en_page=garde)
-    journaliser(request.user, _("Mise en page des e-mails rétablie"), "", niveau=Journal.Niveau.WARNING)
+    journaliser(request.user, gettext_lazy("Mise en page des e-mails rétablie"), "", niveau=Journal.Niveau.WARNING)
     messages.success(request, _("Mise en page d'origine rétablie."))
     return redirect("reglages_emails")
 
@@ -623,7 +626,7 @@ def email_retablir(request):
 def mediatheque(request):
     form = ImageForm(request.POST or None, request.FILES or None)
     if form.is_valid():
-        journaliser(request.user, _("Image ajoutée à la médiathèque"), form.save())
+        journaliser(request.user, gettext_lazy("Image ajoutée à la médiathèque"), form.save())
         messages.success(request, _("Image ajoutée."))
         return redirect("mediatheque")
     return render(request, "socle/mediatheque.html", {"form": form, "images": ImageMediatheque.objects.all()})
@@ -713,7 +716,7 @@ def depart_personne(request, personne, journal, retour):
                 messages.error(request, _("Il faut au moins un administrateur actif : nommez-en un autre d'abord."))
                 return redirect(retour)
             depart.anonymiser(personne)
-        journaliser(request.user, _("Départ d'une personne"), journal, niveau=Journal.Niveau.WARNING)
+        journaliser(request.user, gettext_lazy("Départ d'une personne"), journal, niveau=Journal.Niveau.WARNING)
         messages.success(request, _("Données effacées. L'historique reste, sous le nom « Ancien membre »."))
         return redirect(retour)
     return render(request, "socle/depart.html", {"personne": personne, "retour": resolve_url(retour), "erreur": request.method == "POST"})
@@ -724,9 +727,9 @@ def depart_compte(request, pk):
     cible = compte_gerable(request, pk)
     if cible == request.user:
         raise PermissionDenied(_("Vous ne pouvez pas effacer votre propre compte."))
-    return depart_personne(request, cible, f"Compte n° {pk}", "utilisateurs")
+    return depart_personne(request, cible, _("Compte n° %d") % pk, "utilisateurs")
 
 
 @droit("socle.effacer_donnees_personne")
 def depart_exterieur(request, pk):
-    return depart_personne(request, get_object_or_404(apps.get_model("planning", "Exterieur"), pk=pk), f"Extérieur n° {pk}", "exterieurs")
+    return depart_personne(request, get_object_or_404(apps.get_model("planning", "Exterieur"), pk=pk), _("Extérieur n° %d") % pk, "exterieurs")
