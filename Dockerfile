@@ -17,5 +17,5 @@ EXPOSE 8000
 # Un fil par connexion : un navigateur en ouvre plusieurs d'avance, et chacune en occupe un quelques secondes.
 # Un seul processus : le compteur d'échecs de connexion est en mémoire (socle/forms.py).
 # Au démarrage, une sauvegarde coupée par l'arrêt ne bloque plus les suivantes.
-# En fond, les sauvegardes dues sont lancées chaque heure, sans visite ; la boucle s'arrête avec le conteneur.
-CMD ["sh", "-c", "python manage.py migrate --noinput || exit; python manage.py backup --startup; while sleep 3600; do python manage.py backup --if-due; python manage.py import_calendar; done & exec gunicorn config.wsgi --bind 0.0.0.0:8000 --workers 1 --threads 32 --no-control-socket"]
+# En fond, chaque heure et sans visite : sauvegardes dues, calendrier d'AELF, recherche d'une nouvelle version ; la boucle s'arrête avec le conteneur.
+CMD ["sh", "-c", "python manage.py migrate --noinput || exit; python manage.py backup --startup; while sleep 3600; do python manage.py backup --if-due; python manage.py import_calendar; python manage.py check_version; done & exec gunicorn config.wsgi --bind 0.0.0.0:8000 --workers 1 --threads 32 --no-control-socket"]

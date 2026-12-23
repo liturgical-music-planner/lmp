@@ -48,7 +48,7 @@ from django.utils.http import urlsafe_base64_encode
 from django.utils import timezone
 from PIL import Image as Pil
 
-from socle import debit, donnees, dropbox, google, nextcloud, s3, sauvegarde, verifications
+from socle import debit, donnees, dropbox, google, nextcloud, s3, sauvegarde, verifications, versions
 from config.urls import urlpatterns as modules
 from orgues.models import Entretien, Facteur, Orgue, Reservation, Signalement, Usage
 from planning.acces import creer
@@ -70,7 +70,7 @@ from .journal import demandeur, purger
 from .vues_double_auth import MotDePasseForm
 from .recapitulatif import MAX_LIGNES, envoyer as recapituler
 from .chiffrement import chiffrer, dechiffrer
-from .models import PALETTE, EmplacementSauvegarde, ImageMediatheque, Instance, Journal, Lieu, Notification, ReglageEmail, ReglageSauvegarde, SecondFacteur, Utilisateur, trier
+from .models import PALETTE, EmplacementSauvegarde, ImageMediatheque, Instance, Journal, Lieu, Notification, ReglageEmail, ReglageSauvegarde, SecondFacteur, Utilisateur, VersionPubliee, trier
 
 urlpatterns = [route for module in modules for route in module.url_patterns]
 MDP = "un-mot-de-passe-long"
@@ -5116,6 +5116,7 @@ class AdressesDestructrices(Base):
             "office": office,
             "programme": Programme.objects.create(office=office, publie=True),
             "programme_retirer": office,  # le `pk` de cette route est celui de l'office
+            "programme_retirer_lien": office,
             "autorisation_retirer_compte": cible,
             "autorisation_retirer_exterieur": exterieur,
             "absence": Absence.objects.create(personne=cible, debut=demain, fin=demain + timedelta(days=1)),
@@ -5375,3 +5376,108 @@ class LibellesEtErreursTests(TestCase):
         with self.assertRaisesMessage(CommandError, "Réglages › Sauvegardes"):
             call_command("backup", stdout=StringIO())
 
+
+
+@override_settings(GITHUB_COUPE=False)
+@patch.object(versions, "ACTUELLE", "0.2.0-alpha.8")
+class VersionsTests(Base):
+    CHANGELOG = "# Journal\n\n## 0.3.0\n\nTrois <script>x</script>\n\n## 0.2.0\n\nDeux\n\n## 0.1.0-beta.2\n\nAncien\n"
+
+    def github(self, *etiquettes, **autres):
+        """Faux GitHub : la liste des versions, puis le journal des changements."""
+        liste = json.dumps([{"tag_name": e, "draft": False, "prerelease": True} for e in etiquettes]).encode()
+        return patch.object(versions, "ouvrir", **(autres or {"side_effect": [BytesIO(liste), BytesIO(self.CHANGELOG.encode())]}))
+
+    def page(self):
+        admin = self.compte("chef@exemple.org")
+        Utilisateur.objects.filter(pk=admin.pk).update(is_superuser=True, double_auth_depuis=timezone.now())
+        self.entrer(admin)
+        return self.client.get(reverse("reglages_verifications"))
+
+    def test_version_lue_dans_compose(self):
+        compose = (settings.BASE_DIR / "compose.yaml").read_text()
+        with patch.object(versions, "ACTUELLE", versions._image[1]):
+            self.assertIsNotNone(versions.analyser(versions.ACTUELLE))
+            self.assertIn(f"image: ghcr.io/{versions.DEPOT}:{versions.ACTUELLE}\n", compose)
+
+    def test_ordre_des_versions(self):
+        ordre = ["0.1.0-beta", "0.1.0-beta.2", "0.1.0", "0.2.0-alpha.2", "0.2.0-alpha.10", "0.2.0-beta.1", "0.2.0-rc.1", "0.2.0", "0.10.0"]
+        self.assertEqual(sorted(reversed(ordre), key=versions.analyser), ordre)
+        for faux in ("", "0.2", "beta", "0.2.0-alpha.8/../x", "0.2.0\n", "٣.0.0"):
+            self.assertIsNone(versions.analyser(faux), faux)
+
+    def test_preversion_proposee_aux_seules_preversions(self):
+        for actuelle, version, attendu in [
+            ("0.2.0-alpha.8", "0.2.0-alpha.9", True), ("0.2.0-alpha.8", "0.2.0", True), ("0.2.0-alpha.8", "0.2.0-alpha.8", False),
+            ("0.2.0-alpha.8", "0.1.5", False), ("0.1.0", "0.2.0-beta.1", False), ("0.1.0", "0.2.0", True), ("", "0.2.0", False),
+        ]:
+            with self.subTest(actuelle=actuelle, version=version), patch.object(versions, "ACTUELLE", actuelle):
+                self.assertIs(versions.proposable(version), attendu)
+
+    def test_appels_puis_page(self):
+        with self.github("v0.2.0-alpha.9", "v0.3.0", "autre", "v0.1.0-beta.2") as ouvrir:
+            call_command("check_version")
+            call_command("check_version")  # une seule fois par jour
+        self.assertEqual([a.args[0].full_url for a in ouvrir.call_args_list], [
+            "https://api.github.com/repos/liturgical-music-planner/lmp/releases?per_page=100",
+            "https://api.github.com/repos/liturgical-music-planner/lmp/contents/CHANGELOG.md?ref=v0.3.0",
+        ])
+        for appel in ouvrir.call_args_list:
+            self.assertEqual(appel.args[0].headers.keys(), {"User-agent", "Accept"})
+            self.assertEqual(appel.args[0].headers["User-agent"], "liturgical-music-planner")
+            self.assertEqual(appel.kwargs, {"timeout": versions.DELAI})
+        page = self.page()
+        self.assertContains(page, "Version disponible : 0.3.0")
+        self.assertContains(page, "image: ghcr.io/liturgical-music-planner/lmp:0.3.0")
+        self.assertContains(page, "/0.3/installation/mise-a-jour.html")
+        self.assertContains(page, "Trois &lt;script&gt;")
+        self.assertContains(page, "Deux")
+        self.assertNotContains(page, "Ancien")
+        with patch.object(versions, "ACTUELLE", "0.3.0"):  # mise à jour faite : plus rien à proposer
+            self.assertNotContains(self.client.get(reverse("reglages_verifications")), "Version disponible")
+
+    def test_nouvel_essai_le_lendemain(self):
+        VersionPubliee.objects.create(pk=1, essai_le=timezone.localdate() - timedelta(days=1))
+        with self.github("v0.2.0-alpha.8") as ouvrir:
+            versions.verifier()
+        self.assertEqual(ouvrir.call_count, 1)  # rien de plus récent : le journal n'est pas lu
+        self.assertContains(self.page(), "Aucune version plus récente.")
+
+    def test_echec_garde_la_version_connue(self):
+        hier = timezone.localdate() - timedelta(days=1)
+        erreur = urllib.error.HTTPError("https://api.github.com/", 302, "", {}, BytesIO())
+        for autres in (
+            {"side_effect": erreur}, {"side_effect": TimeoutError()}, {"return_value": BytesIO(b"<html>")}, {"return_value": BytesIO(b'{"message": "x"}')},
+            {"return_value": BytesIO(b"\xff")}, {"return_value": BytesIO(b" " * (versions.TAILLE_MAX + 1))},
+        ):
+            with self.subTest(autres):
+                VersionPubliee.objects.update_or_create(pk=1, defaults={"essai_le": hier, "lue_le": hier, "version": "0.2.0-alpha.9"})
+                with self.github(**autres):
+                    versions.verifier()
+                suivi = VersionPubliee.objects.get()
+                self.assertEqual((suivi.essai_le, suivi.lue_le, suivi.version), (timezone.localdate(), hier, "0.2.0-alpha.9"))
+        self.assertContains(self.page(), "pas répondu comme prévu")
+
+    def test_delai_total(self):
+        with self.github(), patch.object(versions, "monotonic", side_effect=[0, versions.DELAI + 1]), self.assertRaises(versions.Injoignable):
+            versions.chercher()
+
+    def test_jamais_si_desactive_en_demonstration_ou_en_test(self):
+        VersionPubliee.objects.create(pk=1, version="0.3.0")
+        with self.github() as ouvrir:
+            for reglage in ({"DEMO": True}, {"GITHUB_COUPE": True}):
+                with override_settings(**reglage):
+                    versions.verifier()
+                    self.assertNotIn("disponible", versions.etat())
+            Instance.objects.update(verifier_version=False)
+            versions.verifier()
+        ouvrir.assert_not_called()
+        page = self.page()
+        self.assertContains(page, "La recherche de nouvelles versions est désactivée.")
+        self.assertNotContains(page, "Version disponible")
+
+    def test_reglage_reserve_aux_administrateurs(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        form = self.client.get(reverse("reglages_general")).context["form"]
+        self.assertTrue(form.fields["verifier_version"].disabled)
+        self.assertTrue(form.initial["verifier_version"])

@@ -19,6 +19,7 @@ DEBUG = environ.get("DEBUG") == "1"
 DEMO = environ.get("DEMO") == "1"
 # Les tests n'interrogent jamais AELF (planning/aelf.py).
 AELF_COUPE = argv[1:2] == ["test"]
+GITHUB_COUPE = AELF_COUPE  # de même pour GitHub (socle/versions.py)
 
 URL_PUBLIQUE = environ.get("URL_PUBLIQUE", "http://localhost:8000").rstrip("/")
 _url = urlsplit(URL_PUBLIQUE)

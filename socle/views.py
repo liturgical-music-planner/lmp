@@ -506,7 +506,7 @@ def reglages(request, rubrique=None):
     if rubrique not in permises:
         raise PermissionDenied
     form = RUBRIQUES[rubrique][2](request.POST or None, request.FILES or None, instance=Instance.objects.get())
-    for nom in ("double_auth", "fuseau"):  # désactivé : la valeur postée est ignorée
+    for nom in ("double_auth", "fuseau", "verifier_version"):  # désactivé : la valeur postée est ignorée
         if nom in form.fields and not request.user.is_superuser:
             form.fields[nom].disabled = True
             form.fields[nom].help_text = _("Seul un administrateur peut changer ce réglage.")

@@ -311,7 +311,7 @@ class GeneralForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "fuseau", "langues_offices", "langue_unique", "zone_aelf", "aelf_auto", "double_auth", "journal_niveau", *CONSERVATION]
+        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "fuseau", "langues_offices", "langue_unique", "zone_aelf", "aelf_auto", "verifier_version", "double_auth", "journal_niveau", *CONSERVATION]
         widgets = {n: PastilleUnique for n in ("tri_personnes", "debut_semaine", "ecrire_champ", "double_auth", "journal_niveau")}
         help_texts = {**{c: gettext_lazy("En jours ; 0 : ne jamais effacer.") for c in CONSERVATION}, "copie_debug": gettext_lazy("Débogage : reçoit en copie cachée les e-mails d'orgue (jamais ceux de compte : codes, liens, mot de passe). Vide : aucune.")}
 
@@ -319,7 +319,8 @@ class GeneralForm(forms.ModelForm):
         from planning.models import LANGUES  # module chargé à la demande
 
         super().__init__(*args, **kwargs)
-        self.fields["langues_offices"].label_suffix = self.fields["aelf_auto"].label_suffix = ""
+        for case in ("langues_offices", "aelf_auto", "verifier_version"):
+            self.fields[case].label_suffix = ""
         self.fields["langue_unique"].choices = LANGUES.items()
         # Les deux ordres de tri : l'affichage des noms, lui, est toujours « Prénom Nom ».
         self.fields["tri_personnes"].choices = [

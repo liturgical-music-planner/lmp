@@ -22,7 +22,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from . import sauvegarde
+from . import sauvegarde, versions
 from .droits import journaliser
 from .emails import envoyer_compte, mail_configure
 from .models import EmplacementSauvegarde, Instance, ReglageEmail, ReglageSauvegarde, Utilisateur
@@ -165,7 +165,7 @@ def administrateur(vue):
 @administrateur
 def page(request):
     onglets = onglets_reglages(request.user, "verifications")
-    return render(request, "socle/verifications.html", {"onglets": onglets, "resultats": controler(request)})
+    return render(request, "socle/verifications.html", {"onglets": onglets, "resultats": controler(request), "version": versions.etat()})
 
 
 @require_POST

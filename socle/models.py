@@ -332,6 +332,11 @@ class Instance(models.Model):
         default=True,
         help_text=_("L'application lit les jours qu'AELF vient de publier. Une différence attend votre accord : rien ne change sans vous."),
     )
+    verifier_version = models.BooleanField(
+        _("chercher chaque jour si une nouvelle version est publiée"),
+        default=True,
+        help_text=_("L'application lit la liste publique des versions sur GitHub, sans rien envoyer de vos données. Elle ne se met jamais à jour seule."),
+    )
     double_auth = models.CharField(
         _("double authentification obligatoire pour"),
         max_length=15,
@@ -702,6 +707,20 @@ class Journal(models.Model):
         ordering = ["-date", "-pk"]
         default_permissions = ()
         permissions = [("voir_journal", N("Voir le journal"))]
+
+
+class VersionPubliee(models.Model):
+    """Dernière version à proposer, lue sur GitHub (`versions.py`) : une seule ligne."""
+
+    journal_sans = True
+
+    essai_le = models.DateField(null=True)
+    lue_le = models.DateField(null=True)  # dernier essai réussi
+    version = models.CharField(max_length=30, blank=True)  # vide : rien de plus récent
+    nouveautes = models.TextField(blank=True)
+
+    class Meta:
+        default_permissions = ()
 
 
 class ReglageSauvegarde(models.Model):

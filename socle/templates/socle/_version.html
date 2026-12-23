@@ -1,0 +1,17 @@
+{% load i18n socle %}<section class="carte champs"><h2>{% translate "Version de l'application" %}</h2>
+<p>{% translate "Version installée :" %} <strong>{{ version.actuelle|default:"?" }}</strong></p>
+{% if not version.active %}<p>{% translate "La recherche de nouvelles versions est désactivée." %} <a href="{% url 'reglages_general' %}">{% translate "Réglages généraux" %}</a></p>
+{% else %}{% if version.disponible %}<p class="message"><strong>{% translate "Version disponible :" %} {{ version.disponible }}</strong></p>
+{% if version.suivi.nouveautes %}<details><summary>{% translate "Nouveautés" %}</summary><div class="legale">{{ version.suivi.nouveautes|markdown }}</div></details>{% endif %}
+<p>{% lien_externe version.page _("Page de cette version") %}</p>
+<h3>{% translate "Mettre à jour" %}</h3>
+<p>{% translate "À faire sur le serveur, dans le dossier de compose.yaml. L'application ne se met jamais à jour seule." %} {% translate "Lisez d'abord la documentation : certaines versions demandent de remplacer tout le fichier compose.yaml." %} {% lien_externe version.documentation _("Documentation de la mise à jour") %}</p>
+{% translate "Copié." as fait %}{% translate "La copie a échoué : sélectionnez le texte à la main." as echec %}
+<ol>
+<li id="maj-sauvegarde">{% translate "Faites une sauvegarde et notez le nom du fichier affiché :" %}<br><code>docker compose exec -T app python manage.py backup</code> <button type="button" class="b" data-copier="#maj-sauvegarde" data-fait="{{ fait }}" data-echec="{{ echec }}" aria-label="{% translate 'Copier la commande de sauvegarde' %}">{% translate "Copier" %}</button></li>
+<li id="maj-image">{% translate "Dans compose.yaml, remplacez la ligne « image » du service « app » :" %}<br><code>image: ghcr.io/liturgical-music-planner/lmp:{{ version.disponible }}</code> <button type="button" class="b" data-copier="#maj-image" data-fait="{{ fait }}" data-echec="{{ echec }}" aria-label="{% translate 'Copier la ligne image' %}">{% translate "Copier" %}</button></li>
+<li id="maj-relance">{% translate "Téléchargez l'image et relancez :" %}<br><code>docker compose pull</code><br><code>docker compose up -d</code> <button type="button" class="b" data-copier="#maj-relance" data-fait="{{ fait }}" data-echec="{{ echec }}" aria-label="{% translate 'Copier les commandes de relance' %}">{% translate "Copier" %}</button></li>
+</ol><p id="copie" role="status"></p>
+{% elif version.suivi.lue_le %}<p>{% translate "Aucune version plus récente." %}</p>{% endif %}
+<p class="doux">{% if version.suivi.lue_le %}{% blocktranslate with jour=version.suivi.lue_le|date:"j F Y" %}Dernière vérification réussie : {{ jour }}.{% endblocktranslate %}{% else %}{% translate "Pas encore vérifié : la recherche se fait une fois par jour." %}{% endif %}{% if version.suivi.essai_le != version.suivi.lue_le %} {% translate "Au dernier essai, GitHub n'a pas répondu comme prévu ; nouvel essai demain." %}{% endif %}</p>{% endif %}
+</section>
