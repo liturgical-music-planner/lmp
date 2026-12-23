@@ -60,9 +60,19 @@ def alerte_sauvegarde(request):
     return alerte(ReglageSauvegarde.objects.first())
 
 
+def rappel_calendrier(request):
+    from planning.calendrier_aelf import rappel
+
+    page = (request.resolver_match and request.resolver_match.url_name) or ""
+    if page == "calendrier_importer" or not request.user.has_perm("planning.gerer_calendrier"):
+        return ""
+    return rappel()
+
+
 def instance(request):
     return {
         "alerte_sauvegarde": SimpleLazyObject(lambda: alerte_sauvegarde(request)),
+        "rappel_calendrier": SimpleLazyObject(lambda: rappel_calendrier(request)),
         "instance": SimpleLazyObject(Instance.objects.first),
         # Lus par les gabarits seulement quand la personne est connectée.
         "menu": SimpleLazyObject(lambda: menu(request)),

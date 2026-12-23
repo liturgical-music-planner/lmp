@@ -1,0 +1,30 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Importer ou vérifier le calendrier" %}{% endblock %}
+{% block h1 %}{% translate "Importer ou vérifier le calendrier" %}{% endblock %}
+{% block contenu %}
+<p>{% translate "Vos ajouts, vos modifications et les célébrations choisies sur les offices sont toujours gardés." %}</p>
+<form class="carte" method="post" data-lot>{% csrf_token %}<h2>{% translate "Calendrier de base" %}</h2>
+<input type="hidden" name="choix" value="1">
+{% if manquantes %}<p>{% blocktranslate count n=manquantes|length %}{{ n }} célébration du calendrier romain général et du propre de France manque ici. Si vous l'avez supprimée, décochez-la.{% plural %}{{ n }} célébrations du calendrier romain général et du propre de France manquent ici. Décochez celles que vous avez supprimées.{% endblocktranslate %}</p>
+<details{% if manquantes|length < 20 %} open{% endif %}><summary>{% translate "Voir la liste" %}</summary>{% include "socle/_tout.html" %}
+<ul>{% for c in manquantes %}<li><label><input type="checkbox" name="cle" value="{{ c.cle }}" checked> {{ c }} ({{ c.get_rang_court }}, {{ c.get_couleur_display }})</label></li>{% endfor %}</ul></details>
+<div class="actions"><button class="b plein" name="action" value="base">{% translate "Importer les célébrations cochées" %}</button></div>
+{% else %}<p>{% translate "Rien ne manque : toutes les célébrations du calendrier de base sont là." %}</p>{% endif %}</form>
+<section class="carte"><h2>{% translate "Comparer avec AELF" %}</h2>
+<p>{% translate "AELF publie son calendrier environ dix mois à l'avance. Un appel par jour demandé : comptez six minutes pour un an. Au-delà de ce qui est publié, l'application calcule elle-même le calendrier." %}</p>
+{% if suivi.debut %}<p class="message" role="status">{% blocktranslate with du=suivi.debut|date:"j F Y" au=suivi.fin|date:"j F Y" %}Lecture du {{ du }} au {{ au }} : {{ lus }} jours lus sur {{ total }}.{% endblocktranslate %} {% if not en_cours %}{% translate "Elle reprend d'elle-même dans l'heure." %} {% endif %}<a href="{% url 'calendrier_importer' %}">{% translate "Actualiser" %}</a></p>
+{% elif en_cours %}<p class="message" role="status">{% translate "Lecture des jours nouveaux en cours." %} <a href="{% url 'calendrier_importer' %}">{% translate "Actualiser" %}</a></p>
+{% elif suivi.absents %}<p class="message" role="status">{% blocktranslate count n=suivi.absents %}{{ n }} jour demandé n'est pas encore publié par AELF : le calcul de l'application y reste.{% plural %}{{ n }} jours demandés ne sont pas encore publiés par AELF : le calcul de l'application y reste.{% endblocktranslate %}</p>{% endif %}
+{% if suivi.erreur_le %}<p class="message warning" role="status">{% blocktranslate with le=suivi.erreur_le|date:"j F, H:i" %}AELF n'a pas répondu ({{ le }}). Ce qui est déjà lu est gardé.{% endblocktranslate %}</p>{% endif %}
+<form class="champs" method="post">{% csrf_token %}{{ form.as_div }}
+<div class="actions"><button class="b{% if not differences %} plein{% endif %}" name="action" value="lire">{% translate "Préparer l'aperçu" %}</button></div></form></section>
+{% if differences %}<form class="carte" method="post" data-lot>{% csrf_token %}<h2>{% blocktranslate count n=differences|length %}{{ n }} jour différent{% plural %}{{ n }} jours différents{% endblocktranslate %}</h2>
+<p>{% translate "Cochez les jours à reprendre d'AELF. Les autres restent tels quels et ne sont plus proposés, sauf si vous préparez un nouvel aperçu." %}</p>{% include "socle/_tout.html" %}
+<ul class="fiches">{% for x, avant, apres, garde in differences %}<li><input type="hidden" name="montre" value="{{ x.pk }}"><label class="t"><input type="checkbox" name="jour" value="{{ x.pk }}" checked> <strong>{{ x.date|date:"l j F Y"|capfirst }}</strong>
+<span>{% translate "Actuel :" %} {{ avant.nom }}{% if avant.celebration %} ({{ avant.celebration.get_rang_court }}){% endif %} · {{ avant.get_couleur_display }}</span>
+<span>{% translate "AELF :" %} {{ apres.nom }}{% if apres.celebration %} ({{ apres.celebration.get_rang_court }}){% endif %} · {{ apres.get_couleur_display }}</span></label></li>{% endfor %}</ul>
+<div class="actions"><button class="b plein" name="action" value="appliquer">{% translate "Appliquer les jours cochés" %}</button> <button class="b" name="action" value="ignorer">{% translate "Tout ignorer" %}</button></div></form>{% endif %}
+{% if gardes %}<section class="carte"><h2>{% translate "Gardés tels quels" %}</h2><p>{% translate "AELF donne autre chose, mais vous avez ajouté, modifié ou supprimé une célébration." %}</p>
+<ul class="fiches">{% for x, avant, apres, garde in gardes %}<li><div class="t"><strong>{{ x.date|date:"l j F Y"|capfirst }}</strong><span>{{ avant.nom }} · {{ avant.get_couleur_display }}</span><span>{% translate "AELF :" %} {{ apres.nom }} · {{ apres.get_couleur_display }}</span></div></li>{% endfor %}</ul></section>{% endif %}
+{% if repris %}<form method="post">{% csrf_token %}<button class="b" name="action" value="retirer">{% translate "Revenir au calendrier calculé" %}</button> <span class="doux">{% translate "Retire tout ce qui a été repris d'AELF. Vos célébrations ne changent pas." %}</span></form>{% endif %}
+{% endblock %}

@@ -636,6 +636,54 @@ class Celebration(models.Model):
             raise ValidationError({"decalage": _("Indiquez le nombre de jours.")})
 
 
+class JourAelf(models.Model):
+    """Ce qu'AELF indique pour une date : célébration, rang et couleur, jamais un texte (voir `calendrier_aelf`)."""
+
+    journal_sans = True
+
+    class Etat(models.TextChoices):
+        ATTENTE = "attente", _("à vérifier")
+        ECARTE = "ecarte", _("ignoré")
+        APPLIQUE = "applique", _("appliqué")
+
+    date = models.DateField()
+    etat = models.CharField(max_length=10, choices=Etat.choices)
+    zone = models.CharField(max_length=10)
+    nom = models.CharField(max_length=200, blank=True)  # vide : jour sans fête, nommé par le calcul
+    rang = models.CharField(max_length=20, choices=Celebration.Rang.choices, blank=True)
+    couleur = models.CharField(max_length=10, choices=Celebration.Couleur.choices)
+    # La célébration reconnue. `cle` survit à sa suppression : on sait alors qu'elle a été retirée à la main.
+    celebration = models.ForeignKey(Celebration, models.SET_NULL, null=True)
+    cle = models.CharField(max_length=200, blank=True)
+    lu_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["date", "etat"], name="un_jour_aelf_par_etat")]
+        default_permissions = ()
+
+
+class ImportAelf(models.Model):
+    """Suivi de la lecture du calendrier d'AELF : une seule ligne."""
+
+    journal_sans = True
+
+    debut = models.DateField(null=True)  # période demandée, vide une fois lue
+    fin = models.DateField(null=True)
+    demande_le = models.DateTimeField(null=True)
+    battement = models.DateTimeField(null=True)  # dernier signe de la lecture en cours
+    erreur_le = models.DateTimeField(null=True)
+    auto_le = models.DateField(null=True)  # dernier passage automatique terminé
+    absents = models.PositiveSmallIntegerField(default=0)  # jours de la dernière période demandée sans réponse utile
+    base_vue = models.CharField(max_length=64, blank=True)  # empreinte du calendrier de base déjà importé ou ignoré
+
+    class Meta:
+        default_permissions = ()
+
+    @classmethod
+    def charger(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+
 class Lien(models.Model):
     """Accès sans mot de passe (voir `acces`)."""
 

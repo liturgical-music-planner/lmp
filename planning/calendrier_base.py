@@ -4,6 +4,9 @@ Rangs, noms et dates contrôlés avec les données publiques de l'AELF (voir « 
 La clé de chaque célébration vient de son nom : renommer une ligne la ferait importer en double.
 """
 
+from functools import lru_cache
+from hashlib import sha256
+
 from django.utils.text import slugify
 
 from .models import Celebration
@@ -269,7 +272,26 @@ def lire():
         yield celebration
 
 
-def importer():
-    """Ajoute ce qui manque, sans toucher à ce que l'instance a déjà. Renvoie le nombre d'ajouts."""
+EMPREINTE = sha256(TEXTE.encode()).hexdigest()  # change avec le jeu de base : l'import est alors proposé de nouveau
+CHAMPS = ["nom", "rang", "couleur", "regle", "jour", "mois", "decalage"]
+
+
+@lru_cache(maxsize=1)
+def base():
+    return {c.cle: c for c in lire()}
+
+
+def modifiee(celebration):
+    """Ajoutée ou changée par l'instance : elle n'est plus telle que le calendrier de base la donne."""
+    origine = base().get(celebration.cle)
+    return not origine or any(getattr(origine, champ) != getattr(celebration, champ) for champ in CHAMPS)
+
+
+def manquantes():
     connues = set(Celebration.objects.exclude(cle=None).values_list("cle", flat=True))
-    return len(Celebration.objects.bulk_create([c for c in lire() if c.cle not in connues]))
+    return [c for c in lire() if c.cle not in connues]
+
+
+def importer(cles=None):
+    """Ajoute ce qui manque (ou seulement ces clés), sans toucher à ce que l'instance a déjà. Renvoie le nombre d'ajouts."""
+    return len(Celebration.objects.bulk_create([c for c in manquantes() if cles is None or c.cle in cles]))

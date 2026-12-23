@@ -48,6 +48,8 @@ Programme en PDF : un programme fait hors de l'application peut être envoyé po
 
 Lectures d'AELF : un bouton « Lectures », sur la page d'un office et de son programme, affiche les textes de la messe ou de l'office du jour. Ils sont lus sur le site d'AELF à la demande, pour les comptes connectés seulement (jamais par un lien privé), sans être enregistrés ni repris dans les PDF. L'application choisit la célébration d'après l'heure et la célébration de l'office, et on peut en changer. Chaque type d'office indique son « office AELF » ; la mise à jour le remplit pour les types dont le nom commence par messe, laudes, vêpres, complies… La zone (France par défaut) se règle dans Réglages › Général. Le serveur doit pouvoir joindre `api.aelf.org`.
 
+Calendrier liturgique comparé à AELF : dans Calendrier liturgique › Célébrations à régler, « Importer ou vérifier le calendrier » lit une période (un an au plus) et montre les différences ; seules celles que vous cochez sont appliquées. Vos ajouts, modifications et suppressions l'emportent toujours, et les célébrations choisies sur les offices sont gardées. Seuls le nom, le rang et la couleur sont enregistrés, jamais un texte. L'application lit aussi chaque jour les dates nouvelles, sans rien changer sans accord ; cela se désactive dans Réglages › Général. Sans réponse d'AELF, le calendrier calculé reste affiché. Un bandeau propose l'aperçu après l'installation ou quand le calendrier de base change, et l'assistant de premier lancement a une étape « Calendrier liturgique ».
+
 Les liens d'aide de l'application ouvrent la documentation de sa version (0.2).
 
 Le générateur d'installation ne demande plus le serveur d'e-mails ni le fuseau horaire : ils se règlent dans l'application.

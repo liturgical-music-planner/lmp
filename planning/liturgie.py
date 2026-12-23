@@ -1,15 +1,18 @@
 """Calendrier liturgique romain, calculé sans service externe.
 
 Le temps liturgique (dimanches, féries, Semaine sainte…) est calculé ici. Les solennités, fêtes et
-mémoires viennent de la base, où chaque instance les modifie (voir `Celebration`).
+mémoires viennent de la base, où chaque instance les modifie (voir `Celebration`). Les jours d'AELF déjà
+acceptés passent par-dessus (voir `calendrier_aelf`), sauf là où l'instance a fait un changement à la main.
 """
 
+from copy import copy
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from django.utils.translation import gettext as _
 
-from .models import Celebration
+from .calendrier_base import modifiee
+from .models import Celebration, JourAelf
 
 Rang, Regle, Couleur = Celebration.Rang, Celebration.Regle, Celebration.Couleur
 
@@ -242,13 +245,61 @@ def report(celebration, jour, temporaux, solennites, du_jour):
     return next((j for n in range(1, 366) for s in sens if libre(j := jour + jours(n * s))), jour)
 
 
-def calendrier(debut, fin):
-    """Jours liturgiques du début à la fin, inclus."""
-    celebrations = list(Celebration.objects.all())
+def par_identifiant(celebrations):
+    return {c.pk: c for c in celebrations} | {c.cle: c for c in celebrations if c.cle}
+
+
+def garde(tous, ligne, connues):
+    """Vrai si un ajout, une modification ou une suppression faite à la main l'emporte sur AELF ce jour-là."""
+    locale = tous[ligne.date].celebration
+    if locale and modifiee(locale):
+        return True
+    if ligne.cle or ligne.celebration_id:
+        reconnue = connues.get(ligne.cle or ligne.celebration_id)
+        if not reconnue or modifiee(reconnue):
+            return True
+    # Reportée ici parce qu'un ajout de l'instance occupe sa date.
+    normale = locale and tous.get(date_dans(locale, ligne.date.year))
+    return bool(normale and normale.celebration and modifiee(normale.celebration))
+
+
+def poser(j, ligne, connues):
+    """Le jour, tel qu'AELF le donne. Les clés des célébrations, et donc les choix faits sur les offices, restent valables."""
+    base = temporal(j.date)
+    # AELF n'indique jamais le rose, seulement le violet qu'il remplace.
+    couleur = base.couleur if (base.couleur, ligne.couleur) == (Couleur.ROSE, Couleur.VIOLET) else ligne.couleur
+    if base.preseance <= GRAND_JOUR:  # Semaine sainte, octave de Pâques… : AELF les nomme autrement, c'est le même jour
+        return replace(j, couleur=couleur)
+    if not ligne.rang:
+        ecartee = [j.celebration] if j.celebration and j.celebration.rang == Rang.MEMOIRE else []
+        return replace(
+            j, nom=base.nom, couleur=couleur, preseance=base.preseance, celebration=None, facultatives=ecartee + j.facultatives
+        )
+    reconnue = connues.get(ligne.cle or ligne.celebration_id)
+    c = copy(reconnue) if reconnue else Celebration(nom=ligne.nom)  # pour l'affichage : jamais enregistrée
+    c.rang, c.couleur = ligne.rang, couleur
+    return replace(
+        j, nom=c.nom, couleur=couleur, preseance=min(base.preseance, preseance(c)), celebration=c,
+        facultatives=[f for f in j.facultatives if f.pk != c.pk],
+    )
+
+
+def calendrier_local(debut, fin, celebrations):
+    """Années entières, sans AELF."""
     tous = {}
     for annee in range(debut.year, fin.year + 1):
         tous |= calendrier_annuel(annee, celebrations)
-    return {jour: j for jour, j in tous.items() if debut <= jour <= fin}
+    return tous
+
+
+def calendrier(debut, fin):
+    """Jours liturgiques du début à la fin, inclus."""
+    celebrations = list(Celebration.objects.all())
+    tous = calendrier_local(debut, fin, celebrations)
+    connues = par_identifiant(celebrations)
+    lignes = JourAelf.objects.filter(etat=JourAelf.Etat.APPLIQUE, date__range=(debut, fin))
+    poses = {x.date: poser(tous[x.date], x, connues) for x in lignes if not garde(tous, x, connues)}
+    return {jour: poses.get(jour, j) for jour, j in tous.items() if debut <= jour <= fin}
 
 
 ANTICIPEE, MARIE = "anticipee", "marie"

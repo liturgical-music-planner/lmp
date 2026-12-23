@@ -17,6 +17,7 @@ from socle.recapitulatif import envoyer as recapituler
 from socle.sauvegarde import lancer_si_due
 from socle.models import Instance, Notification
 
+from .calendrier_aelf import lancer_si_du
 from .complements import RAPPELS
 from .models import Office, Poste
 
@@ -46,6 +47,7 @@ def rappeler():
         call_command("erase_data", stdout=StringIO())  # sans effet tant que l'aperçu n'est pas validé
         recapituler()
         transaction.on_commit(lancer_si_due)
+        transaction.on_commit(lancer_si_du)
 
         def dates(delai):
             """Jours entrés dans le délai depuis le dernier passage."""

@@ -5,8 +5,8 @@
 {% block contenu %}
 {% include "planning/_vues_calendrier.html" with vue="liste" %}
 <p>{% translate "Les dimanches, les temps liturgiques et la Semaine sainte sont calculés. Les solennités, fêtes et mémoires ci-dessous sont à vous : modifiez, supprimez ou ajoutez librement." %}</p>
-<form class="ligne" method="post" action="{% url 'calendrier_importer' %}">{% csrf_token %}<button class="b">{% translate "Importer le calendrier de base" %}</button>
-<span class="doux t">{% translate "Calendrier romain général et propre de France. L'import ajoute ce qui manque, y compris ce que vous avez supprimé, et ne change pas vos modifications." %}</span></form>
+<div class="ligne"><a class="b" href="{% url 'calendrier_importer' %}">{% translate "Importer ou vérifier le calendrier" %}</a>
+<span class="doux t">{% translate "Calendrier de base (romain général et propre de France) et comparaison avec AELF. Vos ajouts et vos modifications sont toujours gardés." %}</span></div>
 <ul class="fiches">{% for normale, retenue, c in lignes %}<li><span class="signet {{ c.couleur }}" aria-hidden="true"></span><div class="t"><strong>{{ c }}</strong>
 <span>{{ c.get_rang_court }} · {{ c.get_couleur_display }} · {% if retenue %}{{ retenue|date:"l j F" }}{% if retenue != normale %} ({% blocktranslate with d=normale|date:"j F" %}reportée du {{ d }}{% endblocktranslate %}){% endif %}{% else %}{% if normale %}{{ normale|date:"l j F" }}, {% endif %}{% translate "omise cette année" %}{% endif %}</span></div>
 <div class="actions"><a class="b" href="{% url 'celebration_modifier' c.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'celebration_supprimer' c.pk as adresse %}{% bouton_supprimer adresse %}</div></li>

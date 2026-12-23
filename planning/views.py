@@ -28,7 +28,7 @@ from socle.forms import CouleurInput, Pastilles, PastilleUnique
 from socle.models import LIMITES, PALETTE, Instance, Journal, Notification, Utilisateur, trier
 from socle.views import droit, envoyer_lien, formulaire, ranger, retenir, supprimer
 
-from . import aelf
+from . import aelf, calendrier_aelf
 from .acces import creer, trouver
 from .avis import avertir, avis_absence, avertir_responsables, avertir_valideurs
 from .calendrier_base import importer
@@ -45,6 +45,7 @@ from .forms import (
     FusionForm,
     OfficeCreationForm,
     OfficeForm,
+    PeriodeAelfForm,
     PublicationForm,
     SuppressionForm,
     SuppressionPeriodeForm,
@@ -52,9 +53,9 @@ from .forms import (
     TypeForm,
 )
 from .ics import agenda
-from .liturgie import calendrier, calendrier_annuel, choix, date_dans
+from .liturgie import calendrier, choix, date_dans
 from .mois import detail, preparer, tableau
-from .models import Absence, Candidature, Celebration, Exterieur, Fonction, GroupeOffice, Lien, Office, Poste, TypeOffice, doublons_email, droits_a_proposer, motif_blocage, sans_accord
+from .models import Absence, Candidature, Celebration, Exterieur, Fonction, GroupeOffice, JourAelf, Lien, Office, Poste, TypeOffice, doublons_email, droits_a_proposer, motif_blocage, sans_accord
 
 
 def office_visible(request, pk):
@@ -1165,7 +1166,7 @@ def calendrier_liste(request):
     annee = int(annee) if annee.isdecimal() and JOUR_MIN.year <= int(annee) <= JOUR_MAX.year else localdate().year
     celebrations = list(Celebration.objects.all())
     retenues = {}
-    for jour, j in calendrier_annuel(annee, celebrations).items():
+    for jour, j in calendrier(date(annee, 1, 1), date(annee, 12, 31)).items():
         for c in [j.celebration, *j.facultatives]:
             if c:
                 retenues[c.pk] = jour
@@ -1174,12 +1175,52 @@ def calendrier_liste(request):
     return render(request, "planning/calendrier_liste.html", {"annee": annee, "lignes": lignes})
 
 
-@require_POST
 @droit("planning.gerer_calendrier")
 def calendrier_importer(request):
-    n = importer()
-    messages.success(request, ngettext("%d célébration ajoutée.", "%d célébrations ajoutées.", n) % n)
-    return redirect("calendrier_liste")
+    """Calendrier de base et calendrier d'AELF : aperçu, puis import de ce qui est coché."""
+    action = request.POST.get("action", "base")
+    form = PeriodeAelfForm(request.POST if action == "lire" else None)
+    if request.method == "POST" and action != "lire":
+        if action == "base":
+            n = importer(request.POST.getlist("cle") if "choix" in request.POST else None)
+            calendrier_aelf.base_vue()
+            calendrier_aelf.trier()
+            transaction.on_commit(calendrier_aelf.lancer_si_du)
+            messages.success(request, ngettext("%d célébration ajoutée.", "%d célébrations ajoutées.", n) % n)
+        elif action == "appliquer":
+            attente = JourAelf.objects.filter(etat=JourAelf.Etat.ATTENTE)
+            montres = [int(pk) for pk in request.POST.getlist("montre") if pk.isdecimal()]
+            coches = [x for x in attente.filter(pk__in=montres) if str(x.pk) in request.POST.getlist("jour")]
+            autres = attente.filter(pk__in=montres).exclude(pk__in=[x.pk for x in coches])
+            calendrier_aelf.appliquer(coches)
+            calendrier_aelf.ecarter(autres)
+            n = len(coches)
+            texte = ngettext("%d jour repris d'AELF.", "%d jours repris d'AELF.", n) % n
+            if n:
+                journaliser(request.user, _("Calendrier d'AELF appliqué"), texte, ", ".join(x.date.isoformat() for x in coches), module="planning")
+            messages.success(request, texte)
+        elif action == "retirer":
+            JourAelf.objects.filter(etat=JourAelf.Etat.APPLIQUE).delete()
+            journaliser(request.user, _("Calendrier d'AELF retiré"), _("Calendrier liturgique"), module="planning")
+            messages.success(request, _("Le calendrier est de nouveau calculé par l'application."))
+        elif action == "ignorer":
+            bandeau = "bandeau" in request.POST
+            if bandeau:  # il vaut aussi pour le calendrier de base
+                calendrier_aelf.base_vue()
+            calendrier_aelf.ecarter(JourAelf.objects.filter(etat=JourAelf.Etat.ATTENTE))
+            return redirect("accueil" if bandeau else "calendrier_importer")
+        return redirect("calendrier_importer")
+    if form.is_valid():
+        calendrier_aelf.demander(form.cleaned_data["debut"], form.cleaned_data["fin"])
+        transaction.on_commit(calendrier_aelf.lancer_si_du)
+        messages.success(request, _("Lecture lancée. Vous pouvez quitter cette page."))
+        return redirect("calendrier_importer")
+    differences, gardes = calendrier_aelf.apercu()
+    contexte = {"form": form, "differences": differences, "gardes": gardes, "retour": reverse("calendrier_liste"), **calendrier_aelf.etat()}
+    if not contexte["manquantes"]:  # rien à importer : le bandeau n'a plus rien à dire
+        calendrier_aelf.base_vue()
+    contexte["repris"] = JourAelf.objects.filter(etat=JourAelf.Etat.APPLIQUE).exists()
+    return render(request, "planning/calendrier_importer.html", contexte)
 
 
 @droit("planning.gerer_calendrier")

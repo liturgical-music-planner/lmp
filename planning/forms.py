@@ -5,7 +5,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.forms.utils import from_current_timezone
-from django.utils.timezone import localtime, now
+from django.utils.timezone import localdate, localtime, now
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, ngettext
 
@@ -656,4 +656,17 @@ class AbsenceForm(forms.ModelForm):
         if fin <= debut:
             raise ValidationError(_("La fin doit suivre le début."))
         self.instance.debut, self.instance.fin = from_current_timezone(debut), from_current_timezone(fin)
+        return d
+
+
+class PeriodeAelfForm(forms.Form):
+    """Jours à lire chez AELF : un appel par jour, d'où la limite."""
+
+    debut = champ_date(gettext_lazy("Du"), initial=localdate)
+    fin = champ_date(gettext_lazy("Au"), initial=lambda: localdate() + timedelta(days=365))
+
+    def clean(self):
+        d = super().clean()
+        if d.get("debut") and d.get("fin") and not 0 <= (d["fin"] - d["debut"]).days <= 366:
+            self.add_error("fin", _("Choisissez une date après le début, un an plus tard au maximum."))
         return d

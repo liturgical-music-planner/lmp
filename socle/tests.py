@@ -420,7 +420,7 @@ class PagesTests(Base):
     # Réponse 404 sans droit : elles ne disent pas si la partition existe.
     PERSONNELLES |= {"partition", "partition_modifier", "partition_supprimer", "partition_proposer"}
     # Réponse 404 hors de l'assistant d'installation qui vient de créer le compte.
-    PERSONNELLES |= {"installation_organisation", "installation_email", "installation_fin"}
+    PERSONNELLES |= {"installation_organisation", "installation_email", "installation_calendrier", "installation_fin"}
     PERSONNELLES |= {"chant", "chant_partition"} | {f"programme_{n}" for n in ("composer", "ligne", "chercher", "publier", "depublier", "pdf", "lectures", "fichier", "retirer")}
 
     def adresses(self, pk):
@@ -467,7 +467,7 @@ class PagesTests(Base):
         EmplacementSauvegarde.objects.create(mode="local")
         for route in urlpatterns:
             ignorees = {"deconnexion", "utilisateur_activer", "utilisateur_lien", "password_reset_confirm", "connexion", "signaler_lien", "signalement_supprimer", "verification", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom", "double_auth_retirer", "reserver_orgue_lien", "annuler_orgue_lien", "demander_orgue"}
-            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "calendrier_importer", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester"} or route.name.startswith(("poste_", "programme_", "installation")):
+            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester"} or route.name.startswith(("poste_", "programme_", "installation")):
                 continue
             args = [pks.get(route.name.split("_")[0], compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else []
             with self.subTest(route.name):
@@ -5167,7 +5167,8 @@ class AdressesDestructrices(Base):
                 adresse = reverse(motif.name, kwargs=valeurs)
                 avant = self.etat()
                 reponse = self.client.get(adresse, {"confirm": "1", "confirmer": "1", "archive": "1", "annule": "1"})
-                self.assertIn(reponse.status_code, (200, 302, 405))
+                # par un lien privé qui ne compose pas : 403, rien à détruire
+                self.assertIn(reponse.status_code, (200, 302, 405, 403) if "<str:jeton>" in chemin else (200, 302, 405))
                 if reponse.status_code == 302:
                     self.assertNotRegex(reponse.url, "^/(login|consent|profile/name)")
                 self.assertEqual(self.etat(), avant)
@@ -5236,14 +5237,19 @@ class InstallationTests(Base):
         reponse = self.client.post(reverse("installation_organisation"), {"nom": "Chœur", "fuseau": "America/Toronto"})
         self.assertRedirects(reponse, reverse("installation_email"), fetch_redirect_response=False)
         self.assertEqual(Instance.objects.values_list("nom", "fuseau").get(), ("Chœur", "America/Toronto"))
-        self.assertContains(self.client.get(reverse("installation_email")), reverse("installation_fin"))
+        self.assertContains(self.client.get(reverse("installation_email")), reverse("installation_calendrier"))
         reponse = self.client.post(reverse("installation_email"), {"hote": "smtp.exemple.org", "port": 587, "identifiant": "", "mot_de_passe": "", "expediteur": ""})
-        self.assertRedirects(reponse, reverse("installation_fin"), fetch_redirect_response=False)
+        self.assertRedirects(reponse, reverse("installation_calendrier"), fetch_redirect_response=False)
         self.assertEqual(ReglageEmail.charger().hote, "smtp.exemple.org")
+        self.assertContains(self.client.get(reverse("installation_calendrier")), reverse("installation_fin"))
+        reponse = self.client.post(reverse("installation_calendrier"), {"base": "on"})
+        self.assertRedirects(reponse, reverse("installation_fin"), fetch_redirect_response=False)
+        self.assertTrue(Celebration.objects.exists())
+        self.assertFalse(Instance.objects.get().aelf_auto)
         fin = self.client.get(reverse("installation_fin"))
         self.assertContains(fin, reverse("calendrier_importer"))
         self.assertContains(fin, reverse("reglages_sauvegardes"))
-        for nom in ("installation_fin", "installation_organisation", "installation_email"):
+        for nom in ("installation_fin", "installation_organisation", "installation_email", "installation_calendrier"):
             self.assertEqual(self.client.get(reverse(nom)).status_code, 404, nom)
         self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
         self.assertEqual(Utilisateur.objects.count(), 1)
@@ -5270,8 +5276,9 @@ class InstallationTests(Base):
         page = self.client.post(url, saisie | {"action": "envoyer", "mot_de_passe": "", "destinataire": "x@exemple.org"}, follow=True)
         self.assertContains(page, "Essai envoyé à votre adresse.")
         self.assertEqual([m.to for m in mail.outbox], [["admin@exemple.org"]])
-        self.assertRedirects(self.client.post(url, saisie | {"mot_de_passe": ""}), reverse("installation_fin"))  # Continuer, puis fin
+        self.assertRedirects(self.client.post(url, saisie | {"mot_de_passe": ""}), reverse("installation_calendrier"))  # Continuer, puis fin
         self.assertEqual(dechiffrer(ReglageEmail.objects.get().mot_de_passe), secret)
+        self.client.get(reverse("installation_fin"))
         with patch("socle.vues_installation.essayer") as essai:
             self.assertEqual(self.client.post(url, saisie | {"action": "envoyer"}).status_code, 404)  # installation terminée
         essai.assert_not_called()
@@ -5282,7 +5289,7 @@ class InstallationTests(Base):
         with patch.object(smtp.EmailBackend, "open", side_effect=TimeoutError()):
             self.client.post(url, saisie | {"action": "tester"})
         self.assertTrue(ReglageEmail.charger().configure)
-        self.assertRedirects(self.client.post(url, {"hote": "", "port": 587}), reverse("installation_fin"))
+        self.assertRedirects(self.client.post(url, {"hote": "", "port": 587}), reverse("installation_calendrier"))
         self.assertEqual((ReglageEmail.charger().hote, ReglageEmail.charger().mot_de_passe), ("", ""))
 
     def test_essais_du_serveur_d_emails_reserves(self):

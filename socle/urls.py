@@ -36,6 +36,7 @@ urlpatterns = [
     path("setup/", installation.compte, name="installation"),
     path("setup/organization/", installation.organisation, name="installation_organisation"),
     path("setup/mail-server/", installation.email, name="installation_email"),
+    path("setup/calendar/", installation.calendrier, name="installation_calendrier"),
     path("setup/done/", installation.fin, name="installation_fin"),
     path("login/verify/", dbl.verification, name="verification"),
     path("logout/", LogoutView.as_view(), name="deconnexion"),

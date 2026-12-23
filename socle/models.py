@@ -325,7 +325,12 @@ class Instance(models.Model):
     )
     zone_aelf = models.CharField(
         _("zone du calendrier AELF"), max_length=10, choices=ZoneAelf.choices, default=ZoneAelf.FRANCE,
-        help_text=_("Pays dont AELF suit le calendrier pour les lectures des offices."),
+        help_text=_("Pays dont AELF suit le calendrier, pour les lectures des offices et le calendrier liturgique."),
+    )
+    aelf_auto = models.BooleanField(
+        _("comparer chaque jour le calendrier liturgique avec AELF"),
+        default=True,
+        help_text=_("L'application lit les jours qu'AELF vient de publier. Une différence attend votre accord : rien ne change sans vous."),
     )
     double_auth = models.CharField(
         _("double authentification obligatoire pour"),
