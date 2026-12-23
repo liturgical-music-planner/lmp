@@ -49,7 +49,7 @@ class CataloguesTests(SimpleTestCase):
                         attendues, trouvees = (sorted(VARIABLES.findall(t)) for t in (texte.split("\x04")[-1], traduit))
                         if rang is None:
                             self.assertEqual(attendues, trouvees, texte)
-                        else:  # un singulier peut écrire « un » au lieu du nombre
+                        elif attendues:  # sans variable au singulier, celles du pluriel : msgfmt --check les contrôle
                             self.assertLessEqual(set(trouvees), set(attendues), texte)
 
     def test_noms_de_depart_distincts(self):
