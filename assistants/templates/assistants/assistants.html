@@ -1,0 +1,18 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Assistants autorisés" %}{% endblock %}
+{% block h1 %}{% translate "Assistants autorisés" %}{% endblock %}
+{% block actions %}{% if instance.mcp_actif %}<a class="b plein" href="{% url 'assistants_jeton_creer' %}">{% translate "Nouveau jeton" %}</a>{% endif %}{% endblock %}
+{% block contenu %}
+<div class="blocs"><section class="carte"><p>{% translate "Un assistant autorisé agit en votre nom, avec vos droits et jamais plus. Retirez ceux que vous ne reconnaissez pas ou n'utilisez plus." %}</p>
+{% if instance.mcp_actif %}<dl class="infos"><dt>{% translate "Adresse à donner à l'assistant" %}</dt><dd><code>{{ point }}</code></dd></dl>{% endif %}</section>
+{% if instance.oauth %}<h2>{% translate "Applications" %}</h2>
+{% if applications %}<ul class="fiches">{% for a in applications %}<li><div class="t"><strong>{{ a.name }}</strong><span>{% translate "Nom donné par l'application elle-même, non vérifié." %}</span></div>
+<div class="actions"><form method="post" action="{% url 'assistants_application_revoquer' a.pk %}">{% csrf_token %}<button class="b al" aria-label="{% blocktranslate with nom=a.name %}Retirer l'accès de {{ nom }}{% endblocktranslate %}">{% translate "Retirer l'accès" %}</button></form></div></li>{% endfor %}</ul>
+{% else %}<p class="doux">{% translate "Aucune application autorisée." %}</p>{% endif %}{% endif %}
+{% if instance.mcp_actif or jetons %}<h2>{% translate "Jetons" %}</h2>
+{% if jetons %}<ul class="fiches">{% for j in jetons %}<li><div class="t"><strong>{{ j.nom }} <b class="e{% if j.expire %} al{% endif %}">{% if j.expire %}{% translate "expiré" %}{% elif j.ecriture %}{% translate "lecture et écriture" %}{% else %}{% translate "lecture" %}{% endif %}</b></strong>
+<span>{% blocktranslate with cree=j.cree_le|date:"j F Y" fin=j.expire_le|date:"j F Y" %}Créé le {{ cree }}, valable jusqu'au {{ fin }}.{% endblocktranslate %} {% if j.utilise_le %}{% blocktranslate with le=j.utilise_le|date:"j F Y, H:i" %}Dernière utilisation : {{ le }}.{% endblocktranslate %}{% else %}{% translate "Jamais utilisé." %}{% endif %}</span></div>
+<div class="actions"><form method="post" action="{% url 'assistants_jeton_revoquer' j.pk %}">{% csrf_token %}<button class="b al" aria-label="{% blocktranslate with nom=j.nom %}Révoquer {{ nom }}{% endblocktranslate %}">{% translate "Révoquer" %}</button></form></div></li>{% endfor %}</ul>
+{% else %}<p class="doux">{% translate "Aucun jeton." %}</p>{% endif %}{% endif %}
+</div>
+{% endblock %}

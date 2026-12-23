@@ -4,17 +4,21 @@ from io import BytesIO
 
 from django.utils.formats import date_format
 from django.utils.timezone import localtime
-from pypdf import PageObject, PdfReader, PdfWriter, Transformation
+from pypdf import PageObject, PdfWriter, Transformation
 
-from socle.feuille import GRIS, Feuille
+from socle.feuille import GRIS
 from socle.models import Instance
 
-from .livret import lignes_du_programme, references
+from .livret import feuille, lignes_du_programme, references, sur_une_page
 
 
 def contenu(acces, format):
+    return sur_une_page(lambda e: dessiner(acces, format, e))
+
+
+def dessiner(acces, format, e):
     instance, office = Instance.objects.get(), acces.office
-    pdf = Feuille(str(office), format=format, marge=12 if format == "A5" else 18)
+    pdf = feuille(str(office), format, 12 if format == "A5" else 18, e)
     pdf.logo(instance)
     pdf.ecrire(str(office), 18, "B")
     pdf.ecrire(date_format(localtime(office.debut), "l j F Y, H:i").capitalize(), 11, gris=GRIS)
@@ -28,7 +32,7 @@ def contenu(acces, format):
             pdf.ecrire(references(x.chant), 9, gris=GRIS)
             pdf.ecrire(x.texte, 10)
         pdf.ln(2)
-    return PdfReader(BytesIO(bytes(pdf.output())))
+    return pdf
 
 
 def feuille_chants(acces):

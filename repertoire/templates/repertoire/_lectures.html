@@ -1,5 +1,8 @@
 {% load i18n %}<section class="carte" id="lectures-{{ office.pk }}" hx-target="this" hx-swap="outerHTML"><h2>{% translate "Lectures" %}</h2>
 {% if lectures.texte %}<div class="references">{{ lectures.texte|linebreaks }}</div>
+{% elif a_remplir %}<form method="post" action="{{ acces.adresses.lectures }}" hx-post="{{ acces.adresses.lectures }}" hx-trigger="load">{% csrf_token %}<input type="hidden" name="aelf" value="1"><p class="doux">{% translate "Lecture des références chez AELF…" %}</p></form>
+{% elif a_preciser %}<p class="doux">{% translate "Références à préciser : AELF ne les donne pas encore, ou plusieurs jours ou messes sont possibles." %}</p>
 {% else %}<p class="doux">{% translate "Pas de références pour cet office." %}</p>{% endif %}
-{% if acces.compose %}<details><summary>{% translate "Corriger ou saisir" %}</summary><form class="champs" method="post" action="{{ acces.adresses.lectures }}" hx-post="{{ acces.adresses.lectures }}">{% csrf_token %}<textarea name="texte" maxlength="1500" rows="5" aria-label="{% translate 'Références des lectures, une par ligne' %}">{{ lectures.texte }}</textarea>
+{% if aelf %}<p><a class="b" href="{% url 'office_lectures' office.pk %}">{% translate "Lire les textes" %}</a></p>{% endif %}
+{% if acces.compose and not a_remplir %}<details><summary>{% translate "Corriger ou saisir" %}</summary><form class="champs" method="post" action="{{ acces.adresses.lectures }}" hx-post="{{ acces.adresses.lectures }}">{% csrf_token %}<textarea name="texte" maxlength="1500" rows="5" aria-label="{% translate 'Références des lectures, une par ligne' %}">{{ lectures.texte }}</textarea>
 <div class="actions"><button class="b oui">{% translate "Enregistrer les lectures" %}</button></div></form></details>{% endif %}</section>

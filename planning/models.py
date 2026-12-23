@@ -235,7 +235,7 @@ class TypeOffice(models.Model):
         max_length=10,
         choices=OfficeAelf.choices,
         blank=True,
-        help_text=_("Textes proposés par le bouton « Lectures » de ces offices. Aucun : pas de bouton."),
+        help_text=_("Lectures proposées sur ces offices : références et textes. Aucun : rien n'est demandé à AELF."),
     )
 
     class Meta:

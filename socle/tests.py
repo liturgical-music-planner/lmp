@@ -56,6 +56,8 @@ from orgues.models import Entretien, Facteur, Orgue, Reservation, Signalement, U
 from planning.acces import creer
 from planning.models import Autorisation, Lien, Absence, Celebration, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
 from repertoire.models import Chant, Moment, Partition, Programme, Recueil, Reference, Temps
+from assistants.models import Jeton
+from oauth2_provider.models import Application
 
 from .apps import MAITRE, NOUVEAUX, TECHNIQUE, installer, separer_reglages
 from .fuseau import activer_fuseau
@@ -74,7 +76,7 @@ from .recapitulatif import MAX_LIGNES, envoyer as recapituler
 from .chiffrement import chiffrer, dechiffrer
 from .models import PALETTE, EmplacementSauvegarde, ImageMediatheque, Instance, Journal, Lieu, Notification, ReglageEmail, ReglageSauvegarde, SecondFacteur, Utilisateur, VersionPubliee, trier
 
-urlpatterns = [route for module in modules for route in module.url_patterns]
+urlpatterns = [route for module in modules if not module.namespace for route in module.url_patterns]  # OAuth : voir assistants/tests.py
 MDP = "un-mot-de-passe-long"
 
 
@@ -415,9 +417,11 @@ class PagesTests(Base):
     """Toute nouvelle page doit être ajoutée à PUBLIQUES ou PERSONNELLES, ou exiger un droit."""
 
     PUBLIQUES = {"connexion", "password_reset", "password_reset_confirm", "acces", "acces_proposer", "agenda", "logo", "icone", "demander_orgue", "verification", "page_mentions", "page_donnees", "page_cookies", "installation"}
+    PUBLIQUES |= {"mcp", "ressource_mcp", "ressource", "serveur_oauth"}  # sans session : un jeton, ou rien de privé (assistants/tests.py)
     PUBLIQUES |= {route.name for route in urlpatterns if route.name.endswith("_lien") and "jeton" in str(route.pattern)}
     PERSONNELLES = {"accueil", "deconnexion", "profil", "identite", "accord", "accord_retirer", "export_profil", "password_change", "notifications", "notifications_nouvelles", "notifications_tout", "notification_ouvrir", "notification_agir"}
     PERSONNELLES |= {n for n in ("double_auth", "double_auth_activer", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom")}
+    PERSONNELLES |= {"assistants", "assistants_jeton_creer", "assistants_jeton_revoquer", "assistants_application_revoquer"}
     PERSONNELLES |= {"office", "office_lectures", "poste_repondre", "absences", "absence_creer", "absence_supprimer", "abonnement"}
     # Réponse 404 sans droit : elles ne disent pas si la partition existe.
     PERSONNELLES |= {"partition", "partition_modifier", "partition_supprimer", "partition_proposer"}
@@ -469,7 +473,7 @@ class PagesTests(Base):
         EmplacementSauvegarde.objects.create(mode="local")
         for route in urlpatterns:
             ignorees = {"deconnexion", "utilisateur_activer", "utilisateur_lien", "password_reset_confirm", "connexion", "signaler_lien", "signalement_supprimer", "verification", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom", "double_auth_retirer", "reserver_orgue_lien", "annuler_orgue_lien", "demander_orgue"}
-            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester"} or route.name.startswith(("poste_", "programme_", "installation")):
+            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester", "reglages_verifications_actualiser"} or route.name.startswith(("poste_", "programme_", "installation", "assistants")) or route.name in self.PUBLIQUES | {"reglages_experimental"}:  # ce dernier : absent d'une version stable
                 continue
             args = [pks.get(route.name.split("_")[0], compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else []
             with self.subTest(route.name):
@@ -2524,7 +2528,7 @@ class ValidationApercuTests(Base):
         n = len(donnees.EFFACEMENTS)
         sonde = mock.Mock(return_value=3)
         donnees.EFFACEMENTS.append(("Fictive", "fictive", lambda lim: Journal.objects.none(), sonde, str))
-        donnees.REGLES["fictive"] = ("Fictive", 1)
+        donnees.regle("fictive", "Fictive", 1)
         try:
             self.assertNotIn("Fictive", donnees.effacer(instance))  # règle absente de l'ensemble : ignorée
             sonde.assert_not_called()
@@ -3413,6 +3417,16 @@ class BaseSauvegarde(Base):
 
 class EcransSauvegardeTests(BaseSauvegarde):
     PHRASE = "une phrase assez longue"
+
+    def test_documentation_en_lien_dans_un_nouvel_onglet(self):
+        self.entrer(self.admin)
+        lien = f'<a href="https://docs.liturgicalmusicplanner.org/{settings.VERSION}/installation/sauvegardes.html" target="_blank" rel="noopener noreferrer">'
+        self.assertContains(self.client.get(reverse("reglages_sauvegardes_ajouter")), lien, count=2)  # Dropbox et Google
+        for mode, n in (("dropbox", 1), ("google", 1), ("local", 0)):
+            self.assertContains(self.client.get(reverse("reglages_sauvegardes_destination", args=[mode])), lien, count=n)
+        self.poster("destination", "local")
+        for nom in ("reglages_sauvegardes_phrase", "reglages_sauvegardes"):
+            self.assertContains(self.client.get(reverse(nom)), lien)
 
     def test_reserve_aux_administrateurs(self):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
@@ -4314,7 +4328,7 @@ class GoogleTests(BaseSauvegarde):
         for etat in ("", "faux", "é"):
             self.assertContains(self.revenir(state=etat), "ne correspond pas à la demande en cours")
         self.assertEqual((self.demande()["state"], self.service.demandes), (premier, []))
-        self.assertContains(self.revenir(error="access_denied", code=""), "pas donné l&#x27;accès")
+        self.assertContains(self.revenir(error="access_denied", code=""), "pas donné l'accès")
         self.assertNotEqual(self.demande()["state"], premier)
         self.assertContains(self.revenir(state=premier), "ne correspond pas à la demande en cours")  # ne sert qu'une fois
         self.assertContains(self.revenir(code="faux"), "a expiré : cliquez de nouveau")
@@ -4852,6 +4866,16 @@ class ReglageEmailTests(Base):
 
 
 
+def accepter(**reponses):
+    """Remplace `EmailBackend.open` (autospec) : un serveur qui accepte l'expéditeur et le destinataire, sauf réponse contraire."""
+    serveur = mock.Mock(**{"mail.return_value": (250, b"ok"), "rcpt.return_value": (250, b"ok")} | reponses)
+
+    def ouvrir(connexion):
+        connexion.connection = serveur
+    ouvrir.serveur = serveur
+    return ouvrir
+
+
 class PageServeurEmailTests(Base):
     SECRET = "motdepasse-smtp-tres-secret"
 
@@ -4916,26 +4940,50 @@ class PageServeurEmailTests(Base):
 
     def test_tester_la_connexion(self):
         self.entrer(self.admin)
-        with patch.object(smtp.EmailBackend, "open", autospec=True) as ouvrir, patch.object(smtp.EmailBackend, "close"):
+        accepte = accepter()
+        with patch.object(smtp.EmailBackend, "open", autospec=True, side_effect=accepte) as ouvrir, patch.object(smtp.EmailBackend, "close"):
             self.assertContains(self.poster(action="tester", mot_de_passe=self.SECRET), "Connexion réussie.")
+            accepte.serveur.rcpt.assert_called_once_with(self.admin.email)
+            accepte.serveur.rset.assert_called_once_with()
+            for envoi in ("data", "sendmail", "send_message"):
+                getattr(accepte.serveur, envoi).assert_not_called()
             connexion = ouvrir.call_args[0][0]
             self.assertEqual((connexion.host, connexion.password, connexion.timeout), ("smtp.exemple.org", self.SECRET, 10))
             self.assertFalse(ReglageEmail.objects.exists())  # essai sans enregistrer
             for erreur, texte in (
-                (smtplib.SMTPAuthenticationError(535, b"refus"), "mot de passe refusé"), (UnicodeError("idna"), "nom du serveur ou adresse invalide"),
+                (ConnectionRefusedError(), "Échec : connexion refusée : vérifiez le serveur et le port."), (UnicodeError("idna"), "nom du serveur ou adresse invalide"),
                 (socket.gaierror(-2, "Name"), "serveur introuvable"), (TimeoutError(), "ne répond pas"),
             ):
                 ouvrir.side_effect = erreur
                 reponse = self.poster(action="tester", mot_de_passe=self.SECRET)
                 self.assertContains(reponse, texte)
+                self.assertContains(reponse, "message error")
                 self.assertNotContains(reponse, self.SECRET)
-            ouvrir.side_effect = None
+            ouvrir.side_effect = accepte
             self.poster(mot_de_passe=self.SECRET)
             ouvrir.reset_mock()
             self.assertContains(self.poster(action="tester", hote="smtp.ailleurs.org"), "ressaisissez le mot de passe")
             ouvrir.assert_not_called()  # l'ancien mot de passe ne part pas vers un autre serveur
         self.assertIn("Connexion au serveur d", str(list(Journal.objects.values())))
         self.assertNotIn(self.SECRET, str(list(Journal.objects.values())))
+
+    def test_tester_sans_accord_du_serveur(self):
+        self.entrer(self.admin)
+        for effet, genre, texte in (
+            (smtplib.SMTPAuthenticationError(535, b"refus"), "warning", "Erreur d&#x27;authentification"),
+            (accepter(**{"mail.return_value": (530, b"auth")}), "warning", "Erreur d&#x27;authentification"),  # aucun identifiant saisi
+            (accepter(**{"rcpt.return_value": (530, b"auth")}), "warning", "Erreur d&#x27;authentification"),
+            (accepter(**{"mail.return_value": (553, b"non")}), "error", "expéditeur refusée"),
+            (accepter(**{"rcpt.return_value": (554, b"relay")}), "error", "votre adresse a été refusée"),
+        ):
+            with self.subTest(texte, genre=genre), patch.object(smtp.EmailBackend, "open", autospec=True, side_effect=effet), patch.object(smtp.EmailBackend, "close") as fermer:
+                cache.clear()
+                page = self.poster(action="tester", mot_de_passe=self.SECRET)
+                self.assertContains(page, texte)
+                self.assertContains(page, f"message {genre}")
+                self.assertNotContains(page, "Connexion réussie.")
+                fermer.assert_called_once_with()
+        self.assertEqual(mail.outbox, [])
 
     def test_erreur_non_reconnue_sans_texte_brut(self):
         self.entrer(self.admin)
@@ -4958,7 +5006,7 @@ class PageServeurEmailTests(Base):
 
     def test_limite_des_essais(self):
         self.entrer(self.admin)
-        with patch.object(smtp.EmailBackend, "open") as ouvrir, patch.object(smtp.EmailBackend, "close"):
+        with patch.object(smtp.EmailBackend, "open", autospec=True, side_effect=accepter()) as ouvrir, patch.object(smtp.EmailBackend, "close"):
             for _i in range(5):
                 self.assertContains(self.poster(action="tester"), "Connexion réussie.")
             self.assertContains(self.poster(action="tester"), "Trop d")
@@ -5140,6 +5188,8 @@ class AdressesDestructrices(Base):
             "modele": Group.objects.create(name="Modèle de test"),
             "mediatheque": ImageMediatheque.objects.create(nom="Image", alt="a", fichier="mediatheque/x.png"),
             "lieu": lieu,
+            "assistants_jeton_revoquer": Jeton.objects.create(compte=admin, nom="Essai", empreinte="x", expire_le=demain),
+            "assistants_application_revoquer": Application.objects.create(name="Essai", redirect_uris="https://exemple.org/", client_type="public", authorization_grant_type="authorization-code"),
         }
         EmplacementSauvegarde.objects.create(mode="local")
         ReglageSauvegarde.charger()  # ligne unique, sinon créée à la première visite
@@ -5247,13 +5297,13 @@ class InstallationTests(Base):
         self.assertRedirects(reponse, reverse("installation_calendrier"), fetch_redirect_response=False)
         self.assertEqual(ReglageEmail.charger().hote, "smtp.exemple.org")
         self.assertContains(self.client.get(reverse("installation_calendrier")), reverse("installation_fin"))
-        reponse = self.client.post(reverse("installation_calendrier"), {"base": "on"})
-        self.assertRedirects(reponse, reverse("installation_fin"), fetch_redirect_response=False)
+        reponse = self.client.post(reverse("installation_calendrier"), {})
+        self.assertRedirects(reponse, reverse("installation_calendrier"), fetch_redirect_response=False)
         self.assertTrue(Celebration.objects.exists())
-        self.assertFalse(Instance.objects.get().aelf_auto)
+        self.assertContains(self.client.get(reverse("installation_calendrier")), "0 jours lus sur 366")  # la barre, puis « Continuer »
         fin = self.client.get(reverse("installation_fin"))
-        self.assertContains(fin, reverse("calendrier_importer"))
-        self.assertContains(fin, reverse("reglages_sauvegardes"))
+        self.assertContains(fin, f'<a class="b plein" href="{reverse("accueil")}">Terminer</a>', html=True)
+        self.assertNotContains(fin, "Pour continuer")
         for nom in ("installation_fin", "installation_organisation", "installation_email", "installation_calendrier"):
             self.assertEqual(self.client.get(reverse(nom)).status_code, 404, nom)
         self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
@@ -5274,7 +5324,7 @@ class InstallationTests(Base):
             for texte in (secret, chiffre):
                 self.assertNotContains(page, texte)
                 self.assertNotIn(texte, str(list(Journal.objects.values())))
-            ouvrir.side_effect = None
+            ouvrir.side_effect = accepter()
             page = self.client.post(url, saisie | {"action": "tester", "mot_de_passe": ""}, follow=True)  # rien à ressaisir
             self.assertContains(page, "Connexion réussie.")
             self.assertEqual(ouvrir.call_args[0][0].password, secret)
@@ -5409,13 +5459,61 @@ class VersionsTests(Base):
         for faux in ("", "0.2", "beta", "0.2.0-alpha.8/../x", "0.2.0\n", "٣.0.0"):
             self.assertIsNone(versions.analyser(faux), faux)
 
-    def test_preversion_proposee_aux_seules_preversions(self):
+    def test_canal_de_la_version_installee(self):
         for actuelle, version, attendu in [
             ("0.2.0-alpha.8", "0.2.0-alpha.9", True), ("0.2.0-alpha.8", "0.2.0", True), ("0.2.0-alpha.8", "0.2.0-alpha.8", False),
             ("0.2.0-alpha.8", "0.1.5", False), ("0.1.0", "0.2.0-beta.1", False), ("0.1.0", "0.2.0", True), ("", "0.2.0", False),
+            ("0.2.0-beta.1", "0.3.0-alpha.1", False), ("0.2.0-beta.1", "0.2.0-rc.1", True), ("0.2.0-rc.1", "0.3.0-beta.1", True),
         ]:
             with self.subTest(actuelle=actuelle, version=version), patch.object(versions, "ACTUELLE", actuelle):
-                self.assertIs(versions.proposable(version), attendu)
+                self.assertIs(versions.proposable(version, versions.canal()), attendu)
+
+    def test_canal_choisi_jamais_plus_ancien(self):
+        for actuelle, canal, version, attendu in [
+            ("0.2.0", "alpha", "0.3.0-alpha.1", True), ("0.2.0", "beta", "0.3.0-alpha.1", False), ("0.2.0", "beta", "0.3.0-beta.1", True),
+            ("0.2.0-alpha.8", "stable", "0.1.5", False), ("0.2.0-alpha.8", "stable", "0.2.0-alpha.9", False), ("0.2.0-alpha.8", "stable", "0.2.0", True),
+        ]:
+            with self.subTest(actuelle=actuelle, canal=canal, version=version), patch.object(versions, "ACTUELLE", actuelle):
+                self.assertIs(versions.proposable(version, canal), attendu)
+
+    def test_changer_de_canal(self):
+        self.page()
+        url = reverse("reglages_general")
+
+        def regler(**champs):
+            form = self.client.get(url).context["form"]
+            actuels = {n: v for n in form.fields if (v := form[n].value()) is not None and v is not False and v != ""}  # 0 == False : lundi se garde
+            reponse = self.client.post(url, actuels | champs, follow=True)
+            self.assertRedirects(reponse, url)
+            return [str(m) for m in reponse.context["messages"]][1:]
+
+        VersionPubliee.objects.create(pk=1, version="0.2.0-alpha.9", essai_le=timezone.localdate(), lue_le=timezone.localdate())
+        self.assertEqual(regler(), [])
+        self.assertEqual(Instance.objects.get().canal_versions, "")  # pas touché : suit toujours la version installée
+        self.assertTrue(VersionPubliee.objects.exists())
+        (retour,) = regler(canal_versions="stable")
+        self.assertIn("revenir à une version plus ancienne", retour)
+        self.assertFalse(VersionPubliee.objects.exists())  # nouvelle recherche sans attendre demain
+        self.assertContains(self.client.get(reverse("reglages_verifications")), "moins stable que ce canal")
+        instable, retour = regler(canal_versions="beta")
+        self.assertIn("non stables", instable)
+        (instable,) = regler(canal_versions="alpha")
+        self.assertIn("non stables", instable)
+        self.assertNotContains(self.client.get(reverse("reglages_verifications")), "moins stable que ce canal")
+
+    def test_actualiser(self):
+        url = reverse("reglages_verifications_actualiser")
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.assertContains(self.page(), url)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        VersionPubliee.objects.create(pk=1, essai_le=timezone.localdate())
+        with self.github("v0.2.0-alpha.9") as ouvrir:
+            page = self.client.post(url, follow=True)
+            self.client.post(url)  # aussitôt après : GitHub n'est pas rappelé
+        self.assertEqual(ouvrir.call_count, 2)  # la liste, puis le journal des changements
+        self.assertContains(page, "Avertissements actualisés.")
+        self.assertContains(page, "Version disponible : 0.2.0-alpha.9")
 
     def test_appels_puis_page(self):
         with self.github("v0.2.0-alpha.9", "v0.3.0", "autre", "v0.1.0-beta.2") as ouvrir:
@@ -5483,6 +5581,7 @@ class VersionsTests(Base):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
         form = self.client.get(reverse("reglages_general")).context["form"]
         self.assertTrue(form.fields["verifier_version"].disabled)
+        self.assertTrue(form.fields["canal_versions"].disabled)
         self.assertTrue(form.initial["verifier_version"])
 
 

@@ -117,19 +117,8 @@ class OrganisationForm(forms.ModelForm):
         self.fields["fuseau"].choices = [(nom, nom) for nom in fuseaux()]
 
 
-class CalendrierForm(forms.Form):
-    base = forms.BooleanField(
-        label=gettext_lazy("Importer le calendrier de base"), label_suffix="", required=False, initial=True,
-        help_text=gettext_lazy("Calendrier romain général et propre de France."),
-    )
-    aelf_auto = forms.BooleanField(
-        label=gettext_lazy("Le comparer chaque jour avec AELF"), label_suffix="", required=False, initial=True,
-        help_text=Instance._meta.get_field("aelf_auto").help_text,
-    )
-
-
 def page(request, etape, form, intro, **contexte):
-    titres = {1: _("Compte administrateur"), 2: _("Organisation"), 3: _("Serveur d'e-mails"), 4: _("Calendrier liturgique"), 5: _("Installation terminée")}
+    titres = {1: _("Compte administrateur"), 2: _("Organisation"), 3: _("Serveur d'e-mails"), 5: _("Installation terminée")}
     return render(request, "socle/installation.html", {"etape": etape, "titre": titres[etape], "form": form, "intro": intro, **contexte})
 
 
@@ -204,23 +193,18 @@ def email(request):
 @reserve
 @never_cache
 def calendrier(request):
-    from planning.calendrier_aelf import base_vue, lancer_si_du
-    from planning.calendrier_base import importer
+    from planning.calendrier_aelf import etat, mettre_a_jour
 
-    form = CalendrierForm(request.POST or None)
-    if form.is_valid():
-        Instance.objects.update(aelf_auto=form.cleaned_data["aelf_auto"])
-        if form.cleaned_data["base"]:
-            importer()
-            base_vue()
-            transaction.on_commit(lancer_si_du)
-        return redirect("installation_fin")
-    intro = _("Facultatif : les solennités, fêtes et mémoires s'affichent sur les offices. Tout se modifie ensuite dans Calendrier liturgique.")
-    return page(request, 4, form, intro, plus_tard=reverse("installation_fin"))
+    if request.method == "POST":
+        mettre_a_jour()
+        return redirect("installation_calendrier")
+    # Sans le bandeau du calendrier, qui dirait la même chose que cette page.
+    contexte = etat() | {"etape": 4, "titre": _("Calendrier liturgique"), "rappel_calendrier": ""}
+    return render(request, "planning/installation_calendrier.html", contexte)
 
 
 @reserve
 @never_cache
 def fin(request):
     del request.session[SESSION]
-    return page(request, 5, None, _("Votre instance est prête. Pour continuer :"))
+    return page(request, 5, None, _("Votre instance est prête."))

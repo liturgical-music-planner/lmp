@@ -54,9 +54,11 @@ INSTALLED_APPS = [
     "planning",
     "repertoire",
     "orgues",
+    "assistants",
+    "oauth2_provider",
 ]
 # Applications dont les permissions sont proposées dans l'écran des droits.
-MODULES = ["socle", "planning", "repertoire", "orgues"]
+MODULES = ["socle", "planning", "repertoire", "orgues", "assistants"]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -136,6 +138,34 @@ LOGIN_URL = "connexion"
 LOGIN_REDIRECT_URL = "accueil"
 LOGOUT_REDIRECT_URL = "connexion"
 PASSWORD_RESET_TIMEOUT = 3 * 24 * 3600  # liens d'activation et de réinitialisation : 3 jours
+
+# Serveur d'autorisation OAuth 2.1 pour les assistants (assistants/oauth.py), éteint par défaut (`Instance.oauth`).
+# Il donne accès à l'application ; il n'y connecte jamais personne par un compte extérieur.
+POINT_MCP = f"{URL_PUBLIQUE}/mcp"  # seul destinataire des jetons
+OAUTH2_PROVIDER = {
+    "OAUTH2_VALIDATOR_CLASS": "assistants.oauth.Validateur",
+    "SCOPES": {"read": "Lecture", "write": "Écriture"},
+    "DEFAULT_SCOPES": ["read"],
+    "OIDC_ISS_ENDPOINT": URL_PUBLIQUE,  # l'émetteur annoncé ; OpenID Connect reste éteint
+    "ACCESS_TOKEN_EXPIRE_SECONDS": 3600,
+    "REFRESH_TOKEN_EXPIRE_SECONDS": 30 * 24 * 3600,
+    "REFRESH_TOKEN_REUSE_PROTECTION": True,
+    "OAUTH2_RESPONSE_TYPES_SUPPORTED": ["code"],
+    "OAUTH2_GRANT_TYPES_SUPPORTED": ["authorization_code", "refresh_token"],
+    "OAUTH2_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED": ["none", "client_secret_basic", "client_secret_post"],
+    "OAUTH2_PROTECTED_RESOURCE_IDENTIFIER": POINT_MCP,
+    "OAUTH2_PROTECTED_RESOURCE_AUTHORIZATION_SERVERS": [URL_PUBLIQUE],
+    "DCR_ENABLED": True,  # pour l'annoncer ; l'enregistrement est le nôtre (assistants/oauth.py)
+    # Recommandations de la RFC 9700, exigées : jetons gardés en empreinte, PKCE en S256, paramètre « iss »…
+    # Manque REDIRECT_URI_SCHEME : un assistant installé sur l'ordinateur se rappelle en http (`oauth.redirection_admise`).
+    **{
+        f"COMPLIANT_BCP_RFC9700_{nom}": True
+        for nom in (
+            "IMPLICIT_GRANT", "PASSWORD_GRANT", "PKCE_METHOD", "ACCESS_TOKEN_TRANSPORT", "AUTHZ_RESPONSE_ISS", "TOKEN_STORAGE",
+            "REFRESH_TOKEN", "REDIRECT_URI_MATCHING", "PKCE_REQUIRED",
+        )
+    },
+}
 
 LANGUAGE_CODE = "fr"
 # Le français est la langue du code ; les autres viennent de locale/ (outils/traductions.sh).

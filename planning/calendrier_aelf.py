@@ -20,7 +20,7 @@ from django.utils.timezone import localdate, now
 from socle.models import Instance
 
 from . import aelf
-from .calendrier_base import EMPREINTE, base, manquantes, nom_francais
+from .calendrier_base import EMPREINTE, base, importer, manquantes, nom_francais
 from .liturgie import calendrier, calendrier_local, date_dans, garde, par_identifiant, poser
 from .models import Celebration, ImportAelf, JourAelf
 from .noms import VIDES, simple
@@ -185,7 +185,20 @@ def rappel():
 # Lecture en arrière-plan
 
 
+def mettre_a_jour(cles=None, debut=None, fin=None):
+    """Le calendrier de base (tout, ou ces clés) aussitôt, puis AELF en arrière-plan. Renvoie le nombre d'ajouts."""
+    n = importer(cles)
+    base_vue()
+    trier()
+    debut = debut or localdate()
+    demander(debut, fin or debut + timedelta(days=365))
+    transaction.on_commit(lancer_si_du)
+    return n
+
+
 def demander(debut, fin):
+    if settings.DEMO:  # rien ne serait lu : la page attendrait sans fin
+        return
     ImportAelf.charger()
     ImportAelf.objects.update(debut=debut, fin=fin, demande_le=now(), erreur_le=None, absents=0)
 
@@ -275,9 +288,12 @@ def passer(suivi):
 
 
 def etat():
-    """Pour la page d'import."""
+    """Pour la page d'import et l'assistant d'installation."""
     suivi = ImportAelf.charger()
-    contexte = {"suivi": suivi, "en_cours": en_cours(suivi), "manquantes": manquantes()}
+    # Tout juste demandée, la lecture n'a pas encore donné signe de vie.
+    lancee = suivi.debut and not suivi.erreur_le and suivi.demande_le > now() - SILENCE
+    contexte = {"suivi": suivi, "lecture": bool(lancee or en_cours(suivi)), "manquantes": manquantes()}
+    contexte["a_valider"] = JourAelf.objects.filter(etat=Etat.ATTENTE).count()
     if suivi.debut:
         contexte["total"] = (suivi.fin - suivi.debut).days + 1
         contexte["lus"] = contexte["total"] - len(a_lire(suivi, ""))

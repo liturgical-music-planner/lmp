@@ -1,5 +1,7 @@
 """Textes liturgiques d'AELF, lus à la demande sur son API et jamais enregistrés : ni base, ni cache, ni fichier.
 
+Seules les références des lectures (« Lc 2, 1-14 ») le sont, par `repertoire.programme`.
+
 L'API n'a ni documentation ni garantie : tout ce qui dépend de son format est ici.
 """
 
@@ -19,6 +21,7 @@ from django.utils.safestring import mark_safe
 from django.utils.timezone import localtime
 from django.utils.translation import gettext as _
 
+from socle.langues import langue_commune
 from socle.models import Instance
 from socle.sauvegarde import _SansRedirection
 
@@ -214,7 +217,8 @@ def sections_heure(heure):
             continue
         partie = valeur if isinstance(valeur, dict) else {"texte": valeur}
         titre, reference = titre_partie(cle), texte(partie.get("reference"))
-        if cle.startswith("psaume") and reference and not reference[0].isdigit():  # « CANTIQUE (Ph 2) »
+        cantique = cle.startswith("psaume") and reference and not reference[0].isdigit()
+        if cantique:  # « CANTIQUE (Ph 2) »
             titre, reference = reference.replace("CANTIQUE", _("Cantique")), ""
         sous_titre = texte(heure.get("titre_patristique") if cle == "texte_patristique" else partie.get("titre"))
         contenu = nettoyer(partie.get("texte"))
@@ -222,6 +226,7 @@ def sections_heure(heure):
             sections.append({
                 "titre": titre,
                 "reference": reference,
+                "cantique": cantique,
                 "sous_titre": "" if sous_titre == titre else sous_titre,
                 "texte": "" if contenu == titre else contenu,
                 "auteur": ", ".join(filter(None, [texte(partie.get("auteur")), texte(partie.get("editeur"))])),
@@ -279,6 +284,23 @@ def choisir(noms, voulue):
         if len(autres) == 1:
             return autres[0]
     return None
+
+
+def references(contexte):
+    """Références seules des lectures d'une `page`, une par ligne : jamais un titre, un refrain ou un texte."""
+    lignes = []
+    for s in contexte.get("sections") or []:
+        if s["reference"]:
+            lignes.append(_("%(lecture)s : %(reference)s") % {"lecture": s["titre"], "reference": s["reference"]})
+        elif s.get("cantique"):  # sa référence est dans son titre
+            lignes.append(s["titre"])
+    return "\n".join(lignes)
+
+
+@langue_commune()
+def references_deduites(office):
+    """Dans la langue de l'instance, car enregistrées pour tous. "" sans réponse, ou si le jour ou la messe reste à choisir."""
+    return references(page(office))
 
 
 def page(office, jour_choisi="", messe_choisie=""):

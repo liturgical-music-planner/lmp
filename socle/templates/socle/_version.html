@@ -1,7 +1,8 @@
 {% load i18n socle %}<section class="carte champs"><h2>{% translate "Version de l'application" %}</h2>
 <p>{% translate "Version installée :" %} <strong>{{ version.actuelle|default:"?" }}</strong></p>
 {% if not version.active %}<p>{% translate "La recherche de nouvelles versions est désactivée." %} <a href="{% url 'reglages_general' %}">{% translate "Réglages généraux" %}</a></p>
-{% else %}{% if version.disponible %}<p class="message"><strong>{% translate "Version disponible :" %} {{ version.disponible }}</strong></p>
+{% else %}<p>{% translate "Canal suivi :" %} <strong>{{ version.canal }}</strong> · <a href="{% url 'reglages_general' %}">{% translate "Changer" %}</a></p>
+{% if version.disponible %}<p class="message"><strong>{% translate "Version disponible :" %} {{ version.disponible }}</strong></p>
 {% if version.suivi.nouveautes %}<details><summary>{% translate "Nouveautés" %}</summary><div class="legale">{{ version.suivi.nouveautes|markdown }}</div></details>{% endif %}
 <p>{% lien_externe version.page _("Page de cette version") %}</p>
 <h3>{% translate "Mettre à jour" %}</h3>
@@ -13,5 +14,6 @@
 <li id="maj-relance">{% translate "Téléchargez l'image et relancez :" %}<br><code>docker compose pull</code><br><code>docker compose up -d</code> <button type="button" class="b" data-copier="#maj-relance" data-fait="{{ fait }}" data-echec="{{ echec }}" aria-label="{% translate 'Copier les commandes de relance' %}">{% translate "Copier" %}</button></li>
 </ol><p id="copie" role="status"></p>
 {% elif version.suivi.lue_le %}<p>{% translate "Aucune version plus récente." %}</p>{% endif %}
+{% if version.retour and not version.disponible %}<p class="message warning">{{ version.retour }}</p>{% endif %}
 <p class="doux">{% if version.suivi.lue_le %}{% blocktranslate with jour=version.suivi.lue_le|date:"j F Y" %}Dernière vérification réussie : {{ jour }}.{% endblocktranslate %}{% else %}{% translate "Pas encore vérifié : la recherche se fait une fois par jour." %}{% endif %}{% if version.suivi.essai_le != version.suivi.lue_le %} {% translate "Au dernier essai, GitHub n'a pas répondu comme prévu ; nouvel essai demain." %}{% endif %}</p>{% endif %}
 </section>

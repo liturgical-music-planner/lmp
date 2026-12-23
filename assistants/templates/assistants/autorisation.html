@@ -1,0 +1,17 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Autoriser un assistant" %}{% endblock %}
+{% block h1 %}{% translate "Autoriser un assistant" %}{% endblock %}
+{% block contenu %}
+{% if error %}<section class="carte"><p class="message error" role="alert">{% translate "Cette demande d'autorisation n'est pas valable : rien n'a été autorisé. Recommencez depuis l'assistant." %}</p>
+<p class="doux">{% translate "Code de l'erreur" %} : <code>{{ error.error }}</code></p></section>
+{% else %}<form class="carte champs" method="post">{% csrf_token %}
+<p>{% blocktranslate with nom=application.name compte=user %}<strong>{{ nom }}</strong> demande à agir au nom de <strong>{{ compte }}</strong>.{% endblocktranslate %}</p>
+<p class="message warning" role="note">{% translate "Ce nom est donné par l'application elle-même, il n'est pas vérifié. N'acceptez que si vous venez de lancer cette demande." %}</p>
+<dl class="infos"><dt>{% translate "Vous serez renvoyé vers" %}</dt><dd><code>{{ destination }}</code>{% if locale %} {% translate "(un programme de votre ordinateur)" %}{% endif %}</dd>
+<dt>{% translate "Ce qu'il pourra faire" %}</dt><dd>{% translate "Lire ce que vous voyez dans l'application, noms compris. Ce qu'il lit part chez son éditeur." %}</dd></dl>
+{% for champ in form %}{% if champ.is_hidden %}{{ champ }}{% endif %}{% endfor %}
+{% if form.ecriture %}<div>{{ form.ecriture.as_field_group }}</div>{% endif %}
+<p class="doux">{% translate "Vous pourrez retirer cet accès à tout moment depuis votre profil." %}</p>
+<div class="actions"><button class="b plein" name="allow" value="1">{% translate "Autoriser" %}</button> <button class="b">{% translate "Refuser" %}</button></div>
+</form>{% endif %}
+{% endblock %}

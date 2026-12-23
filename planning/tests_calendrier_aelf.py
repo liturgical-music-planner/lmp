@@ -293,7 +293,7 @@ class PagesTests(Base):
         importer()
         Celebration.objects.filter(nom__in=["Saint Yves, prêtre", "Saint Louis"]).delete()
         self.assertContains(self.client.get(self.url), "Saint Yves, prêtre")
-        self.client.post(self.url, {"action": "base", "choix": 1, "cle": ["saint-louis"]})
+        self.client.post(self.url, {"action": "importer", "choix": 1, "cle": ["saint-louis"]})
         self.assertTrue(Celebration.objects.filter(nom="Saint Louis").exists())
         self.assertFalse(Celebration.objects.filter(nom="Saint Yves, prêtre").exists())
 
@@ -319,12 +319,46 @@ class PagesTests(Base):
         self.assertFalse(JourAelf.objects.filter(etat=Etat.APPLIQUE).exists())
 
     def test_demande_de_periode(self):
-        champs = {"action": "lire", "debut": "2027-01-01", "fin": "2027-12-31"}
+        champs = {"action": "importer", "debut": "2027-01-01", "fin": "2027-12-31"}
         with patch.object(calendrier_aelf.subprocess, "Popen") as popen, self.captureOnCommitCallbacks(execute=True):
             self.assertRedirects(self.client.post(self.url, champs), self.url)
             self.assertContains(self.client.post(self.url, champs | {"fin": "2030-01-01"}), "un an plus tard")
         popen.assert_not_called()  # AELF coupé pendant les tests
-        self.assertContains(self.client.get(self.url), "0 jours lus sur 365")
+        page = self.client.get(self.url)
+        self.assertContains(page, "0 jours lus sur 365")
+        self.assertNotContains(page, "Mettre à jour le calendrier")  # une lecture à la fois
         with override_settings(AELF_COUPE=False), patch.object(calendrier_aelf.subprocess, "Popen") as popen:
             calendrier_aelf.lancer_si_du()
         self.assertEqual(popen.call_args.args[0][-1], "import_calendar")
+
+    def test_un_seul_bouton_base_puis_aelf(self):
+        with override_settings(AELF_COUPE=False), patch.object(calendrier_aelf.subprocess, "Popen") as popen, self.captureOnCommitCallbacks(execute=True):
+            self.assertRedirects(self.client.post(self.url, {"action": "importer"}), self.url)
+        # Le passage périodique (`rappels`) peut la lancer aussi : `battement` n'en laisse lire qu'une.
+        self.assertEqual({a.args[0][-1] for a in popen.call_args_list}, {"import_calendar"})
+        self.assertTrue(Celebration.objects.exists())
+        suivi = ImportAelf.objects.get()
+        self.assertEqual((suivi.debut, suivi.fin), (localdate(), localdate() + timedelta(days=365)))
+
+    def test_barre_de_progression(self):
+        importer()
+        htmx = {"HX-Request": "true"}
+        jour = localdate()
+        calendrier_aelf.demander(jour, jour + timedelta(days=3))
+        calendrier_aelf.noter(jour, "france", FERIE)
+        barre = self.client.get(self.url, headers=htmx)
+        self.assertContains(barre, 'max="4" value="1"')
+        self.assertContains(barre, "25 %")
+        self.assertNotContains(barre, "<html")
+        # AELF en panne : la barre s'arrête, la page le dit.
+        ImportAelf.objects.update(erreur_le=now())
+        self.assertEqual(self.client.get(self.url, headers=htmx)["HX-Refresh"], "true")
+        self.assertContains(self.client.get(self.url), "AELF n'a pas répondu")
+        ImportAelf.objects.update(debut=None, fin=None, erreur_le=None)
+        self.assertEqual(self.client.get(self.url, headers=htmx)["HX-Refresh"], "true")
+        self.assertContains(self.client.get(self.url), "Calendrier d'AELF lu.")
+
+    @override_settings(DEMO=True)
+    def test_demonstration_sans_attente(self):
+        calendrier_aelf.demander(localdate(), localdate())
+        self.assertFalse(calendrier_aelf.etat()["lecture"])

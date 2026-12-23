@@ -198,7 +198,7 @@ textarea { display: block; field-sizing: content; min-block-size: 4.5rem; }
 [aria-invalid=true] { border-color: var(--alerte) !important; }
 .champs { display: grid; gap: .9rem; max-inline-size: 48rem; }
 .blocs { display: grid; gap: 1rem; }
-form.blocs + .carte { margin-block-start: 1rem; }
+form.blocs + .carte, main > .carte + :is(.carte, .fiches, form) { margin-block-start: 1rem; }
 .carte.demo { margin-block-end: 1rem; }
 .pastilles { gap: .6rem; padding-block: .3rem; }
 .pastilles button { inline-size: 2.1rem; block-size: 2.1rem; border: 0; border-radius: 50%; }
@@ -207,8 +207,17 @@ form.blocs + .carte { margin-block-start: 1rem; }
 ::file-selector-button { margin-inline-end: .6rem; padding: .1rem .8rem; border: 0; border-radius: 1rem; background: var(--creux); color: inherit; font: inherit; font-weight: 600; }
 .champs > div:not(.actions) { display: grid; gap: .25rem 1rem; }
 .champs [type=number] { max-inline-size: 7rem; }
+.paire { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .9rem 1.2rem; align-items: start; }
+.paire > div { display: grid; gap: .25rem; }
+.paire > div > label { font-weight: 600; }
 .champs > div > label, .champs legend { font-weight: 600; }
 .champs legend { padding: 0 0 .4rem; }
+/* Détail d'un champ, montré par l'icône au survol, au clavier ou au toucher ; Échap le ferme (socle.js). */
+.champs > div.avec-aide { position: relative; }
+.champs > div.avec-aide > label { grid-area: 1 / 1; align-self: center; padding-inline-end: var(--cible); }
+.champs > div.avec-aide > .aide { grid-area: 1 / 1; justify-self: end; }
+.aide > [role=tooltip] { display: none; position: absolute; z-index: 5; inset: calc(var(--cible) - .1rem) 0 auto; padding: .7rem .85rem; border: 1px solid var(--trait); border-radius: .8rem; background: var(--carte); box-shadow: 0 6px 24px #0003; font-size: .875rem; }
+.aide:not(.fermee):is(:hover, :focus-within) > [role=tooltip] { display: block; }
 .helptext { order: 1; font-size: .875rem; color: var(--doux); }
 .champs > div:has(> .apercu) > * { grid-column: 2; }
 .champs > div:has(> [type=checkbox]) { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .6rem; }
@@ -479,6 +488,7 @@ body:not(.replie) .entete-nom :is(img, a > svg) { display: none; }
 
 /* Répertoire */
 form:has([name=nature]:checked:not([value=numero])) .par-numero, form:has([name=nature]:checked:not([value=reference])) .par-reference, form:has([name=nature]:checked:not([value=celebration])) .par-celebration { display: none !important; }
+form:has([name=nature][value=celebration]:checked) #choix > div:has([name=fiche-temps]) { display: none; }
 .de-a { display: flex; align-items: center; gap: .6rem; }
 .infos { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: 0; }
 .infos dt { color: var(--doux); }
@@ -495,6 +505,11 @@ summary { cursor: pointer; color: var(--doux); font-size: .875rem; padding-block
 .programme ol:not(.saisie) > li > .doux:only-child { grid-column: 1 / -1; }
 .programme li small { display: block; }
 .programme .choisi small { display: inline; }
+.programme li .sep { display: none; }
+.programme li .choisi .sep { display: inline; }
+.programme .bloc-actions { padding-block: .6rem; border-block-start: 1px solid var(--trait); }
+.programme .bloc-actions h3 { margin: 0 0 .4rem; font-size: .875rem; color: var(--doux); }
+.programme .bloc-actions p { margin: 0 0 .45rem; font-size: .875rem; }
 .programme .copier { inline-size: auto; max-inline-size: 100%; }
 .saisie + p, .fiches ~ p.actions { margin-block-start: .9rem; }
 .saisie > li { display: grid; grid-template-columns: 1fr auto; gap: .45rem .7rem; align-items: start; padding-block: .7rem; border-block-start: 1px solid var(--trait); }
@@ -696,6 +711,7 @@ table.abs td { position: relative; }
 .fiches[data-ranger] > li:not(:has(.actions > :nth-child(3))) { flex-wrap: nowrap; }
 .fiches[data-ranger] .t { flex: 1 0 5rem; }
 .fiches[data-ranger] .actions { justify-content: flex-end; margin-inline-start: auto; }
+@media (max-width: 47.99rem) { .fiches.compactes > li { flex-wrap: nowrap; } }
 .poignee { color: var(--doux); cursor: grab; touch-action: none; }
 .glisse { position: relative; z-index: 1; border-radius: .6rem; background: var(--teinte); outline: 2px solid var(--lien); user-select: none; }
 .glisse .poignee { cursor: grabbing; }

@@ -11,6 +11,7 @@
 {% if r.lien or r.documentation %}<p>{% if r.lien %}<a href="{{ r.lien }}">{% translate "Corriger" %}</a>{% endif %}{% if r.lien and r.documentation %} · {% endif %}{% if r.documentation %}<a href="{{ r.documentation }}" target="_blank" rel="noopener noreferrer">{% translate "Documentation" %}</a>{% endif %}</p>{% endif %}
 </div>
 {% empty %}<p class="message success">{% translate "Toutes les vérifications sont passées" %}</p>{% endfor %}
+<form method="post" action="{% url 'reglages_verifications_actualiser' %}">{% csrf_token %}<div class="actions"><button class="b">{% translate "Actualiser" %}</button></div></form>
 </section>
 {% include "socle/_version.html" %}
 <section class="carte champs"><h2>{% translate "Essai des envois" %}</h2>

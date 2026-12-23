@@ -5,4 +5,6 @@ urlpatterns = [
     path("planning/", include("planning.urls")),
     path("songs/", include("repertoire.urls")),
     path("organs/", include("orgues.urls")),
+    path("", include("assistants.urls")),
+    path("oauth/", include("assistants.urls_oauth")),
 ]

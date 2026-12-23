@@ -25,11 +25,13 @@ from socle.models import Instance, Journal, Notification
 from socle.forms import Pastilles
 from socle.views import droit, formulaire, ranger, retenir, supprimer
 
-from .forms import ChantForm, ChantFusionForm, MomentForm, PartitionForm, ProgrammePdfForm, RecueilForm, ReferenceForm
+from .forms import ChantForm, ChantFusionForm, MomentForm, PartitionForm, ProgrammePdfForm, RecueilForm, ReferenceForm, saison_de
+from .paroles import FILE, relever
 from .models import Chant, Depot, Etiquette, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps, indispensables, relayer
 from .feuille_chants import feuille_chants
 from .livret import livret
 from .pdf import assembler, controler, feuille, pages
+from .pdf import pages as pages_de
 from .programme import (
     LIBRE,
     avec_acces,
@@ -41,6 +43,7 @@ from .programme import (
     lues,
     partition_commune,
     prevenir,
+    remplir_lectures,
     temps_du_jour,
 )
 
@@ -134,6 +137,44 @@ def chant_modifier(request, pk):
         messages.success(request, _("Modifications enregistrées."))
         return redirect("chant", pk)
     return formulaire(request, form, _("Modifier un chant"), reverse("chant", args=[pk]))
+
+
+# (personne, chant) : relevé en cours ou à relire. Un seul processus : un redémarrage l'oublie, on le relance.
+RELEVES = {}
+
+
+@never_cache
+@droit("repertoire.gerer_repertoire")
+def chant_paroles(request, pk):
+    """Relève les paroles d'une partition, puis les propose à la relecture : rien n'est remplacé sans validation."""
+    objet = get_object_or_404(Chant, pk=pk)
+    partitions = list(objet.partition_set.visibles(request.user).filter(etat=Partition.Etat.PUBLIEE).select_related("reference__recueil"))
+    cle = request.user.pk, pk
+    if request.method == "POST":
+        if "paroles" in request.POST:
+            if texte := request.POST["paroles"].replace("\r\n", "\n").strip():
+                objet.paroles, objet.paroles_relevees = texte, False
+                objet.save(update_fields=["paroles", "paroles_relevees"])
+                RELEVES.pop(cle, None)
+                messages.success(request, _("Paroles enregistrées."))
+                return redirect("chant", pk)
+        else:
+            p = next((p for p in partitions if str(p.pk) == request.POST.get("partition")), None)
+            if p is None:
+                raise Http404
+            if cle not in RELEVES or RELEVES[cle].done():
+                RELEVES[cle] = FILE.submit(relever, lambda: pages_de(p), True, objet.titre)
+        return redirect("chant_paroles", pk)
+    travail = RELEVES.get(cle)
+    contexte = {
+        "chant": objet,
+        "partitions": partitions,
+        "en_cours": travail is not None and not travail.done(),
+        "releve": travail.result() if travail is not None and travail.done() else None,
+        "titre": _("Relever les paroles"),
+        "retour": reverse("chant", args=[pk]),
+    }
+    return render(request, "repertoire/chant_paroles.html", contexte)
 
 
 @require_POST
@@ -363,6 +404,8 @@ def recueil(request, pk):
         elif all([form.is_valid(), not fiche or fiche.is_valid()]):  # les erreurs des deux s'affichent ensemble
             nouvelle.chant = choisi or fiche.save()
             form.save()
+            if fiche and nouvelle.nature == Reference.Nature.CELEBRATION:  # le champ, masqué, est déduit
+                nouvelle.chant.temps.set(Temps.objects.filter(saison=saison_de(nouvelle.numero, form.noms)))
             messages.success(request, _("%(numero)s : %(chant)s") % {"numero": nouvelle, "chant": nouvelle.chant})
             return redirect("recueil", pk)
     contexte = {"recueil": objet, "lignes": objet.sommaire(), "form": form, "retour": reverse("recueils")}
@@ -517,7 +560,7 @@ def moment_editer(request, pk=None):
     if form.is_valid():
         form.save()
         return redirect("classement")
-    return formulaire(request, form, _("Moment"), "classement")
+    return formulaire(request, form, _("Moment"), "classement", "repertoire/moment.html")
 
 
 @require_POST
@@ -796,10 +839,19 @@ def programme_retirer(request, acces):
 
 
 @require_POST
-@composeur
+@avec_acces
 def programme_lectures(request, acces):
-    """Enregistre les références tapées à la main."""
-    Lectures.objects.update_or_create(office=acces.office, defaults={"texte": request.POST.get("texte", "").strip()[:1500]})
+    """Enregistre les références tapées à la main. `aelf` : reprend celles d'AELF, pour toute personne connectée qui voit l'office."""
+    reprise = "aelf" in request.POST and not acces.jeton and acces.office.type.office_aelf
+    if reprise:
+        remplir_lectures(acces)
+    elif acces.compose:
+        Lectures.objects.update_or_create(office=acces.office, defaults={"texte": request.POST.get("texte", "").strip()[:1500], "aelf": ""})
+    else:
+        raise PermissionDenied
     if "HX-Request" in request.headers:
-        return render(request, "repertoire/_lectures.html", contexte_lectures(acces))
+        contexte = contexte_lectures(acces)
+        if reprise:  # sans réponse d'AELF, ne pas redemander aussitôt
+            contexte["a_remplir"] = False
+        return render(request, "repertoire/_lectures.html", contexte)
     return redirect(acces.retour)

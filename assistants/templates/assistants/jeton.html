@@ -1,0 +1,11 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Nouveau jeton" %}{% endblock %}
+{% block h1 %}{% translate "Nouveau jeton" %}{% endblock %}
+{% block contenu %}
+<section class="carte blocs"><p class="message warning" role="status">{% translate "Copiez ce jeton maintenant : il ne sera plus jamais affiché. Il vaut un mot de passe, ne l'envoyez à personne." %}</p>
+<dl class="infos"><dt>{% translate "Jeton" %}</dt><dd><code>{{ clair }}</code></dd>
+<dt>{% translate "Adresse à donner à l'assistant" %}</dt><dd><code>{{ point }}</code></dd>
+<dt>{% translate "En-tête à envoyer" %}</dt><dd><code>Authorization: Bearer …</code></dd>
+<dt>{% translate "Valable jusqu'au" %}</dt><dd>{{ jeton.expire_le|date:"j F Y" }}</dd></dl>
+<div class="actions"><a class="b plein" href="{{ retour }}">{% translate "J'ai copié le jeton" %}</a></div></section>
+{% endblock %}

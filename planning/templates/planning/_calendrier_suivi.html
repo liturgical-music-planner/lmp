@@ -1,0 +1,4 @@
+{% load i18n %}<div class="envoi" hx-get="{% url 'calendrier_importer' %}" hx-trigger="every 3s" hx-swap="outerHTML">
+{% if total %}<span>{% blocktranslate with du=suivi.debut|date:"j F Y" au=suivi.fin|date:"j F Y" %}Lecture du {{ du }} au {{ au }} : {{ lus }} jours lus sur {{ total }}.{% endblocktranslate %}</span><b>{% widthratio lus total 100 %} %</b>
+{% else %}<span>{% translate "Lecture des jours nouveaux en cours." %}</span>{% endif %}
+<progress aria-label="{% translate "Lecture du calendrier d'AELF" %}"{% if total %} max="{{ total }}" value="{{ lus }}"{% endif %}></progress></div>

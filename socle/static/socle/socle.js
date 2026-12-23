@@ -293,6 +293,13 @@ document.addEventListener("keydown", e => {
   ranger(ligne.parentElement);
 });
 
+// Détail d'un champ (.aide), affiché par le style : Échap le ferme jusqu'à ce qu'on quitte l'icône.
+document.addEventListener("keydown", e => { if (e.key === "Escape") tous(".aide:is(:hover, :focus-within)").forEach(a => a.classList.add("fermee")); });
+["pointerout", "focusout"].forEach(t => document.addEventListener(t, e => {
+  const aide = e.target.closest?.(".aide");
+  if (!aide?.contains(e.relatedTarget)) aide?.classList.remove("fermee");
+}));
+
 // Entrée dans une recherche de chant choisit le premier résultat, au lieu d'envoyer tout le formulaire.
 // Rien si la liste affichée répond encore à un texte précédent.
 document.addEventListener("keydown", e => {
@@ -325,7 +332,9 @@ const serrer = () => {
   rangees.forEach(r => r.classList.remove("serre"));
   const hauteurs = rangees.map(r => r.offsetHeight);
   rangees.forEach(r => r.classList.add("serre"));
-  rangees.filter((r, n) => r.offsetHeight >= hauteurs[n]).forEach(r => r.classList.remove("serre"));
+  // Liste `.compactes` sur téléphone : toujours en icônes, les boutons restent sur la ligne du nom.
+  const petit = matchMedia("(max-width: 47.99rem)").matches;
+  rangees.filter((r, n) => r.offsetHeight >= hauteurs[n] && !(petit && r.closest(".compactes"))).forEach(r => r.classList.remove("serre"));
   document.querySelectorAll(".b > .icone").forEach(i => { i.parentElement.title = i.closest(".serre") ? i.nextElementSibling.textContent : ""; });
 };
 // Fenêtre, menu réduit, bloc déplié, police chargée : tout change la taille de la page.

@@ -1541,8 +1541,8 @@ class LotF8Tests(OrguesBase):
         page = self.lire("signalements", number=f"#{s.pk}")
         self.assertContains(page, "Cornement A")
         self.assertNotContains(page, "Cornement B")
-        self.assertContains(page, f'<small class="doux ref">{s.pk}</small> · {s}')
-        self.assertContains(self.lire("signalement_suivre", s.pk), f'<small class="doux ref">{s.pk}</small> · ')
+        self.assertContains(page, f'<small class="doux ref">{s.pk}</small><span class="sep"> · </span>{s}')
+        self.assertContains(self.lire("signalement_suivre", s.pk), f'<small class="doux ref">{s.pk}</small><span class="sep"> · </span>')
         self.assertNotContains(self.lire("signalements", number="abc"), "Cornement A")
 
     def test_entretien_bloque_des_creneaux_ou_toute_la_journee(self):
@@ -1975,6 +1975,18 @@ class EffacementDemandesTests(OrguesBase):
         self.client.post(reverse("donnees_valider"))
         self.client.post(reverse("reglages_donnees"), champs)
         self.assertIsNotNone(Instance.objects.get().apercu_valide_le)
+
+    def test_titres_courts_et_detail_dans_une_aide(self):
+        self.admin()
+        page = self.client.get(reverse("reglages_donnees"))
+        champs = {n: c for n, c in page.context["form"].fields.items() if n.startswith("duree_")}
+        self.assertEqual(champs["duree_orgue_refusee"].label, "Demande d'orgue refusée")
+        self.assertEqual(champs["duree_orgue_nom"].label, "Nom sur une réservation d'orgue")
+        for nom, champ in champs.items():
+            self.assertLess(len(champ.label), 50, nom)
+            self.assertContains(page, f'aria-describedby="aide-{nom}"')
+            self.assertContains(page, f'role="tooltip" id="aide-{nom}"')
+        self.assertContains(page, "avec le même e-mail")
 
     def test_alerte_sur_la_page_des_demandes(self):
         self.ancienne(200, refusee=True, traitee_le=now() - timedelta(days=200))

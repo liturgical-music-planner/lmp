@@ -6,6 +6,7 @@ from functools import wraps
 from urllib.parse import quote, unquote, urlsplit
 
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
@@ -22,6 +23,7 @@ from . import dropbox, google, nextcloud, sauvegarde
 from .chiffrement import chiffrer
 from .droits import journaliser
 from .models import EmplacementSauvegarde, Journal, ReglageSauvegarde
+from .templatetags.socle import lien_externe
 from .views import onglets_reglages
 from .vues_double_auth import MotDePasseForm
 
@@ -30,6 +32,7 @@ ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # sans i, l, o, 0, 1 : la phrase s
 ETAT_NEUF = {"reussie_le": None, "echec_le": None, "echec": "", "a_vider": False}  # autre dossier : l'état de l'ancien n'y vaut rien
 ATTENTE = "connexion_sauvegarde"  # clé de session : la demande de connexion en cours, jamais montrée
 DOSSIER = "lmp-backup"
+DOCUMENTATION = f"https://docs.liturgicalmusicplanner.org/{settings.VERSION}/installation/sauvegardes.html"
 SERVICES = {"nextcloud": nextcloud, "dropbox": dropbox, "google": google}  # ceux où l'administrateur autorise l'application sur leur page
 
 
@@ -341,7 +344,7 @@ class GoogleForm(AutorisationForm):
         return self.meme_client(donnees) and not donnees["secret"]
 
 
-# Modes proposés, dans l'ordre d'affichage : formulaire et présentation. Un mode absent d'ici ne peut pas être ajouté.
+# Modes proposés, dans l'ordre d'affichage : formulaire et présentation (voir `presenter`). Un mode absent d'ici ne peut pas être ajouté.
 MODES = {
     "local": (EmplacementForm, gettext_lazy("Un dossier du serveur, choisi à l'installation : rien d'autre à préparer. Attention : une panne du serveur emporterait aussi ces sauvegardes. Ajoutez si possible un second emplacement ailleurs.")),
     "nextcloud": (NextcloudForm, gettext_lazy("Votre espace Nextcloud, sur un autre serveur. Vous donnez son adresse, puis vous vous connectez sur sa page : aucun mot de passe Nextcloud à saisir ici. Un dossier réservé aux sauvegardes y est créé.")),
@@ -349,9 +352,13 @@ MODES = {
     "kdrive": (KDriveForm, gettext_lazy("Le stockage en ligne d'Infomaniak. Créez d'abord un mot de passe d'application dans votre compte Infomaniak. Une offre payante peut être nécessaire.")),
     "pcloud": (PCloudForm, gettext_lazy("Le stockage en ligne pCloud. Une offre payante peut être nécessaire.")),
     "s3": (S3Form, gettext_lazy("Un espace de stockage loué chez OVHcloud, Scaleway ou un autre fournisseur compatible S3. Créez d'abord l'espace (« bucket ») et une paire de clés chez lui.")),
-    "dropbox": (DropboxForm, gettext_lazy("Votre espace Dropbox. Créez d'abord votre propre application Dropbox, gratuitement : la documentation (« Sauvegardes et restauration ») donne les étapes. Aucun mot de passe Dropbox à saisir ici.")),
-    "google": (GoogleForm, gettext_lazy("Votre espace Google Drive. Créez d'abord votre propre application Google, gratuitement : la documentation (« Sauvegardes et restauration ») donne les étapes. Aucun mot de passe Google à saisir ici.")),
+    "dropbox": (DropboxForm, gettext_lazy("Votre espace Dropbox. Créez d'abord votre propre application Dropbox, gratuitement : {} donne les étapes. Aucun mot de passe Dropbox à saisir ici.")),
+    "google": (GoogleForm, gettext_lazy("Votre espace Google Drive. Créez d'abord votre propre application Google, gratuitement : {} donne les étapes. Aucun mot de passe Google à saisir ici.")),
 }
+
+
+def presenter(mode):
+    return format_html(MODES[mode][1], lien_externe(DOCUMENTATION, _("la documentation")))
 
 
 class FrequenceForm(MotDePasseForm):
@@ -385,7 +392,7 @@ def administrateur(vue):
 
 
 def page(request, gabarit, **contexte):
-    contexte["onglets"] = onglets_reglages(request.user, "sauvegardes")
+    contexte |= {"onglets": onglets_reglages(request.user, "sauvegardes"), "documentation": DOCUMENTATION}
     return render(request, f"socle/{gabarit}.html", contexte)
 
 
@@ -450,7 +457,7 @@ def etape(request, form, numero, titre, reglage, **contexte):
 @administrateur
 def ajouter(request, reglage):
     pris = set(EmplacementSauvegarde.objects.values_list("mode", flat=True))
-    modes = [(mode, EmplacementSauvegarde.Mode(mode).label, texte) for mode, (_form, texte) in MODES.items() if mode not in pris]
+    modes = [(mode, EmplacementSauvegarde.Mode(mode).label, presenter(mode)) for mode in MODES if mode not in pris]
     if not modes:
         return redirect("reglages_sauvegardes")
     return page(request, "sauvegardes_ajouter", modes=modes, numero=None if reglage.cle else 1)
@@ -462,7 +469,7 @@ def ajouter(request, reglage):
 def destination(request, reglage, mode):
     if mode not in MODES:
         raise Http404
-    formulaire, texte = MODES[mode]
+    formulaire = MODES[mode][0]
     emplacement = EmplacementSauvegarde.objects.filter(mode=mode).first() or EmplacementSauvegarde(mode=mode)
     form = formulaire(request.POST or None, compte=request.user, emplacement=emplacement)
     if form.is_valid() and (texte := refus_en_cours(mode)):
@@ -475,7 +482,7 @@ def destination(request, reglage, mode):
         form.enregistrer()
         messages.success(request, _("%s : essai réussi, emplacement enregistré.") % emplacement)
         return redirect("reglages_sauvegardes" if reglage.cle else "reglages_sauvegardes_phrase")
-    return etape(request, form, 2, str(emplacement), reglage, texte=texte, bouton=_("Continuer") if mode in SERVICES else _("Tester et enregistrer"))
+    return etape(request, form, 2, str(emplacement), reglage, texte=presenter(mode), bouton=_("Continuer") if mode in SERVICES else _("Tester et enregistrer"))
 
 
 def refus_en_cours(mode):
@@ -554,7 +561,10 @@ def retour_google(request, reglage):
         return page_connexion
     request.session[ATTENTE] = google.renouveler(demande)  # pour un nouvel essai, sans tout ressaisir
     if request.GET.get("error"):
-        messages.error(request, _("Google n'a pas donné l'accès, rien n'a été enregistré. Pour réessayer, cliquez sur « Se connecter avec Google » et acceptez. Si Google bloque l'accès, vérifiez votre application dans la console Google (voir la documentation)."))
+        messages.error(request, format_html(
+            _("Google n'a pas donné l'accès, rien n'a été enregistré. Pour réessayer, cliquez sur « Se connecter avec Google » et acceptez. Si Google bloque l'accès, vérifiez votre application dans la console Google ({})."),
+            lien_externe(DOCUMENTATION, _("voir la documentation")),
+        ))
         return page_connexion
     return _recevoir(request, reglage, demande, request.GET.get("code", ""))
 

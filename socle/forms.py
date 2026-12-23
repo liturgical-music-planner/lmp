@@ -19,13 +19,13 @@ from django.utils.translation import gettext_lazy
 from django.utils.translation import override
 from PIL import Image
 
-from . import debit, demo, donnees
+from . import debit, demo, donnees, versions
 from .confirmations import ACTIONS
 from .droits import catalogue, code, dernier_administrateur, droits, journaliser, par_categorie
 from .emails import CHOIX, CONFIRMABLES, ETATS, GROUPES, HTML_MAX, LIENS_MAX, MODELES, ORANGE, ORIGINE, PIED_MAX, ROUGE, VERT, action, actuel, envoyer_compte, lien_valide, mail_configure, permises, reglages, variables_inconnues, verifier_html
 from .fuseau import valides as fuseaux
 from .langues import langue_de, langue_instance
-from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Niveau, Notification, ReglageEmail, Semaine, Utilisateur
+from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Niveau, Notification, ReglageEmail, Semaine, Utilisateur, VersionPubliee
 
 
 class NomsUrl:
@@ -315,17 +315,19 @@ class GeneralForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "langue", "fuseau", "langues_offices", "langue_unique", "zone_aelf", "aelf_auto", "verifier_version", "double_auth", "journal_niveau", *CONSERVATION]
-        widgets = {n: PastilleUnique for n in ("tri_personnes", "debut_semaine", "ecrire_champ", "double_auth", "journal_niveau")}
+        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "langue", "fuseau", "langues_offices", "langue_unique", "zone_aelf", "aelf_auto", "verifier_version", "canal_versions", "double_auth", "oauth", "journal_niveau", *CONSERVATION]
+        widgets = {n: PastilleUnique for n in ("tri_personnes", "debut_semaine", "ecrire_champ", "canal_versions", "double_auth", "journal_niveau")}
         help_texts = {**{c: gettext_lazy("En jours ; 0 : ne jamais effacer.") for c in CONSERVATION}, "copie_debug": gettext_lazy("Débogage : reçoit en copie cachée les e-mails d'orgue (jamais ceux de compte : codes, liens, mot de passe). Vide : aucune.")}
 
     def __init__(self, *args, **kwargs):
         from planning.models import LANGUES  # module chargé à la demande
 
         super().__init__(*args, **kwargs)
-        for case in ("langues_offices", "aelf_auto", "verifier_version"):
+        for case in ("langues_offices", "aelf_auto", "verifier_version", "oauth"):
             self.fields[case].label_suffix = ""
         self.fields["langue_unique"].choices = LANGUES.items()
+        self.fields["canal_versions"].choices = Instance._meta.get_field("canal_versions").choices  # sans le choix vide
+        self.initial["canal_versions"] = self.instance.canal_versions or versions.canal_installe()
         # Les deux ordres de tri : l'affichage des noms, lui, est toujours « Prénom Nom ».
         self.fields["tri_personnes"].choices = [
             (Instance.Tri.NOM, gettext_lazy("Par nom")),
@@ -334,8 +336,14 @@ class GeneralForm(forms.ModelForm):
         self.fields["fuseau"].choices = [(nom, nom) for nom in fuseaux()]
         self.initial["confirmations"] = [a for a in ACTIONS if a not in self.instance.sans_confirmation]
 
+    def clean_canal_versions(self):
+        # Pas touché : resté vide, il continue de suivre la version installée.
+        return self.cleaned_data["canal_versions"] if "canal_versions" in self.changed_data else self.instance.canal_versions
+
     def save(self):
         self.instance.sans_confirmation = [a for a in ACTIONS if a not in self.cleaned_data["confirmations"]]
+        if "canal_versions" in self.changed_data:
+            VersionPubliee.objects.all().delete()  # lue pour l'autre canal : la prochaine recherche n'attend pas demain
         if "langues_offices" in self.changed_data and self.instance.langues_offices:
             from planning.models import TypeOffice
 
@@ -599,11 +607,12 @@ class DonneesForm(forms.ModelForm):
         self.fields["alertes_donnees"].label_suffix = ""
         donnees.charger()
         # Les anciens offices en tête : c'est la durée que l'on veut le plus souvent allonger.
-        for cle, (libelle, defaut) in sorted(donnees.REGLES.items(), key=lambda r: r[0] != "office_ancien"):
-            self.fields[f"duree_{cle}"] = forms.IntegerField(
-                label=gettext_lazy(libelle), min_value=0, max_value=120, initial=donnees.mois(self.instance, cle),
+        for cle, (libelle, defaut, titre) in sorted(donnees.REGLES.items(), key=lambda r: r[0] != "office_ancien"):
+            champ = self.fields[f"duree_{cle}"] = forms.IntegerField(
+                label=titre or str(libelle).split(":")[0].strip(), min_value=0, max_value=120, initial=donnees.mois(self.instance, cle),
                 help_text=gettext_lazy("En mois ; 0 : ne jamais effacer. Proposé : %(n)s.") % {"n": defaut},
             )
+            champ.detail = libelle
 
     def save(self, commit=True):
         durees = {c: self.cleaned_data[f"duree_{c}"] for c in donnees.REGLES}

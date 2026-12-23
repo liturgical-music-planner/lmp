@@ -13,6 +13,7 @@ from urllib.request import Request, build_opener
 from django.conf import settings
 from django.db.models import Q
 from django.utils.timezone import localdate
+from django.utils.translation import gettext as _
 
 from .models import Instance, VersionPubliee
 from .sauvegarde import _SansRedirection
@@ -28,6 +29,7 @@ ACTUELLE = _image[1] if _image else ""
 
 FINALE = 3
 STADES = {"alpha": 0, "beta": 1, "rc": 2, None: FINALE}
+CANAUX = {"stable": FINALE, "beta": STADES["beta"], "alpha": STADES["alpha"]}  # du plus stable au moins stable : stade minimal annoncé
 
 ouvrir = build_opener(_SansRedirection).open
 
@@ -42,10 +44,40 @@ def analyser(version):
     return m and (int(m[1]), int(m[2]), int(m[3]), STADES[m[4]], int(m[5] or 0))
 
 
-def proposable(version):
-    """Plus récente que celle installée ; une préversion n'est proposée qu'à une préversion."""
+def canal_installe():
+    """Celui de la version installée, suivi tant qu'aucun n'est choisi."""
+    actuelle = analyser(ACTUELLE)
+    return next(c for c, stade in CANAUX.items() if not actuelle or actuelle[3] >= stade)
+
+
+def experimental():
+    """Version alpha ou bêta : ailleurs, les fonctionnalités expérimentales n'existent pas."""
+    actuelle = analyser(ACTUELLE)
+    return bool(actuelle) and actuelle[3] <= STADES["beta"]
+
+
+def canal():
+    return Instance.objects.values_list("canal_versions", flat=True).get() or canal_installe()
+
+
+def proposable(version, canal):
+    """Plus récente que celle installée, et au moins aussi stable que le canal."""
     voulue, actuelle = analyser(version), analyser(ACTUELLE)
-    return bool(voulue and actuelle and voulue > actuelle and (voulue[3] == FINALE or actuelle[3] != FINALE))
+    return bool(voulue and actuelle and voulue > actuelle and voulue[3] >= CANAUX[canal])
+
+
+def avis_retour(canal):
+    """Version installée moins stable que le canal : rien de plus ancien n'est jamais proposé."""
+    actuelle = analyser(ACTUELLE)
+    if not actuelle or actuelle[3] >= CANAUX[canal]:
+        return ""
+    return _("La version installée (%s) est moins stable que ce canal, et on ne peut pas revenir à une version plus ancienne. Gardez-la en attendant qu'elle devienne stable : la prochaine version de ce canal sera annoncée dans la vue d'ensemble.") % ACTUELLE
+
+
+def avis(canal):
+    """Avertissements à montrer quand ce canal vient d'être choisi."""
+    instable = canal != "stable" and _("Ce canal annonce des versions d'essai, non stables : elles peuvent contenir des erreurs ou abîmer des données. Faites une sauvegarde avant chaque mise à jour ; on ne peut pas revenir ensuite à une version plus ancienne.")
+    return [texte for texte in (instable, avis_retour(canal)) if texte]
 
 
 def lire(chemin, accepte):
@@ -72,7 +104,8 @@ def chercher():
         publiees = [p["tag_name"].removeprefix("v") for p in json.loads(lire("releases?per_page=100", "application/vnd.github+json")) if not p["draft"]]
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as erreur:
         raise Injoignable from erreur
-    version = max(filter(proposable, publiees), key=analyser, default="")
+    suivi = canal()
+    version = max((v for v in publiees if proposable(v, suivi)), key=analyser, default="")
     return version, nouveautes(lire(f"contents/CHANGELOG.md?ref=v{version}", "application/vnd.github.raw+json")) if version else ""
 
 
@@ -87,12 +120,13 @@ def active():
     return not (settings.DEMO or settings.GITHUB_COUPE) and Instance.objects.values_list("verifier_version", flat=True).get()
 
 
-def verifier():
-    """Un seul essai par jour, réussi ou non."""
+def verifier(forcer=False):
+    """Un seul essai par jour, réussi ou non ; `forcer` : tout de suite."""
     if not analyser(ACTUELLE) or not active():
         return
     VersionPubliee.objects.get_or_create(pk=1)
-    if not VersionPubliee.objects.filter(Q(essai_le=None) | ~Q(essai_le=localdate())).update(essai_le=localdate()):
+    du = VersionPubliee.objects.all() if forcer else VersionPubliee.objects.filter(Q(essai_le=None) | ~Q(essai_le=localdate()))
+    if not du.update(essai_le=localdate()):
         return
     try:
         version, texte = chercher()
@@ -104,9 +138,13 @@ def verifier():
 def etat():
     """Pour Réglages › Vue d'ensemble, sans appel réseau."""
     suivi = VersionPubliee.objects.first() or VersionPubliee()
-    contexte = {"actuelle": ACTUELLE, "active": active(), "suivi": suivi}
+    choisi = canal()
+    contexte = {
+        "actuelle": ACTUELLE, "active": active(), "suivi": suivi,
+        "canal": dict(Instance._meta.get_field("canal_versions").choices)[choisi], "retour": avis_retour(choisi),
+    }
     # Relu ici : l'instance a pu être mise à jour depuis la dernière lecture.
-    if contexte["active"] and proposable(suivi.version):
+    if contexte["active"] and proposable(suivi.version, choisi):
         majeure, mineure, *_reste = analyser(suivi.version)
         contexte |= {
             "disponible": suivi.version,

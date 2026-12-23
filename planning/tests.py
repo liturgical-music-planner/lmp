@@ -197,13 +197,22 @@ class LanguesTests(PlanningBase):
         self.messe.langues = "FR IT"
         self.messe.save()
         page = self.client.get(reverse("office_creer") + f"?type={self.messe.pk}").content.decode()
-        for valeur in ("Messe", "60", "aucun", "Français, Italien"):
+        for valeur in ("Messe", "60", "aucun"):
             self.assertIn(f"Si vide : celui du type ({valeur})", page)
         self.assertNotIn("data-defaut", self.fichier("planning/static/planning/creation.js"))
         self.assertNotIn("celles du type", page)
         [office] = self.creer()
         page = self.client.get(reverse("office_modifier", args=[office.pk]))
         self.assertContains(page, "Si vide : celui du type (Messe)")
+
+    def test_langues_du_type_cochees_sans_texte_d_aide(self):
+        Instance.objects.update(langues_offices=True)
+        self.messe.langues = "FR IT"
+        self.messe.save()
+        page = self.client.get(reverse("office_creer") + f"?type={self.messe.pk}")
+        self.assertEqual([c.data["value"] for c in page.context["form"]["langues"] if c.data["selected"]], ["FR", "IT"])
+        self.assertNotContains(page, "Français, Italien")
+        self.assertEqual(page.context["form"].defauts()[self.messe.pk]["langues"], ["FR", "IT"])
 
     def test_ordre_du_programme_choisi_a_la_creation(self):
         from repertoire.models import Moment, Programme, ProgrammeType
@@ -582,6 +591,15 @@ class TypeTests(PlanningBase):
         self.assertContains(self.client.get(reverse("type_creer")), f'href="{adresse}"')
         reponse = self.client.post(adresse, {"nom": "Veillées"})
         self.assertRedirects(reponse, f"{reverse('type_creer')}?group={GroupeOffice.objects.get(nom='Veillées').pk}")
+
+    def test_groupe_cree_depuis_un_type_modifie(self):
+        fiche = reverse("type_modifier", args=[self.messe.pk])
+        adresse = f"{reverse('groupe_creer')}?retour={self.messe.pk}"
+        self.assertContains(self.client.get(fiche), f'href="{adresse}"')
+        reponse = self.client.post(adresse, {"nom": "Veillées"})
+        groupe = GroupeOffice.objects.get(nom="Veillées")
+        self.assertRedirects(reponse, f"{fiche}?group={groupe.pk}")
+        self.assertContains(self.client.get(f"{fiche}?group={groupe.pk}"), f'<option value="{groupe.pk}" selected>')
 
     def test_boutons_des_fonctions_a_icone(self):
         self.assertContains(self.client.get(reverse("fonctions")), "#transferer")

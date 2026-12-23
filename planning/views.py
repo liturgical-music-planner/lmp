@@ -34,7 +34,6 @@ from socle.views import droit, envoyer_lien, formulaire, ranger, retenir, suppri
 from . import aelf, calendrier_aelf
 from .acces import creer, trouver
 from .avis import avertir, avis_absence, avertir_responsables, avertir_valideurs
-from .calendrier_base import importer
 from .charge import debut_semaine, depassements, par_personne
 from .complements import ACCES, complements, refus
 from .forms import (
@@ -324,7 +323,9 @@ def office_lectures(request, pk):
     if not objet.type.office_aelf:
         raise Http404
     contexte = aelf.page(objet, request.GET.get("day", ""), request.GET.get("mass", ""))
-    return render(request, "planning/lectures.html", {"office": objet, "retour": reverse("office", args=[pk])} | contexte)
+    compose = request.user.has_perm("repertoire.composer_programmes") or objet.poste_set.filter(personne=request.user, fonction__compose=True).exists()
+    contexte |= {"office": objet, "retour": reverse("office", args=[pk]), "references": compose and aelf.references(contexte)}
+    return render(request, "planning/lectures.html", contexte)
 
 
 def verrou():
@@ -848,7 +849,8 @@ def fonctions(request):
 @droit("planning.gerer_types")
 def type_editer(request, pk=None):
     objet = get_object_or_404(TypeOffice, pk=pk) if pk else None
-    form = TypeForm(request.POST or None, instance=objet, initial=None if objet else {"groupe": request.GET.get("group")})
+    groupe = request.GET.get("group")  # revenu de la création d'un groupe
+    form = TypeForm(request.POST or None, instance=objet, initial={"groupe": groupe} if groupe or not objet else None)
     if form.is_valid():
         form.save()
         return redirect("types")
@@ -880,12 +882,16 @@ def type_supprimer(request, pk):
 def groupe_editer(request, pk=None):
     objet = get_object_or_404(GroupeOffice, pk=pk) if pk else None
     form = modelform_factory(GroupeOffice, fields=["nom"])(request.POST or None, instance=objet)
-    # Venu de la création d'un type : on y retourne. Un drapeau, pas une adresse : rien à rediriger ailleurs.
-    vers_type = not pk and request.GET.get("retour") == "type"
+    # Venu d'un type (« type » : en création, sinon son numéro) : on y retourne. Pas d'adresse : rien à rediriger ailleurs.
+    retour, type_de = "" if pk else request.GET.get("retour", ""), None
+    if retour == "type":
+        type_de = reverse("type_creer")
+    elif retour.isdecimal():
+        type_de = reverse("type_modifier", args=[retour])
     if form.is_valid():
         groupe = form.save()
-        return redirect(f"{reverse('type_creer')}?group={groupe.pk}" if vers_type else "types")
-    return formulaire(request, form, _("Groupe d'offices"), "type_creer" if vers_type else "types")
+        return redirect(f"{type_de}?group={groupe.pk}" if type_de else "types")
+    return formulaire(request, form, _("Groupe d'offices"), type_de or "types")
 
 
 @droit("planning.gerer_types")
@@ -1181,16 +1187,18 @@ def calendrier_liste(request):
 
 @droit("planning.gerer_calendrier")
 def calendrier_importer(request):
-    """Calendrier de base et calendrier d'AELF : aperçu, puis import de ce qui est coché."""
-    action = request.POST.get("action", "base")
-    form = PeriodeAelfForm(request.POST if action == "lire" else None)
-    if request.method == "POST" and action != "lire":
-        if action == "base":
-            n = importer(request.POST.getlist("cle") if "choix" in request.POST else None)
-            calendrier_aelf.base_vue()
-            calendrier_aelf.trier()
-            transaction.on_commit(calendrier_aelf.lancer_si_du)
-            messages.success(request, ngettext("%d célébration ajoutée.", "%d célébrations ajoutées.", n) % n)
+    """Calendrier liturgique : un bouton pour la base puis AELF, un aperçu, et l'application de ce qui est coché."""
+    if request.method == "GET" and "HX-Request" in request.headers:  # barre de progression
+        etat = calendrier_aelf.etat()
+        return render(request, "planning/_calendrier_suivi.html", etat) if etat["lecture"] else HttpResponse(headers={"HX-Refresh": "true"})
+    action = request.POST.get("action", "importer")
+    form = PeriodeAelfForm(request.POST if action == "importer" and "debut" in request.POST else None)
+    if request.method == "POST" and (not form.is_bound or form.is_valid()):
+        if action == "importer":
+            cles = request.POST.getlist("cle") if "choix" in request.POST else None
+            n = calendrier_aelf.mettre_a_jour(cles, **(form.cleaned_data if form.is_bound else {}))
+            if n:
+                messages.success(request, ngettext("%d célébration ajoutée.", "%d célébrations ajoutées.", n) % n)
         elif action == "appliquer":
             attente = JourAelf.objects.filter(etat=JourAelf.Etat.ATTENTE)
             montres = [int(pk) for pk in request.POST.getlist("montre") if pk.isdecimal()]
@@ -1213,11 +1221,6 @@ def calendrier_importer(request):
                 calendrier_aelf.base_vue()
             calendrier_aelf.ecarter(JourAelf.objects.filter(etat=JourAelf.Etat.ATTENTE))
             return redirect("accueil" if bandeau else "calendrier_importer")
-        return redirect("calendrier_importer")
-    if form.is_valid():
-        calendrier_aelf.demander(form.cleaned_data["debut"], form.cleaned_data["fin"])
-        transaction.on_commit(calendrier_aelf.lancer_si_du)
-        messages.success(request, _("Lecture lancée. Vous pouvez quitter cette page."))
         return redirect("calendrier_importer")
     differences, gardes = calendrier_aelf.apercu()
     contexte = {"form": form, "differences": differences, "gardes": gardes, "retour": reverse("calendrier_liste"), **calendrier_aelf.etat()}

@@ -16,6 +16,7 @@
 </section>
 <section class="carte champs"><h2>{% translate "Nouvelles versions" %}</h2>
 <div>{{ form.verifier_version.as_field_group }}</div>
+<div>{{ form.canal_versions.as_field_group }}</div>
 </section>
 <section class="carte champs"><h2>{% translate "Écrire à plusieurs personnes" %}</h2>
 <div>{{ form.ecrire_champ.as_field_group }}</div>
@@ -26,6 +27,7 @@
 </section>
 <section class="carte champs"><h2>{% translate "Connexion" %}</h2>
 <div>{{ form.double_auth.as_field_group }}</div>
+<div>{{ form.oauth.as_field_group }}</div>
 </section>
 <section class="carte champs" data-lot><h2>{% translate "Confirmations" %}</h2>
 <div>{{ form.confirmations.as_field_group }}</div>

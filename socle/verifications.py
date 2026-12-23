@@ -171,6 +171,16 @@ def page(request):
 
 @require_POST
 @administrateur
+def actualiser(request):
+    """Les contrôles se refont à chaque affichage ; seule la recherche d'une nouvelle version attend sinon le lendemain."""
+    if cache.add("versions_actualisees", 1, 60):  # au plus un appel à GitHub par minute
+        versions.verifier(forcer=True)
+    messages.success(request, _("Avertissements actualisés."))
+    return redirect("reglages_verifications")
+
+
+@require_POST
+@administrateur
 def tester(request):
     """Un e-mail d'essai à l'administrateur connecté et un petit fichier à chaque emplacement de sauvegarde."""
     cle = f"essai_envois:{request.user.pk}"

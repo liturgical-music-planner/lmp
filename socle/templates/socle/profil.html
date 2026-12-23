@@ -1,7 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n %}
 {% block titre %}{% translate "Mon profil" %}{% endblock %}
 {% block h1 %}{% translate "Mon profil" %}{% endblock %}
-{% block actions %}<a class="b" href="{% url 'abonnement' %}">{% translate "Voir le planning dans mon agenda" %}</a><a class="b" href="{% url 'password_change' %}">{% translate "Changer de mot de passe" %}</a><a class="b" href="{% url 'double_auth' %}">{% translate "Double authentification" %}</a>{% endblock %}
+{% block actions %}<a class="b" href="{% url 'abonnement' %}">{% translate "Voir le planning dans mon agenda" %}</a><a class="b" href="{% url 'password_change' %}">{% translate "Changer de mot de passe" %}</a><a class="b" href="{% url 'double_auth' %}">{% translate "Double authentification" %}</a>{% if instance.oauth or instance.mcp_actif %}<a class="b" href="{% url 'assistants' %}">{% translate "Assistants autorisés" %}</a>{% endif %}{% endblock %}
 {% block contenu %}
 <div class="tableau"><div class="col"><form class="blocs" method="post">{% csrf_token %}{{ form.non_field_errors }}
 <section class="carte champs"><h2>{% translate "Coordonnées" %}</h2>

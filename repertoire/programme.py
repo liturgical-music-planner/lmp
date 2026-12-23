@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from functools import wraps
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.views import redirect_to_login
 from django.http import Http404
@@ -17,6 +18,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
 from planning.acces import trouver
+from planning.aelf import references_deduites
 from planning.avis import avertir
 from planning.liturgie import ANTICIPEE, calendrier, choix, saison
 from planning.models import Exterieur, Office, Poste
@@ -109,22 +111,53 @@ def section(request, office, exterieur, jeton):
     acces = Acces(office, exterieur or request.user, jeton)
     if not acces.compose and not acces.visible:
         # Un extérieur n'a que cette page : lui dire que le programme viendra, sans rien en montrer.
-        return render_to_string("repertoire/_non_publie.html", {"office": office}) if jeton else ""
+        if jeton:
+            return render_to_string("repertoire/_non_publie.html", {"office": office})
+        donnees = contexte_lectures(acces)
+        return render_to_string("repertoire/_lectures.html", donnees, request) if donnees["montrer_lectures"] else ""
     # Un seul lecteur de PDF par page, même quand elle montre plusieurs offices.
     poser, request.lecteur_pose = not getattr(request, "lecteur_pose", False), True
     donnees = contexte(acces) | contexte_lectures(acces) | {"poser_lecteur": poser}
     return render_to_string("repertoire/_programme.html", donnees, request)
 
 
+def cle_aelf(office):
+    """Ce dont dépendent les références reprises d'AELF : si l'office change, elles sont à reprendre."""
+    return f"{office.type.office_aelf} {office.debut.timestamp():.0f} {office.celebration}"
+
+
 def contexte_lectures(acces):
     lectures = Lectures.objects.filter(office=acces.office).first()
+    if lectures and lectures.aelf not in ("", cle_aelf(acces.office)):
+        lectures = None
+    aelf = bool(acces.office.type.office_aelf and not acces.jeton)  # les textes : jamais sans connexion
+    a_preciser = aelf and not lectures
+    if lectures and not lectures.aelf and not (acces.compose or acces.visible):
+        lectures = None  # tapées à la main : diffusées avec le programme
     utiles = lectures or ProgrammeType.objects.filter(type=acces.office.type, lectures=True).exists()
     return {
         "acces": acces,
         "office": acces.office,
         "lectures": lectures,
-        "montrer_lectures": bool(utiles and (acces.compose or lectures and lectures.texte)),
+        "aelf": aelf,
+        "a_preciser": a_preciser,
+        "a_remplir": a_preciser and not settings.DEMO,
+        "montrer_lectures": bool(aelf or utiles and (acces.compose or lectures and lectures.texte)),
     }
+
+
+def remplir_lectures(acces):
+    """Reprend les références d'AELF, jamais par-dessus une saisie, même faite pendant l'appel. Hors du journal : personne ne les a tapées."""
+    cle, siennes = cle_aelf(acces.office), Lectures.objects.filter(office=acces.office)
+    ancienne = siennes.first()
+    if ancienne and ancienne.aelf in ("", cle):
+        return
+    if not (texte := references_deduites(acces.office)[:1500]):
+        return
+    if ancienne:
+        siennes.filter(aelf=ancienne.aelf).update(texte=texte, aelf=cle)
+    else:
+        Lectures.objects.bulk_create([Lectures(office=acces.office, texte=texte, aelf=cle)], ignore_conflicts=True)
 
 
 def contexte(acces):

@@ -335,6 +335,17 @@ def en_regle(compte, mode, email, application):
     return application if compte.is_superuser else email or application
 
 
+def limite_obligation(compte):
+    """Quand ce compte, pas encore en règle, sera bloqué ; None s'il est en règle. Fait partir ou efface son délai."""
+    mode = Instance.objects.values_list("double_auth", flat=True).get()
+    sf = SecondFacteur.objects.filter(utilisateur=compte).first()
+    concerne = not en_regle(compte, mode, bool(sf and sf.email), bool(sf and sf.application))
+    if concerne != bool(compte.double_auth_depuis):
+        compte.double_auth_depuis = now() if concerne else None
+        Utilisateur.objects.filter(pk=compte.pk).update(double_auth_depuis=compte.double_auth_depuis)
+    return compte.double_auth_depuis + DELAI if concerne else None
+
+
 class ObligationMiddleware:
     """Rappel pendant 14 jours (`request.double_auth_limite`), puis renvoi vers l'activation."""
 
@@ -349,14 +360,8 @@ class ObligationMiddleware:
                 pass
         compte = request.user
         if compte.is_authenticated:
-            mode = Instance.objects.values_list("double_auth", flat=True).get()
-            sf = SecondFacteur.objects.filter(utilisateur=compte).first()
-            concerne = not en_regle(compte, mode, bool(sf and sf.email), bool(sf and sf.application))
-            if concerne != bool(compte.double_auth_depuis):
-                compte.double_auth_depuis = now() if concerne else None
-                Utilisateur.objects.filter(pk=compte.pk).update(double_auth_depuis=compte.double_auth_depuis)
-            if concerne:
-                request.double_auth_limite = compte.double_auth_depuis + DELAI
+            if limite := limite_obligation(compte):
+                request.double_auth_limite = limite
                 try:
                     page = resolve(request.path_info).url_name or ""
                 except Resolver404:

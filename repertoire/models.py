@@ -5,7 +5,7 @@ from operator import or_
 from django.contrib.postgres.lookups import Unaccent
 from django.contrib.postgres.search import TrigramSimilarity
 from django.core.exceptions import ValidationError
-from django.db import models, transaction
+from django.db import connections, models, transaction
 from django.db.models.functions import Concat, Lower
 from django.dispatch import receiver
 from django.utils import timezone
@@ -21,7 +21,7 @@ from planning.noms import SANCTORAL, noms_liturgiques, separer_annee, simple
 from socle.models import Instance, Ordonnee, Utilisateur
 
 from .langues import afficher
-from .paroles import relever
+from .paroles import FILE, ocr_possible, relever
 from .pdf import pages as pages_de
 
 
@@ -545,8 +545,20 @@ def relever_paroles(instance, **kwargs):
     """Remplit les paroles encore vides. Jamais depuis une partition personnelle : la fiche est commune."""
     chant = Chant.objects.filter(pk=instance.chant_id, paroles="")
     if instance.etat == Partition.Etat.PUBLIEE and chant.exists():
-        if texte := relever(lambda: pages_de(instance)):
+        if texte := relever(lambda: pages_de(instance), titre=instance.chant.titre):
             chant.update(paroles=texte, paroles_relevees=True)
+        elif ocr_possible():  # un scan : plusieurs secondes par page, hors de la requête
+            transaction.on_commit(lambda: FILE.submit(relever_scan, instance.pk))
+
+
+def relever_scan(pk):
+    try:
+        partitions = Partition.objects.filter(pk=pk, etat=Partition.Etat.PUBLIEE, chant__paroles="")
+        if p := partitions.select_related("chant", "reference__recueil").first():
+            if texte := relever(lambda: pages_de(p), ocr=True, titre=p.chant.titre):
+                Chant.objects.filter(pk=p.chant_id, paroles="").update(paroles=texte, paroles_relevees=True)
+    finally:
+        connections.close_all()  # ce fil a sa propre connexion
 
 
 @receiver(models.signals.pre_delete, sender=Fonction)
@@ -605,12 +617,14 @@ class LigneType(Ordonnee):
 
 
 class Lectures(models.Model):
-    """Références des lectures d'un office, importées ou tapées. Texte libre, une par ligne."""
+    """Références des lectures d'un office, reprises d'AELF ou tapées. Texte libre, une par ligne. Jamais un texte d'AELF."""
 
     journal_detail = True
+    journal_ignores = {"aelf"}
 
     office = models.OneToOneField(Office, models.CASCADE)
     texte = models.TextField(blank=True)
+    aelf = models.CharField(max_length=60, blank=True, editable=False)  # reprises d'AELF : voir `programme.cle_aelf` ; vide : tapées
 
     class Meta:
         verbose_name = _("lectures")

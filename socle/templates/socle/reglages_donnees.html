@@ -1,8 +1,9 @@
-{% extends "socle/reglages.html" %}{% load i18n %}
+{% extends "socle/reglages.html" %}{% load i18n static %}
 {% block rubrique %}
 <section class="carte champs"><h2>{% translate "Durées de conservation" %}</h2>
 <p class="doux">{% translate "Au-delà, les données sont effacées chaque jour, une fois l'effacement activé. 0 : ne jamais effacer. Pensez aux anciens offices : allongez la durée si vous gardez l'historique des personnes affectées. Changer une durée demande d'activer de nouveau. La durée du journal se règle dans « Général »." %}</p>
-{% for champ in form %}{% if champ.name|slice:":6" == "duree_" %}<div>{{ champ.as_field_group }}</div>{% endif %}{% endfor %}
+{% for champ in form %}{% if champ.name|slice:":6" == "duree_" %}<div class="avec-aide">{{ champ.as_field_group }}
+<span class="aide"><button type="button" class="plier" aria-label="{% translate 'Détail' %} : {{ champ.label }}" aria-describedby="aide-{{ champ.name }}"><svg aria-hidden="true"><use href="{% static 'socle/icones.svg' %}#info"/></svg></button><span role="tooltip" id="aide-{{ champ.name }}">{{ champ.field.detail }}…</span></span></div>{% endif %}{% endfor %}
 </section>
 <section class="carte champs"><h2>{% translate "Information et accord" %}</h2>
 <p class="doux">{% translate "Pages publiques « Mentions légales », « Données personnelles » et « Cookies », liées dans le pied de page." %}</p>

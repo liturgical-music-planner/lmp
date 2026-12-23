@@ -344,12 +344,33 @@ class Instance(models.Model):
         default=True,
         help_text=_("L'application lit la liste publique des versions sur GitHub, sans rien envoyer de vos données. Elle ne se met jamais à jour seule."),
     )
+    canal_versions = models.CharField(  # vide : celui de la version installée (versions.canal)
+        _("versions annoncées"), max_length=10, blank=True,
+        choices=[("stable", _("Stable")), ("beta", _("Bêta (non stable)")), ("alpha", _("Alpha (non stable)"))],
+        help_text=_("Change seulement les versions annoncées et les commandes à copier dans la vue d'ensemble : rien ne s'installe seul. Bêta et alpha servent aux essais ; bêta annonce aussi les versions stables, alpha les annonce toutes."),
+    )
     double_auth = models.CharField(
         _("double authentification obligatoire pour"),
         max_length=15,
         choices=[("personne", _("Personne")), ("administrateurs", _("Les administrateurs")), ("tous", _("Tous les comptes"))],
         default="personne",
         help_text=_("Les personnes concernées ont 14 jours pour l'activer, puis elle devient exigée. Un administrateur doit avoir l'application (l'e-mail peut s'y ajouter) ; les autres, l'un ou l'autre moyen. Les extérieurs ne sont pas concernés."),
+    )
+    oauth = models.BooleanField(
+        _("laisser des assistants se connecter à l'application (OAuth)"),
+        default=False,
+        help_text=_("Chacun peut alors autoriser un assistant (ChatGPT, Claude…) à agir avec ses propres droits, après s'être connecté ici, et le retirer depuis son profil. Personne ne se connecte à l'application avec un compte extérieur. Éteint : les accès déjà donnés cessent de fonctionner."),
+    )
+    # Fonctionnalités expérimentales (`assistants`) : lire `mcp_actif`, jamais `mcp` seul.
+    mcp = models.BooleanField(
+        _("activer le connecteur pour assistants (MCP)"),
+        default=False,
+        help_text=_("Un assistant peut consulter l'application au nom d'un compte, avec les droits de ce compte."),
+    )
+    mcp_ecriture = models.BooleanField(
+        _("autoriser l'écriture par les assistants"),
+        default=False,
+        help_text=_("Un assistant peut alors aussi créer, modifier et supprimer, dans la limite des droits du compte. Chaque écriture est inscrite au journal."),
     )
     mode_affectation = models.CharField(
         _("mode d'affectation"), max_length=20, choices=Mode.choices, default=Mode.OFFICE
@@ -573,6 +594,12 @@ class Instance(models.Model):
 
     def __str__(self):
         return self.nom
+
+    @property
+    def mcp_actif(self):
+        from .versions import experimental
+
+        return self.mcp and experimental()
 
     @property
     def intitule(self):

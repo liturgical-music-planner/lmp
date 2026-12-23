@@ -1,0 +1,15 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block contenu %}
+<p class="doux">{{ chant }}</p>
+{% if en_cours %}<meta http-equiv="refresh" content="3">
+<p class="message" role="status">{% translate "Lecture de la partition en cours. Une page scannée prend quelques secondes ; la page se met à jour toute seule." %}</p>
+{% elif releve %}<form class="carte champs" method="post">{% csrf_token %}
+<div><label for="paroles">{% translate "Paroles relevées, à relire et corriger" %}</label><textarea id="paroles" name="paroles" rows="25" required>{{ releve }}</textarea></div>
+{% if chant.paroles %}<details><summary>{% translate "Paroles actuelles, que l'enregistrement remplacera" %}</summary>{{ chant.paroles|linebreaks }}</details>{% endif %}
+<div class="actions"><button class="b plein">{% translate "Enregistrer" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% elif releve == "" %}<p class="message">{% translate "Aucune parole n'a pu être lue dans cette partition." %}</p>{% endif %}
+{% if not en_cours %}{% if partitions %}<form class="carte champs" method="post">{% csrf_token %}
+<div><label for="partition">{% translate "Partition à lire" %}</label><select id="partition" name="partition">{% for p in partitions %}<option value="{{ p.pk }}">{{ p.nom|default:_("Partition") }}</option>{% endfor %}</select></div>
+<div class="actions"><button class="b{% if not releve %} plein{% endif %}">{% if releve is None %}{% translate "Relever les paroles" %}{% else %}{% translate "Recommencer" %}{% endif %}</button></div></form>
+{% else %}<p class="doux">{% translate "Aucune partition pour le moment." %}</p>{% endif %}{% endif %}
+{% endblock %}

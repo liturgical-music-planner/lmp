@@ -260,10 +260,28 @@ class LecturesTests(Base):
         self.client.logout()
         self.assertIn(reverse("connexion"), self.client.get(url)["Location"])
 
-    def test_bouton_sur_le_programme_mais_pas_par_un_lien_prive(self):
+    def test_references_seules_sans_les_textes(self):
+        self.assertEqual(aelf.references({"erreur": "x"}), "")
+        sections = aelf.sections_messe({"lectures": [
+            lecture("lecture_1", "<p>Texte secret</p>", titre="Titre secret", ref="Xy 1, 1-3"),
+            lecture("psaume", "Verset caché", refrain_psalmique="Refrain caché", ref="Ps 151"),
+            lecture("sequence", "Séquence secrète"),
+        ]})  # fmt: skip
+        self.assertEqual(aelf.references({"sections": sections}), "1re lecture : Xy 1, 1-3\nPsaume : Ps 151")
+        self.assertEqual(aelf.references({"sections": aelf.sections_heure(VEPRES["vepres"])}), "Psaume : 151\nCantique (Xy 2)")
+
+    def test_reprendre_ces_references(self):
+        donnees = messes("Messe du jour")
+        donnees["messes"][0]["lectures"][0]["ref"] = "Xy 1"
+        url, bouton = self.office(2027, 6, 13, 10), "Mettre ces références"
+        self.assertNotContains(self.ouvrir(url, donnees), bouton)
+        self.entrer(self.compte("chef@exemple.org", "voir_planning", "composer_programmes"))
+        self.assertContains(self.ouvrir(url, donnees), bouton)
+
+    def test_jamais_par_un_lien_prive(self):
         url = self.office(*(now() + timedelta(days=3)).timetuple()[:4])
         self.entrer(self.compte("chef@exemple.org", "voir_planning", "composer_programmes"))
-        self.assertContains(self.client.get(reverse("programme_composer", args=[self.objet.pk])), f'href="{url}"')
+        self.assertContains(self.client.get(reverse("office", args=[self.objet.pk])), f'href="{url}"', count=1)
         self.client.logout()
         fonction = Fonction.objects.first()
         Fonction.objects.filter(pk=fonction.pk).update(compose=True)

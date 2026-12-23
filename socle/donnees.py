@@ -10,14 +10,15 @@ from importlib import import_module
 from django.utils.timezone import now
 from django.utils.translation import gettext as _
 
-REGLES = {}  # clé -> (libellé, durée par défaut en mois)
+REGLES = {}  # clé -> (libellé complet, durée par défaut en mois, titre court)
 EFFACEMENTS = []  # (libellé, clé de durée, sélection(limite) -> queryset, application(queryset) -> nombre, description(objet))
 MODULES = ["orgues.effacement", "planning.effacement", "socle.effacement"]  # modules qui déclarent leurs règles
 APERCU_MAX = 20
 
 
-def regle(cle, libelle, defaut):
-    REGLES[cle] = (libelle, defaut)
+def regle(cle, libelle, defaut, titre=""):
+    """`titre` : pour les réglages ; à défaut, le début du libellé, jusqu'aux deux-points."""
+    REGLES[cle] = (libelle, defaut, titre)
 
 
 def effacement(libelle, cle, selection, application, description=str):
@@ -100,7 +101,7 @@ def durees(instance):
 
     charger()
     jamais = _("pas d'effacement automatique")
-    lignes = [(libelle, _("%s mois") % n if (n := mois(instance, cle)) else jamais) for cle, (libelle, _d) in REGLES.items()]
+    lignes = [(libelle, _("%s mois") % n if (n := mois(instance, cle)) else jamais) for cle, (libelle, *_reste) in REGLES.items()]
     for niveau in Journal.Niveau:
         jours = getattr(instance, f"journal_{niveau.name.lower()}")
         lignes.append((_("Journal de l'application, niveau %s") % niveau.label, _("%s jours") % jours if jours else jamais))

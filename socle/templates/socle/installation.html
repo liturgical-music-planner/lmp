@@ -6,11 +6,6 @@
 <p>{{ intro }}</p>
 {% if form %}<form class="champs" method="post">{% csrf_token %}{{ form.as_div }}
 <div class="actions"><button class="b plein">{% translate "Continuer" %}</button>{% if etape == 3 %} <button class="b" name="action" value="tester">{% translate "Tester la connexion" %}</button> <button class="b" name="action" value="envoyer">{% translate "Envoyer un essai" %}</button>{% endif %}{% if plus_tard %} <a class="b" href="{{ plus_tard }}">{% translate "Plus tard" %}</a>{% endif %}</div></form>
-{% else %}<ul>
-<li><a href="{% url 'calendrier_importer' %}">{% translate "Importer ou vérifier le calendrier liturgique" %}</a></li>
-<li><a href="{% url 'reglages_sauvegardes' %}">{% translate "Régler les sauvegardes" %}</a></li>
-<li><a href="{% url 'reglages' %}">{% translate "Les autres réglages" %}</a></li>
-</ul>
-<div class="actions"><a class="b plein" href="{% url 'accueil' %}">{% translate "Aller à l'accueil" %}</a></div>{% endif %}
+{% else %}<div class="actions"><a class="b plein" href="{% url 'accueil' %}">{% translate "Terminer" %}</a></div>{% endif %}
 </section>
 {% endblock %}

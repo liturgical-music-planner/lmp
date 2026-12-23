@@ -10,6 +10,7 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.mail.backends import smtp
+from django.core.mail.message import sanitize_address
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -23,6 +24,7 @@ from .views import ESSAIS_EMAIL_DUREE, ESSAIS_EMAIL_MAX, onglets_reglages
 from .vues_double_auth import MotDePasseForm
 
 DELAI = 10  # secondes : la page attend la réponse du serveur
+AUTHENTIFICATION = (530, 534, 535, 538)  # codes SMTP : identification exigée ou refusée
 
 # Le plus précis d'abord ; aucun ne cite la saisie.
 ERREURS = (
@@ -48,8 +50,30 @@ def expliquer(erreur, secret=""):
     return _("erreur inattendue ; le détail est dans les journaux du serveur")
 
 
+def verifier(reglage, parametres, destinataire):
+    """Tout ce qui précède un envoi, jusqu'à l'accord du serveur sur l'expéditeur et le destinataire ; aucun message ne part."""
+    connexion = smtp.EmailBackend(**parametres)
+    expediteur, destinataire = (sanitize_address(a, "utf-8") for a in (reglage.adresse_expediteur, destinataire))
+    try:
+        connexion.open()
+        serveur = connexion.connection
+        serveur.ehlo_or_helo_if_needed()
+        code, reponse = serveur.mail(expediteur)
+        if code == 250:
+            code, reponse = serveur.rcpt(destinataire)
+            if code not in (250, 251, *AUTHENTIFICATION):
+                raise smtplib.SMTPRecipientsRefused({destinataire: (code, reponse)})
+        elif code not in AUTHENTIFICATION:
+            raise smtplib.SMTPSenderRefused(code, reponse, expediteur)
+        if code in AUTHENTIFICATION:
+            raise smtplib.SMTPAuthenticationError(code, reponse)
+        serveur.rset()
+    finally:
+        connexion.close()
+
+
 def essayer(request, reglage, envoi):
-    """Connexion et authentification avec la saisie en cours ; `envoi` : un e-mail d'essai à l'administrateur."""
+    """Avec la saisie en cours : vérifie que le serveur accepterait un envoi ; `envoi` : un e-mail d'essai à l'administrateur."""
     cle = f"essai_envois:{request.user.pk}"  # le même compteur que la vue d'ensemble
     cache.add(cle, 0, ESSAIS_EMAIL_DUREE)
     if cache.incr(cle) > ESSAIS_EMAIL_MAX:
@@ -65,10 +89,10 @@ def essayer(request, reglage, envoi):
                 connection=mail.get_connection(**parametres),
             ).send()
         else:
-            connexion = smtp.EmailBackend(**parametres)
-            connexion.open()
-            connexion.close()
+            verifier(reglage, parametres, request.user.email)
     except (OSError, ValueError) as e:  # OSError comprend les erreurs SMTP
+        if not envoi and isinstance(e, smtplib.SMTPAuthenticationError):
+            return messages.warning(request, _("Erreur d'authentification : vérifiez l'identifiant et le mot de passe."))
         messages.error(request, _("Échec : %s.") % expliquer(e, parametres["password"]))
     else:
         messages.success(request, _("Essai envoyé à votre adresse.") if envoi else _("Connexion réussie."))

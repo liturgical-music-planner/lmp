@@ -14,8 +14,8 @@ from .models import EFFACE, Photo, Reservation, Signalement
 
 regle("orgue_refusee", _("Demande d'orgue refusée : effacée après"), 3)
 regle("orgue_sans_reponse", _("Demande d'orgue sans réponse : effacée après le créneau"), 3)
-regle("orgue_coordonnees", _("Demande acceptée ou réservation saisie par la gestion : e-mail, téléphone et note effacés après la dernière réservation acceptée (passée ou à venir) avec le même e-mail"), 3)
-regle("orgue_nom", _("Demande acceptée ou réservation saisie par la gestion : nom, et code calculé à partir de l'e-mail pour relier les demandes d'une même personne, effacés après la dernière réservation acceptée (passée ou à venir) avec le même e-mail ; précision, note et note après coup effacées après le créneau"), 12)
+regle("orgue_coordonnees", _("Demande acceptée ou réservation saisie par la gestion : e-mail, téléphone et note effacés après la dernière réservation acceptée (passée ou à venir) avec le même e-mail"), 3, _("Coordonnées d'une réservation d'orgue"))
+regle("orgue_nom", _("Demande acceptée ou réservation saisie par la gestion : nom, et code calculé à partir de l'e-mail pour relier les demandes d'une même personne, effacés après la dernière réservation acceptée (passée ou à venir) avec le même e-mail ; précision, note et note après coup effacées après le créneau"), 12, _("Nom sur une réservation d'orgue"))
 regle("signalement_regle", _("Signalement réglé : nom et photos effacés après son règlement (le texte reste)"), 12)
 
 

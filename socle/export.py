@@ -13,7 +13,7 @@ from django.utils.translation import gettext as _
 from .models import Utilisateur
 
 FOURNISSEURS = []
-MODULES = ["planning.export", "orgues.export"]  # un module qui porte des données de personnes ajoute le sien ici
+MODULES = ["planning.export", "orgues.export", "assistants.export"]  # un module qui porte des données de personnes ajoute le sien ici
 
 
 def fournisseur(fonction):

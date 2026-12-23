@@ -3,7 +3,7 @@ import tempfile
 from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
-from unittest import mock
+from unittest import mock, skipUnless
 
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.timezone import localdate, now
 from fpdf import FPDF
+from PIL import Image, ImageDraw, ImageFont
 from pypdf import PdfReader, PdfWriter, Transformation
 from pypdf.annotations import FreeText, Link
 from pypdf.generic import NameObject, RectangleObject, StreamObject, TextStringObject
@@ -23,15 +24,17 @@ from planning.tests import contenu_complet
 from planning.models import Celebration, Exterieur, Fonction, Lien, Office, TypeOffice
 from socle.apps import MAITRE
 from socle.droits import droits
-from socle.models import Instance, Notification
+from socle.models import Instance, Journal, Notification
 from socle.tests import Base
 
 from .devine import devinettes
 from planning.noms import simple
 
 from .langues import LANGUES, PAR_NOM
+from .livret import feuille, sur_une_page
 from .models import Chant, Depot, Etiquette, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps
-from .paroles import nettoyer
+from .paroles import ocr_possible, relever
+from .views import RELEVES
 from .programme import jour_liturgique
 
 
@@ -122,10 +125,10 @@ class ChantTests(RepertoireBase):
             Reference.objects.create(recueil=recueil, chant=chant, numero=numero)
         page = self.lire("chants_chercher", q="kyrie")
         for numero, chant in zip(("12", "34"), chants):
-            self.assertContains(page, f"ABC {numero}</small> · Kyrie")
+            self.assertContains(page, f'ABC {numero}</small><span class="sep"> · </span>Kyrie')
             self.assertContains(page, f"?song={chant.pk}")
         self.assertContains(page, "?new=kyrie")
-        self.assertContains(self.lire("chant_choisir", song=chants[1].pk), "ABC 34</small> · Kyrie")
+        self.assertContains(self.lire("chant_choisir", song=chants[1].pk), 'ABC 34</small><span class="sep"> · </span>Kyrie')
 
     def test_langues_courantes_avant_le_plus(self):
         page = self.lire("chant_creer").content.decode()
@@ -177,6 +180,7 @@ class ChantTests(RepertoireBase):
         self.assertEqual(self.envoyer("moments_ranger", ordre=[b.pk]).status_code, 403)
 
     def test_etiquettes_des_moments(self):
+        self.assertContains(self.client.get(reverse("moment_creer")), 'class="paire"')  # étiquettes côte à côte
         self.envoyer("moment_creer", nom="Cortège", etiquettes=[], nouvelles="messe, Procession, messe ")
         m = Moment.objects.get(nom="Cortège")
         self.assertEqual({e.nom for e in m.etiquettes.all()}, {"messe", "Procession"})
@@ -281,7 +285,7 @@ class FicheTests(RepertoireBase):
         recueil = Recueil.objects.create(nom="Grand recueil", sigle="GR")
         chant = Chant.objects.create(titre="Préparez le chemin")
         Reference.objects.create(recueil=recueil, numero="12", chant=chant)
-        self.assertContains(self.lire("chants"), '<small class="doux ref">GR 12</small> · Préparez le chemin')
+        self.assertContains(self.lire("chants"), '<small class="doux ref">GR 12</small><span class="sep"> · </span>Préparez le chemin')
 
     def test_sans_partition(self):
         avec, sans, proposee = (Chant.objects.create(titre=t) for t in ("Avec", "Sans", "Proposée"))
@@ -292,8 +296,7 @@ class FicheTests(RepertoireBase):
 
 
 class ParolesTests(RepertoireBase):
-    CHANTEES = "Te ro -ga-mus, au -di nos, Je te sa - lue, com - blée de grâce"
-    PROSE = "Hâte-toi, ô Marie, car le monde attend ta réponse dans la joie et dans la paix du Seigneur notre Dieu vivant"
+    PROSE = "Hâte-toi, ô Marie, car le monde attend ta réponse dans la joie"
 
     def grave(self, *lignes):
         feuille = FPDF()
@@ -307,9 +310,64 @@ class ParolesTests(RepertoireBase):
         chant.refresh_from_db()
         return chant.paroles
 
-    def test_nettoyage(self):
-        texte = nettoyer(f"&\n?\n###\nbbbb\n44\nëœ œ ëœ ìœ œ\n{self.CHANTEES}\nU\na ----\nmen!\n{self.PROSE}\nle cœur\nwww.exemple.org")
-        self.assertEqual(texte, f"Te rogamus, audi nos, Je te salue, comblée de grâce\namen!\n{self.PROSE}\nle cœur")
+    def page(self, *textes, taille=10):
+        """Une page dont chaque texte est posé à sa place : (x, y, texte[, taille])."""
+        feuille = FPDF()
+        feuille.add_page()
+        for x, y, texte, *grand in textes:
+            feuille.set_font("Helvetica", size=grand[0] if grand else taille)
+            feuille.text(x, y, texte)
+        return SimpleUploadedFile("g.pdf", bytes(feuille.output()), "application/pdf")
+
+    def lire_paroles(self, fichier, **options):
+        return relever(lambda: PdfReader(fichier).pages, **options)
+
+    def test_mise_en_page(self):
+        """Titre, crédit, accords et numéro de page écartés ; syllabes recollées ; une ligne superposée par couplet."""
+        portees = []
+        for y, fin in ((60, "1. Le  jar  -  din  ver  -  meil"), (90, "du ma  -  tin  cal  -  me")):
+            suite = "2. La  ri  -  viè -" if y == 60 else "re du soir  ten  -  dre"
+            portees += [(30, y - 8, "Do     Sol7     Fa"), (30, y, fin), (30, y + 4, suite)]
+        fichier = self.page(
+            (60, 20, "Chanson du verger", 22), (60, 28, "Texte : une personne inventée"),
+            (30, 40, "Re  -  frain des pom  -  miers, Fais-nous chan  -  ter"), *portees, (100, 285, "- 18 -"),
+        )
+        self.assertEqual(
+            self.lire_paroles(fichier),
+            "Refrain des pommiers, Fais-nous chanter\n\n1. Le jardin vermeil\ndu matin calme\n\n2. La rivière du soir tendre",
+        )
+
+    def test_texte_seul_pris_tel_quel(self):
+        fichier = self.page((30, 40, "Le vent - dit-on - se lève"), (30, 45, "sur la colline."), (30, 60, "Puis il se tait."))
+        self.assertEqual(self.lire_paroles(fichier), "Le vent - dit-on - se lève\nsur la colline.\n\nPuis il se tait.")
+
+    @skipUnless(ocr_possible(), "tesseract absent")
+    def test_scan(self):
+        image = Image.new("L", (1240, 1754), 255)
+        dessin = ImageDraw.Draw(image)
+        dessin.text((150, 300), "Les oiseaux chantent dans le jardin", font=ImageFont.load_default(size=40), fill=0)
+        feuille = FPDF()
+        feuille.add_page()
+        feuille.image(image, x=0, y=0, w=210)
+        fichier = SimpleUploadedFile("s.pdf", bytes(feuille.output()), "application/pdf")
+        self.assertEqual(self.lire_paroles(fichier), "")
+        self.assertIn("oiseaux chantent", self.lire_paroles(fichier, ocr=True))
+
+    def test_releve_relu_avant_enregistrement(self):
+        chant = Chant.objects.create(titre="Te rogamus")
+        self.envoyer("chant_partition", chant.pk, fichier=self.grave(self.PROSE))
+        Chant.objects.filter(pk=chant.pk).update(paroles="Saisies à la main")
+        p = chant.partition_set.get()
+        self.envoyer("chant_paroles", chant.pk, partition=p.pk)
+        RELEVES[self.maitre.pk, chant.pk].result()
+        page = self.lire("chant_paroles", chant.pk)
+        self.assertContains(page, "Hâte-toi")
+        self.assertContains(page, "Saisies à la main")
+        self.assertEqual(self.paroles(chant), "Saisies à la main")
+        self.envoyer("chant_paroles", chant.pk, paroles="Relues")
+        self.assertEqual((self.paroles(chant), chant.paroles_relevees), ("Relues", False))
+        self.client.force_login(self.compte("ana@exemple.org", modele="Chantre"))
+        self.assertEqual(self.client.get(reverse("chant_paroles", args=[chant.pk])).status_code, 403)
 
     def test_releve_au_depot_et_jamais_ecrase(self):
         chant = Chant.objects.create(titre="Te rogamus")
@@ -538,6 +596,15 @@ class RecueilTests(RepertoireBase):
         self.ajouter("12", nature="celebration", nouveau="X")
         self.assertContains(self.reponse, "Ce champ est obligatoire")
         self.assertFalse(Chant.objects.filter(titre="X").exists())
+
+    def test_temps_deduit_de_la_celebration(self):
+        Celebration.objects.get_or_create(nom="Immaculée Conception de la Vierge Marie", defaults={"jour": 8, "mois": 12})
+        cas = {"3e dimanche du temps ordinaire": "ordinaire", "1er dimanche de carême": "careme", "Immaculée Conception": "avent", "Saint inconnu": None}
+        for n, (saisie, attendu) in enumerate(cas.items()):
+            autre = Temps.objects.exclude(saison=attendu or "").first()
+            self.ajouter("", nature="celebration", celebration=saisie, nouveau=f"Cantique {n}", **{"fiche-temps": [autre.pk]})
+            temps = Chant.objects.get(titre=f"Cantique {n}").temps.all()
+            self.assertEqual({t.saison for t in temps}, {attendu} if attendu else set(), saisie)
 
     def test_refus(self):
         self.ajouter("1", chant=self.ave.pk, premiere=9, derniere=11)
@@ -1386,6 +1453,20 @@ class PartitionPartageeTests(LivretBase):
 
 
 class FeuilleChantsTests(ProgrammeBase):
+    def test_tient_sur_une_page_tant_que_c_est_lisible(self):
+        def dessiner(lignes):
+            def une(e):
+                pdf = feuille("x", "A4", 18, e)
+                for _n in range(lignes):
+                    pdf.ecrire("Ligne", 12)
+                return pdf
+            return sur_une_page(une).pages
+
+        for lignes, pages in ((10, 1), (50, 1), (120, 3)):  # 50 : deux pages sans réduction
+            lues = dessiner(lignes)
+            self.assertEqual(len(lues), pages, lignes)
+            self.assertEqual(round(lues[0].mediabox.width), 595)
+
     def test_formats_de_la_feuille(self):
         self.composer((self.entree, self.ave, "", "intro"), publier="1")
         self.entrer(self.maitre)
@@ -1413,6 +1494,65 @@ class LecturesTests(ProgrammeBase):
         page = self.lire("office", self.office.pk)
         self.assertContains(page, "Psaume 22")
         self.assertNotContains(page, "Corriger")
+
+    def reprendre(self, references="1re lecture : Xy 1"):
+        with mock.patch("repertoire.programme.references_deduites", return_value=references) as deduire:
+            reponse = self.client.post(reverse("programme_lectures", args=[self.office.pk]), {"aelf": 1}, headers={"HX-Request": "true"})
+        self.assertEqual(reponse.status_code, 200)
+        self.assertNotContains(reponse, 'hx-trigger="load"')  # jamais deux demandes de suite
+        return reponse, deduire.called
+
+    def test_references_d_aelf_preremplies(self):
+        self.entrer(self.bob)  # affecté, sans droit de composer, programme en brouillon
+        self.assertContains(self.lire("office", self.office.pk), 'hx-trigger="load"')
+        self.assertContains(self.reprendre("")[0], "Références à préciser")
+        self.assertFalse(Lectures.objects.exists())
+        journal = Journal.objects.count()
+        self.assertContains(self.reprendre()[0], "Xy 1")
+        self.assertEqual(Journal.objects.count(), journal)
+        page = self.lire("office", self.office.pk)
+        self.assertContains(page, "Xy 1")
+        self.assertNotContains(page, 'hx-trigger="load"')
+        self.assertFalse(self.reprendre()[1])  # déjà là
+
+    def test_references_d_aelf_suivent_l_office(self):
+        self.reprendre()
+        Office.objects.filter(pk=self.office.pk).update(debut=self.office.debut + timedelta(days=1), fin=self.office.fin + timedelta(days=1))
+        page = self.lire("office", self.office.pk)
+        self.assertNotContains(page, "Xy 1")
+        self.assertContains(page, 'hx-trigger="load"')
+        self.assertContains(self.reprendre("1re lecture : Xy 2")[0], "Xy 2")
+
+    def test_une_saisie_n_est_jamais_ecrasee(self):
+        self.reprendre()
+        for texte in ("À la main", ""):
+            self.envoyer("programme_lectures", self.office.pk, texte=texte)
+            Office.objects.filter(pk=self.office.pk).update(celebration="nuit")
+            self.assertFalse(self.reprendre()[1])
+            self.assertEqual(Lectures.objects.get().texte, texte)
+
+        def saisir(office):  # pendant que l'on attend AELF
+            Lectures.objects.update_or_create(office=office, defaults={"texte": "Entre-temps", "aelf": ""})
+            return "1re lecture : Xy 3"
+
+        for ancienne in (False, True):
+            Lectures.objects.all().delete()
+            if ancienne:
+                Lectures.objects.create(office=self.office, texte="Périmée", aelf="autre jour")
+            with mock.patch("repertoire.programme.references_deduites", side_effect=saisir):
+                self.envoyer("programme_lectures", self.office.pk, aelf=1)
+            self.assertEqual(Lectures.objects.get().texte, "Entre-temps")
+
+    def test_aelf_jamais_demande_par_un_lien_prive(self):
+        passage = Exterieur.objects.create(nom="De passage")
+        jeton = creer(Lien.Nature.EXTERIEUR, exterieur=passage)
+        self.office.poste_set.create(fonction=self.orgue, exterieur=passage, confirme=True)
+        Programme.objects.create(office=self.office, publie=True)
+        self.client.logout()
+        self.assertNotContains(self.lire("acces", jeton), 'hx-trigger="load"')
+        with mock.patch("repertoire.programme.references_deduites") as deduire:
+            self.assertEqual(self.envoyer("programme_lectures_lien", jeton, self.office.pk, aelf=1).status_code, 403)
+        deduire.assert_not_called()
 
 
 class SaisonTests(Base):

@@ -1,4 +1,4 @@
-{% extends "socle/base.html" %}{% load i18n %}
+{% extends "socle/base.html" %}{% load i18n socle %}
 {% block titre %}{% translate "Sauvegardes" %}{% endblock %}
 {% block h1 %}{% translate "Réglages" %}{% endblock %}
 {% block contenu %}
@@ -26,7 +26,7 @@
 <p>{% if reglage.frequence_jours == 1 %}{% translate "Une sauvegarde chaque jour, envoyée à tous les emplacements." %}{% else %}{% blocktranslate with f=reglage.frequence_jours %}Une sauvegarde tous les {{ f }} jours, envoyée à tous les emplacements.{% endblocktranslate %}{% endif %}</p>
 {% if reglage.cle and not suspension %}<form method="post" action="{% url 'reglages_sauvegardes_maintenant' %}">{% csrf_token %}<div class="actions"><button class="b plein">{% translate "Sauvegarder maintenant" %}</button></div></form>{% endif %}
 <p><a href="{% url 'reglages_sauvegardes_frequence' %}">{% translate "Changer la fréquence" %}</a>{% if reglage.cle and not suspension %} · <a href="{% url 'reglages_sauvegardes_phrase' %}">{% translate "Régénérer la phrase secrète" %}</a>{% endif %}</p>
-<p class="doux">{% translate "La restauration remplace toute la base et les fichiers : elle se fait en ligne de commande, sur le serveur, dans le dossier de compose.yaml." %} {% blocktranslate %}Copiez d'abord la commande de la sauvegarde voulue, affichée plus bas avec chaque sauvegarde. Puis arrêtez l'application (<code>docker compose stop app</code>), lancez la commande et redémarrez (<code>docker compose up -d</code>).{% endblocktranslate %} {% translate "Voir « Sauvegardes et restauration » dans la documentation." %}</p>
+<p class="doux">{% translate "La restauration remplace toute la base et les fichiers : elle se fait en ligne de commande, sur le serveur, dans le dossier de compose.yaml." %} {% blocktranslate %}Copiez d'abord la commande de la sauvegarde voulue, affichée plus bas avec chaque sauvegarde. Puis arrêtez l'application (<code>docker compose stop app</code>), lancez la commande et redémarrez (<code>docker compose up -d</code>).{% endblocktranslate %} {% lien_externe documentation _("Voir « Sauvegardes et restauration » dans la documentation.") %}</p>
 </section>
 {% for e in emplacements %}
 <section class="carte champs"><h2>{{ e }}</h2>

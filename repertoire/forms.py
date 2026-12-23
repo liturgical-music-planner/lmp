@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -7,7 +8,8 @@ from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
-from planning.noms import noms_liturgiques, reconnaitre, simple
+from planning.liturgie import saison
+from planning.noms import SAISONS, SANCTORAL, noms_liturgiques, reconnaitre, separer_annee, simple
 from socle.forms import ChampLangues, Pastilles, PastilleUnique
 from socle.models import Instance
 
@@ -75,6 +77,8 @@ class ChantForm(forms.ModelForm):
             self.fields["titre"].widget.attrs["data-devine"] = json.dumps(devinettes(Moment.objects.all()))
         if bref:
             del self.fields["paroles"], self.fields["note"]
+        if not bref:
+            self.fields["paroles"].help_text = _("Relevées dans le PDF, à relire. Depuis la fiche du chant, « Relever les paroles » recommence.")
         attributs = self.fields["auteur"].widget.attrs
         self.fields["auteur"].widget = Suggestions("personnes", personnes())
         self.fields["auteur"].widget.attrs |= attributs
@@ -166,6 +170,18 @@ class RecueilForm(FichierForm):
                 texte = _("Ce PDF n'a que %(pages)d pages, mais le sommaire va jusqu'à la page %(fin)d.")
                 raise ValidationError(texte % {"pages": self.instance.pages, "fin": fin})
         return fichier
+
+
+def saison_de(celebration, noms):
+    """Temps liturgique d'une célébration reconnue dans le calendrier (`noms_liturgiques`) ; None si inconnue."""
+    place = noms.get(separer_annee(celebration)[0])
+    if place is None:
+        return None
+    temps, n = place
+    if temps < SANCTORAL:
+        return SAISONS[temps]
+    mois, jour = divmod(n - 1, 31)  # fête à date fixe : n = mois * 31 + jour
+    return saison(date(2027, mois, jour + 1))
 
 
 class ReferenceForm(forms.ModelForm):

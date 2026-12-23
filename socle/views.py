@@ -27,7 +27,7 @@ from .double_auth import ChangementForm, ChoixForm
 from .annuaire import fiches as annuaire_fiches, rechercher
 from .droits import catalogue, code, dernier_administrateur, ecarts, journaliser, par_categorie, peut_gerer
 from .emails import MODELES, apercu, composer, envoyer_compte, envoyer_message, exemple, mail_configure
-from . import debit, depart, donnees, export
+from . import debit, depart, donnees, export, versions
 from .forms import RUBRIQUES, DroitsForm, EmailsForm, ImageForm, ModeleForm, NomPrenomForm, OubliForm, ProfilForm, UtilisateurForm, effacer_logo
 from .liens import chemin_acces, generateur
 from .langues import langue_de, plus_tard
@@ -441,7 +441,7 @@ def modele_supprimer(request, pk):
 
 
 # Valeurs vues dans l'adresse (anglais) pour les clés internes.
-MODULES_URL = {"core": "socle", "planning": "planning", "songs": "repertoire", "organs": "orgues"}
+MODULES_URL = {"core": "socle", "planning": "planning", "songs": "repertoire", "organs": "orgues", "assistants": "assistants"}
 URL_MODULES = {interne: url for url, interne in MODULES_URL.items()}
 TRIS = {"level": "niveau", "user": "acteur"}
 TYPES_ANNUAIRE = {"utilisateur": "user", "exterieur": "guest", "facteur": "builder", "signalement": "reporter", "demandeur": "requester"}
@@ -497,6 +497,8 @@ def onglets_reglages(utilisateur, ici):
         onglets.insert(0, ("reglages_verifications", _("Vue d'ensemble"), ici == "verifications"))
         onglets.append(("reglages_serveur_email", _("Serveur d'e-mails"), ici == "serveur_email"))
         onglets.append(("reglages_sauvegardes", _("Sauvegardes"), ici == "sauvegardes"))
+        if versions.experimental():
+            onglets.append(("reglages_experimental", _("Fonctionnalités expérimentales"), ici == "experimental"))
     return onglets
 
 
@@ -509,7 +511,7 @@ def reglages(request, rubrique=None):
     if rubrique not in permises:
         raise PermissionDenied
     form = RUBRIQUES[rubrique][2](request.POST or None, request.FILES or None, instance=Instance.objects.get())
-    for nom in ("double_auth", "fuseau", "langue", "verifier_version"):  # désactivé : la valeur postée est ignorée
+    for nom in ("double_auth", "fuseau", "langue", "verifier_version", "canal_versions", "oauth"):  # désactivé : la valeur postée est ignorée
         if nom in form.fields and not request.user.is_superuser:
             form.fields[nom].disabled = True
             form.fields[nom].help_text = _("Seul un administrateur peut changer ce réglage.")
@@ -524,6 +526,9 @@ def reglages(request, rubrique=None):
             journaliser(request.user, gettext_lazy("HTML libre des e-mails modifié"), Instance.objects.get(), niveau=Journal.Niveau.WARNING)
         form.save()
         messages.success(request, _("Réglages enregistrés."))
+        if "canal_versions" in form.changed_data and (canal := form.cleaned_data["canal_versions"]):
+            for texte in versions.avis(canal):
+                messages.warning(request, texte)
         return redirect(f"reglages_{rubrique}")
     onglets = onglets_reglages(request.user, rubrique)
     extra = {"apercu": donnees.apercu(form.instance), "a_valider": donnees.a_valider(form.instance)} if rubrique == "donnees" else {}

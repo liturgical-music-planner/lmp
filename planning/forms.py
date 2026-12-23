@@ -121,7 +121,6 @@ def heritage(t):
         "titre": si_vide(t),
         "duree": si_vide(t.duree),
         "lieu": si_vide(t.lieu or _("aucun")),
-        "langues": si_vide(", ".join(str(LANGUES.get(c, c)) for c in t.langues.split()) or _("aucune")),
     } | {f"besoin_{f.pk}": si_vide(besoins.get(f"besoin_{f.pk}", 0)) for f in Fonction.objects.all()}
 
 
@@ -300,7 +299,9 @@ class OfficeCreationForm(BesoinsForm):
         choisi = str(self["type"].value() or "")
         type_office = TypeOffice.objects.filter(pk=choisi).first() if choisi.isdecimal() else None
         aides = heritage(type_office) if type_office else {}
-        for champ in ("titre", "duree", "lieu", "langues", *self.fonctions):
+        if type_office:  # les langues du type sont cochées d'avance, sans texte d'aide
+            self.initial["langues"] = type_office.langues
+        for champ in ("titre", "duree", "lieu", *self.fonctions):
             if champ in self.fields:
                 self.fields[champ].help_text = aides.get(champ) or si_vide()
         self.aide_programme = self.defauts()[type_office.pk]["aides"]["moments"] if type_office else si_vide()
@@ -336,6 +337,7 @@ class OfficeCreationForm(BesoinsForm):
                 "aides": heritage(t)
                 | {"moments": si_vide(", ".join(m.nom for m in programmes.get(t.pk, [])) or _("aucun"))},
                 "programme": [m.pk for m in programmes.get(t.pk, [])],
+                "langues": t.langues.split(),
             }
             for t in TypeOffice.objects.all()
         }

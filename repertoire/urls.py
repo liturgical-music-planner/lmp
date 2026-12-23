@@ -19,6 +19,7 @@ urlpatterns = [
     path("new/", views.chant_creer, name="chant_creer"),
     path("<int:pk>/", views.chant, name="chant"),
     path("<int:pk>/edit/", views.chant_modifier, name="chant_modifier"),
+    path("<int:pk>/lyrics/", views.chant_paroles, name="chant_paroles"),
     path("<int:pk>/archive/", views.chant_archiver, name="chant_archiver"),
     path("<int:pk>/merge/", views.chant_fusionner, name="chant_fusionner"),
     path("<int:pk>/delete/", views.chant_supprimer, name="chant_supprimer"),

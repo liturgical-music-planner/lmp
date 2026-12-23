@@ -1,4 +1,4 @@
-{% extends "socle/base.html" %}{% load i18n %}
+{% extends "socle/base.html" %}{% load i18n socle %}
 {% block titre %}{% translate "Sauvegardes" %}{% endblock %}
 {% block h1 %}{% translate "Réglages" %}{% endblock %}
 {% block contenu %}
@@ -15,7 +15,7 @@
 <li>{% translate "La phrase secrète n'est pas conservée. Perdue, les sauvegardes sont illisibles : personne ne peut les récupérer." %}</li>
 <li>{% translate "Notez-la hors du serveur (gestionnaire de mots de passe, papier en lieu sûr)." %}</li>
 <li>{% translate "Gardez aussi à part une copie du fichier .env du serveur." %}</li>
-<li>{% translate "La restauration se fait en ligne de commande : voir « Sauvegardes et restauration » dans la documentation." %}</li>
+<li>{% translate "La restauration se fait en ligne de commande." %} {% lien_externe documentation _("Voir « Sauvegardes et restauration » dans la documentation.") %}</li>
 </ul>
 <p>{% translate "Cette phrase est unique : elle vaut pour toutes vos sauvegardes, y compris les emplacements ajoutés plus tard." %}</p>
 <p id="phrase"><code>{{ phrase }}</code> <button type="button" class="b" data-copier="#phrase" data-fait="{% translate 'Phrase copiée.' %}" data-echec="{% translate 'La copie a échoué : sélectionnez la phrase à la main.' %}">{% translate "Copier" %}</button></p>

@@ -106,7 +106,9 @@ def livret(acces, mode="simple"):
         return debuts
 
     def garde_pour(avant):
-        return PdfReader(page_de_garde(acces, lignes, None if mode == "garde" else debuts_apres(avant), avant))
+        if mode == "garde":  # programme seul : sur une page autant que possible
+            return sur_une_page(lambda e: page_de_garde(acces, lignes, None, avant, e))
+        return PdfReader(BytesIO(bytes(page_de_garde(acces, lignes, debuts_apres(avant), avant).output())))
 
     garde = garde_pour(1)
     if len(garde.pages) > 1:  # le sommaire déborde : les numéros se décalent
@@ -174,11 +176,35 @@ def coin(feuille):
     return place.rotate(tour).translate(*decale).translate(float(cadre.left), float(cadre.bottom))
 
 
-def page_de_garde(acces, lignes, debuts, avant):
+def feuille(titre, format, marge, e=1):
+    """Feuille A4 ou A5 ; agrandie de 1/e quand `sur_une_page` doit la réduire."""
+    largeur, hauteur = {"A4": (210, 297), "A5": (148.5, 210)}[format]
+    return Feuille(titre, format=format if e == 1 else (largeur / e, hauteur / e), marge=marge / e)
+
+
+def sur_une_page(dessiner):
+    """PDF de `dessiner(e)`, réduit à `e` s'il tient ainsi sur une page ; sinon à taille normale, sur plusieurs."""
+    for e in (1, 0.9, 0.8):  # plus petit ne se lit plus bien
+        pdf = dessiner(e)
+        if pdf.pages_count == 1:
+            break
+    else:
+        e, pdf = 1, dessiner(1)
+    lu = PdfReader(BytesIO(bytes(pdf.output())))
+    if e == 1:
+        return lu
+    ecrit, sortie = PdfWriter(), BytesIO()
+    for page in lu.pages:  # dessinée sur une page agrandie de 1/e, puis ramenée au format voulu
+        ecrit.add_page(page).scale_by(e)
+    ecrit.write(sortie)
+    return PdfReader(sortie)
+
+
+def page_de_garde(acces, lignes, debuts, avant, e=1):
     """`avant` : nombre de pages de la garde elle-même. `debuts` : première page de chaque partition (None : pas de partition) ; None pour un programme seul."""
     instance, office = Instance.objects.get(), acces.office
     montre = lambda element: element not in instance.garde_sans  # noqa: E731
-    pdf = Feuille(str(office))
+    pdf = feuille(str(office), "A4", 18, e)
     if montre("logo"):
         pdf.logo(instance)
     if montre("organisation"):
@@ -200,7 +226,7 @@ def page_de_garde(acces, lignes, debuts, avant):
 
     for n, x in enumerate(lignes):
         debut = debuts and debuts[n]
-        if pdf.get_y() > pdf.h - 36:  # une ligne ne se coupe pas entre deux pages
+        if pdf.get_y() > pdf.h - 2 * pdf.b_margin:  # une ligne ne se coupe pas entre deux pages
             pdf.add_page()
         pdf.set_draw_color(215)
         pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
@@ -233,4 +259,4 @@ def page_de_garde(acces, lignes, debuts, avant):
                 largeur = pdf.w - pdf.r_margin - 20 - pdf.get_x()
                 pdf.multi_cell(largeur, taille * 0.47, texte, align="L", new_x="LMARGIN", new_y="NEXT")
         pdf.set_y(max(bas, pdf.get_y()) + 2)
-    return BytesIO(bytes(pdf.output()))
+    return pdf

@@ -84,6 +84,7 @@ urlpatterns = [
     path("settings/", views.reglages, name="reglages"),
     *(path(f"settings/{SLUGS.get(cle, cle)}/", views.reglages, {"rubrique": cle}, name=f"reglages_{cle}") for cle in RUBRIQUES),
     path("settings/checks/", verif.page, name="reglages_verifications"),
+    path("settings/checks/refresh/", verif.actualiser, name="reglages_verifications_actualiser"),
     path("settings/checks/test/", verif.tester, name="reglages_verifications_tester"),
     path("settings/mail-server/", vues_email.serveur, name="reglages_serveur_email"),
     path("settings/backups/", svg.etat, name="reglages_sauvegardes"),

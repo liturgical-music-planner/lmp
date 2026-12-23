@@ -1,0 +1,10 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Installation" %} – {{ titre }}{% endblock %}
+{% block h1 %}{% translate "Installation" %}{% endblock %}
+{% block contenu %}
+<section class="carte champs" aria-labelledby="etape-titre"><h2 id="etape-titre">{{ titre }} <small>{% blocktranslate %}étape {{ etape }} sur 5{% endblocktranslate %}</small></h2>
+{% include "planning/_calendrier_bloc.html" %}
+{% if a_valider and not lecture %}<p>{% translate "Vous les validerez après l'installation, dans Calendrier liturgique." %}</p>{% endif %}
+<form method="post">{% csrf_token %}<div class="actions">{% if suivi.demande_le %}<a class="b plein" href="{% url 'installation_fin' %}">{% translate "Continuer" %}</a>
+{% else %}<button class="b plein">{% translate "Importer le calendrier" %}</button> <a class="b" href="{% url 'installation_fin' %}">{% translate "Plus tard" %}</a>{% endif %}</div></form></section>
+{% endblock %}

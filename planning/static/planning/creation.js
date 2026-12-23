@@ -7,12 +7,22 @@
   const suivre = () => document.querySelectorAll("[data-ajouter]").forEach(b => { b.hidden = !!liste.querySelector(`[value="${b.dataset.ajouter}"]`); });
   const ajouter = pk => { const m = document.querySelector(`template[data-moment="${pk}"]`); if (m) liste.append(m.content.cloneNode(true)); };
   let duType = (defauts[choix.value]?.programme || []).join();
+  // Les langues du type sont cochées, et le suivent tant qu'on n'y a pas touché.
+  const langues = [...document.querySelectorAll('[name="langues"]')];
+  const cochees = () => langues.filter(c => c.checked).map(c => c.value).sort().join();
+  const triees = d => [...(d?.langues || [])].sort().join();
+  let languesDuType = triees(defauts[choix.value]);
   const maj = () => {
     const d = defauts[choix.value] || {};
     for (const [nom, texte] of Object.entries(d.aides || {})) {
       const aide = document.getElementById(`id_${nom}_helptext`);
       if (aide) aide.textContent = texte;
     }
+    if (d.langues && cochees() === languesDuType && triees(d) !== languesDuType) {
+      langues.forEach(c => { c.checked = d.langues.includes(c.value); });
+      langues[0]?.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    languesDuType = triees(d);
     if (!liste) return;
     if (!ids() || ids() === duType) { liste.replaceChildren(); (d.programme || []).forEach(ajouter); }
     duType = (d.programme || []).join();

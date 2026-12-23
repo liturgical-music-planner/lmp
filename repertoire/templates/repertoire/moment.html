@@ -1,0 +1,3 @@
+{% extends "socle/formulaire.html" %}
+{% block champs %}{{ form.non_field_errors }}<div>{{ form.nom.as_field_group }}</div><div>{{ form.partage.as_field_group }}</div>
+<section class="paire"><div>{{ form.etiquettes.as_field_group }}</div><div>{{ form.nouvelles.as_field_group }}</div></section>{% endblock %}
