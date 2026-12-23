@@ -131,7 +131,7 @@ def demander_orgue(request):
             usage = form.usages.get(form.cleaned_data["pour"], _("Autre"))
             valeurs = {"orgue": str(objet.orgue), "creneau": objet.creneau, "usage": usage}
             transaction.on_commit(lambda: envoyer("orgue_recue", objet.email, valeurs))
-            texte = _("%(personne)s demande un orgue : %(creneau)s") % {"personne": objet.groupe, "creneau": objet}
+            texte = _("Demande d'orgue par le formulaire public : %s") % objet  # sans le nom : il survivrait à son effacement
             prevenir(titulaires("orgues.gerer_orgues"), None, texte, "orgues_demandes", importante=True, echeance=objet.debut)
             return sans_index(redirect(f"{request.path}?thanks=1"))
     return sans_index(render(request, "orgues/demander_public.html", contexte | {"form": form}))

@@ -773,10 +773,13 @@ def programme_fichier(request, acces):
 @composeur
 def programme_retirer(request, acces):
     """Efface le PDF : le programme saisi, s'il existe, revient tel qu'il était."""
-    if not acces.pdf:
+    if request.method == "POST":  # un envoi en même temps : l'un après l'autre, puis le PDF tel qu'il est devenu
+        get_object_or_404(Office.objects.select_for_update(), pk=acces.office.pk)
+    objet = ProgrammePdf.objects.filter(office=acces.office).first()
+    if not objet:
         return redirect(acces.retour)
     if request.method == "POST":
-        acces.pdf.delete()
+        objet.delete()
         noter_pdf(acces, _("Retrait : programme en PDF"))
         if acces.programme and acces.programme.publie:
             prevenir(acteur(acces), acces.office, _("Programme des chants modifié : %s"))

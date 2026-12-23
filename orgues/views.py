@@ -34,7 +34,7 @@ from socle.views import droit, formulaire, ranger, retenir, supprimer
 from . import inventaire, precisions
 from .affiche import affiche
 from .effacement import effacer_demandeur
-from .forms import EntretienForm, OrgueForm, ReservationForm, SignalementForm
+from .forms import EffacerDemandeurForm, EntretienForm, OrgueForm, ReservationForm, SignalementForm
 from .models import Entretien, Facteur, Orgue, Photo, Reservation, Signalement, Usage
 from .occupation import chercher_genes, decrire_genes, marges, verrouiller
 
@@ -484,19 +484,23 @@ def reservation_corriger(request, pk):
 def reservation_effacer(request, pk):
     """Effacer un demandeur sans compte ni fiche : ses données partent de toutes ses réservations, les créneaux restent."""
     objet = get_object_or_404(Reservation.de_passages(), pk=pk)
-    if request.method == "POST":
-        n = effacer_demandeur(objet)
+    siennes = objet.du_meme_demandeur()
+    form = EffacerDemandeurForm(request.POST if request.method == "POST" else None, siennes=siennes)
+    if form.is_valid():
+        n = effacer_demandeur(form.cleaned_data["reservations"])
         journaliser(request.user, _("Données personnelles effacées : demandeur d'orgue"), objet, _("%d réservation(s)") % n, module="orgues")
         messages.success(request, _("Données du demandeur effacées sur %d réservation(s).") % n)
         return redirect("orgues_demandes")
-    siennes = objet.du_meme_demandeur()
+    total = siennes.count()
     detail = _(
-        "Nom, e-mail, téléphone, précision et notes seront effacés définitivement sur %(n)d réservation(s), dont %(futures)d à venir. "
-        "Les créneaux restent. Pour libérer un créneau à venir ou prévenir le demandeur, faites-le avant."
-    ) % {"n": siennes.count(), "futures": siennes.filter(refusee=False, fin__gt=now()).count()}
+        "Nom, e-mail, téléphone, précision et notes seront effacés définitivement sur les réservations cochées, ainsi que le nom sur les signalements rattachés. "
+        "%(n)d réservation(s), dont %(futures)d à venir. Les créneaux restent. Pour libérer un créneau à venir ou prévenir le demandeur, faites-le avant."
+    ) % {"n": total, "futures": siennes.filter(refusee=False, fin__gt=now()).count()}
+    if total > 1:
+        detail += " " + _("Ces réservations ont la même adresse e-mail, mais personne ne l'a vérifiée : décochez celles d'une autre personne.")
     if not objet.email and not objet.empreinte:
         detail += " " + _("Sans e-mail, ses autres réservations ne peuvent pas être retrouvées : seule celle-ci est concernée.")
-    contexte = {"titre": _("Effacer le demandeur « %s » ?") % objet.titulaire, "detail": detail, "bouton": _("Effacer ce demandeur")}
+    contexte = {"titre": _("Effacer le demandeur « %s » ?") % objet.titulaire, "form": form, "detail": detail, "bouton": _("Effacer ce demandeur")}
     return render(request, "socle/supprimer.html", contexte | {"retour": reverse("orgues_demandes")})
 
 

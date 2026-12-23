@@ -1,9 +1,13 @@
 """Demandes d'orgue du formulaire public et réservations saisies par la gestion pour un nom tapé : durées de conservation (voir `socle.donnees`)."""
 
 from django.db.models import Exists, OuterRef, Q
+from django.utils.formats import date_format
+from django.utils.timezone import localtime
+from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 
 from socle.donnees import effacement, regle
+from socle.models import Notification
 
 from .models import EFFACE, Photo, Reservation, Signalement
 
@@ -41,7 +45,18 @@ def precisions(limite):
     return Reservation.de_passages().filter(acceptee=True, fin__lt=limite).exclude(motif="", note="", suivi="")
 
 
+def oublier_ailleurs(liste):
+    """Le nom recopié hors des réservations : anciennes notifications et signalements rattachés. À appeler avant de l'effacer ici."""
+    for r in liste.select_related("orgue__lieu"):
+        # Jusqu'au jour seulement : la gestion a pu réduire les heures depuis.
+        creneau = f"{r.orgue}, {date_format(localtime(r.debut), 'l j F Y')}, "
+        texte = gettext("%(personne)s demande un orgue : %(creneau)s") % {"personne": r.groupe, "creneau": creneau}
+        Notification.objects.filter(genre=Notification.Genre.ORGUES, texte__startswith=texte).delete()
+    Signalement.objects.filter(reservation__in=[r.pk for r in liste]).update(nom="")
+
+
 def supprimer(liste):
+    oublier_ailleurs(liste)
     return liste.delete()[1].get("orgues.Reservation", 0)
 
 
@@ -49,15 +64,21 @@ def vider(champs):
     return lambda liste: liste.update(**champs())
 
 
-def effacer_demandeur(reservation):
-    """À la main, sans attendre les délais : toutes les réservations du même demandeur, à venir comprises. Les créneaux restent."""
-    return reservation.du_meme_demandeur().update(email="", contact="", note="", groupe=EFFACE, motif="", suivi="", empreinte="")
+def effacer_nom(liste):
+    oublier_ailleurs(liste)
+    return liste.update(groupe=EFFACE, empreinte="")
+
+
+def effacer_demandeur(liste):
+    """À la main, sans attendre les délais : les réservations choisies, à venir comprises. Les créneaux restent."""
+    oublier_ailleurs(liste)
+    return liste.update(email="", contact="", note="", groupe=EFFACE, motif="", suivi="", empreinte="")
 
 
 effacement(_("Demandes refusées, à supprimer"), "orgue_refusee", refusees, supprimer)
 effacement(_("Demandes sans réponse, à supprimer"), "orgue_sans_reponse", sans_reponse, supprimer)
 effacement(_("Demandes acceptées et réservations saisies par la gestion : coordonnées à effacer"), "orgue_coordonnees", coordonnees, vider(lambda: {"email": "", "contact": "", "note": ""}))
-effacement(_("Demandes acceptées et réservations saisies par la gestion : nom à effacer"), "orgue_nom", noms, vider(lambda: {"groupe": EFFACE, "empreinte": ""}))
+effacement(_("Demandes acceptées et réservations saisies par la gestion : nom à effacer"), "orgue_nom", noms, effacer_nom)
 effacement(_("Demandes acceptées et réservations saisies par la gestion : précision, note et note après coup à effacer"), "orgue_nom", precisions, vider(lambda: {"motif": "", "note": "", "suivi": ""}))
 
 

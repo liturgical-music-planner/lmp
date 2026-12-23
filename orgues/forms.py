@@ -124,6 +124,21 @@ class DemandePubliqueForm(ReservationForm):
         return super().clean()
 
 
+class EffacerDemandeurForm(forms.Form):
+    reservations = forms.ModelMultipleChoiceField(
+        None,
+        label=gettext_lazy("Réservations à effacer"),
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={"required": gettext_lazy("Cochez au moins une réservation.")},
+    )
+
+    def __init__(self, *args, siennes, **kwargs):
+        super().__init__(*args, **kwargs)
+        champ = self.fields["reservations"]
+        champ.queryset = champ.initial = siennes.select_related("orgue__lieu", "personne", "exterieur")
+        champ.label_from_instance = lambda r: f"{r.titulaire} · {r}"
+
+
 class PlusieursFichiers(forms.FileInput):
     allow_multiple_selected = True
 

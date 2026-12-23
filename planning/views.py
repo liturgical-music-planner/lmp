@@ -1234,6 +1234,7 @@ def celebration_editer(request, pk=None):
     form = modelform_factory(Celebration, fields=champs, widgets={"couleur": PastilleUnique})(request.POST or None, instance=objet, initial=initial)
     if form.is_valid():
         form.save()
+        calendrier_aelf.trier()  # un jour d'AELF peut devenir gardé, ou ne plus l'être
         messages.success(request, _("Célébration enregistrée."))
         return redirect("calendrier_liste")
     return formulaire(request, form, _("Célébration"), "calendrier_liste")
@@ -1241,7 +1242,10 @@ def celebration_editer(request, pk=None):
 
 @droit("planning.gerer_calendrier")
 def celebration_supprimer(request, pk):
-    return supprimer(request, get_object_or_404(Celebration, pk=pk), "calendrier_liste")
+    reponse = supprimer(request, get_object_or_404(Celebration, pk=pk), "calendrier_liste")
+    if request.method == "POST":
+        calendrier_aelf.trier()
+    return reponse
 
 
 # Liens privés : extérieurs et abonnement d'agenda

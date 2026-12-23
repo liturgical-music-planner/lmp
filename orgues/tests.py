@@ -916,7 +916,9 @@ class DemandePubliqueTests(OrguesBase):
         self.assertRedirects(self.demander(personne=self.ana.pk, exterieur=paul.pk, acceptee="on"), self.adresse + "?thanks=1")
         r = Reservation.objects.get()
         self.assertEqual((r.groupe, r.contact, r.email, r.personne, r.exterieur, r.acceptee, r.publique), ("Paroisse Saint-Jean", "0600000000", "jean@exemple.org", None, None, False, True))
-        self.assertIn("Paroisse Saint-Jean demande un orgue", self.avis(self.gestion)[0])
+        avis = self.avis(self.gestion)[0]
+        self.assertIn("Demande d'orgue par le formulaire public", avis)
+        self.assertNotIn("Paroisse Saint-Jean", avis)
         self.entrer(self.gestion)
         page = self.lire("orgues_demandes")
         self.assertContains(page, self.adresse)
@@ -1836,7 +1838,11 @@ class EffacementDemandesTests(OrguesBase):
         self.assertNotContains(self.lire("reservation", compte.pk), "Effacer ce demandeur")
         self.assertContains(self.client.get(adresse), "3 réservation(s), dont 1 à venir")
         self.assertFalse(Reservation.objects.filter(groupe="(effacé)").exists())  # la visite ne fait que demander
-        self.assertContains(self.envoyer("reservation_effacer", ancienne.pk), "effacées sur 3 réservation(s)")
+        self.assertContains(self.envoyer("reservation_effacer", ancienne.pk, reservations=[]), "Cochez au moins une réservation")
+        self.envoyer("reservation_effacer", ancienne.pk, reservations=[ancienne.pk, autre.pk])  # pas du groupe : tout est refusé
+        self.assertFalse(Reservation.objects.filter(groupe="(effacé)").exists())
+        siennes = [r.pk for r in ancienne.du_meme_demandeur()]
+        self.assertContains(self.envoyer("reservation_effacer", ancienne.pk, reservations=siennes), "effacées sur 3 réservation(s)")
         effacees = Reservation.objects.filter(groupe="(effacé)", email="", contact="", note="", motif="", suivi="", empreinte="")
         self.assertEqual((effacees.count(), Reservation.objects.count()), (3, 5))
         self.assertNotContains(self.lire("reservation", ancienne.pk), "Effacer ce demandeur")
@@ -1850,9 +1856,43 @@ class EffacementDemandesTests(OrguesBase):
         premiere, seconde = (self.ancienne(5, publique=False, acceptee=True, email="") for _n in range(2))
         self.entrer(self.gestion)
         self.assertContains(self.lire("reservation_effacer", premiere.pk), "seule celle-ci est concernée")
-        self.envoyer("reservation_effacer", premiere.pk)
+        self.envoyer("reservation_effacer", premiere.pk, reservations=[premiere.pk])
         seconde.refresh_from_db()
         self.assertEqual(seconde.groupe, "Paroisse")
+
+    def avec_copies(self, reservation):
+        """Le nom recopié dans une ancienne notification et dans un signalement."""
+        texte = f"{reservation.groupe} demande un orgue : {reservation}"
+        avis = Notification.objects.create(destinataire=self.gestion, genre="orgues", texte=texte)
+        return avis, Signalement.objects.create(orgue=self.orgue, reservation=reservation, nom=reservation.groupe, texte="Cornet muet")
+
+    def test_effacer_seulement_les_cochees_et_leurs_copies(self):
+        sienne = self.ancienne(5, acceptee=True, groupe="Jean")
+        autre = self.ancienne(9, acceptee=True, groupe="Usurpateur")  # même adresse, tapée par quelqu'un d'autre
+        copies, gardees = self.avec_copies(sienne), self.avec_copies(autre)
+        Reservation.objects.filter(pk=sienne.pk).update(fin=sienne.fin - timedelta(minutes=30))  # réduite par la gestion
+        self.entrer(self.gestion)
+        page = self.lire("reservation_effacer", sienne.pk)
+        for r in (sienne, autre):
+            r.refresh_from_db()
+            self.assertContains(page, f"{r.groupe} · {r}")
+        self.assertContains(page, " checked", count=2)
+        self.envoyer("reservation_effacer", sienne.pk, reservations=[sienne.pk])
+        for r in (sienne, autre, copies[1], gardees[1]):
+            r.refresh_from_db()
+        self.assertEqual((sienne.groupe, sienne.email, copies[1].nom, copies[1].texte), ("(effacé)", "", "", "Cornet muet"))
+        self.assertEqual((autre.groupe, autre.email, gardees[1].nom), ("Usurpateur", "a@exemple.org", "Usurpateur"))
+        self.assertEqual(list(Notification.objects.filter(texte__contains="demande un orgue")), [gardees[0]])
+
+    def test_effacement_automatique_du_nom_et_de_ses_copies(self):
+        donnees.valider(Instance.objects.get())
+        vieille, recente = self.ancienne(400, acceptee=True), self.ancienne(10, acceptee=True, email="b@exemple.org")
+        copies, gardees = self.avec_copies(vieille), self.avec_copies(recente)
+        self.passe()
+        for s in (copies[1], gardees[1]):
+            s.refresh_from_db()
+        self.assertEqual((copies[1].nom, gardees[1].nom), ("", "Paroisse"))
+        self.assertEqual(list(Notification.objects.filter(texte__contains="demande un orgue")), [gardees[0]])
 
     def test_migration_des_saisies_redemande_un_apercu(self):
         etendre = import_module("orgues.migrations.0019_reservations_gestion").etendre

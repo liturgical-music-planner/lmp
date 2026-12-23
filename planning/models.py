@@ -645,6 +645,7 @@ class JourAelf(models.Model):
         ATTENTE = "attente", _("à vérifier")
         ECARTE = "ecarte", _("ignoré")
         APPLIQUE = "applique", _("appliqué")
+        GARDE = "garde", _("gardé à la main")  # différence jamais acceptée, masquée par un changement de l'instance
 
     date = models.DateField()
     etat = models.CharField(max_length=10, choices=Etat.choices)

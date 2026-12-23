@@ -138,16 +138,22 @@ def appliquer(lignes):
 
 
 def trier(lignes=None):
-    """Laisse en attente les seules vraies différences : le reste ne change rien à l'affichage."""
+    """Laisse en attente les seules vraies différences. Un jour gardé à la main attend à part, tant que ce changement existe."""
     if lignes is None:
-        lignes = JourAelf.objects.filter(etat=Etat.ATTENTE)
-    appliquer([x for x, avant, apres, garde_ in comparer(lignes) if garde_ or resume(avant) == resume(apres)])
+        lignes = JourAelf.objects.filter(etat__in=(Etat.ATTENTE, Etat.GARDE))
+    lots = {Etat.APPLIQUE: [], Etat.GARDE: [], Etat.ATTENTE: []}
+    for x, avant, apres, garde_ in comparer(lignes):
+        lots[Etat.GARDE if garde_ else Etat.APPLIQUE if resume(avant) == resume(apres) else Etat.ATTENTE].append(x)
+    appliquer(lots[Etat.APPLIQUE])
+    for etat in (Etat.GARDE, Etat.ATTENTE):
+        JourAelf.objects.filter(pk__in=[x.pk for x in lots[etat]]).update(etat=etat)
 
 
 def apercu():
     """Différences à valider, et jours à venir où une modification faite à la main est gardée."""
     trier()  # le calendrier a pu changer depuis la lecture
-    venir = comparer(JourAelf.objects.filter(etat=Etat.APPLIQUE, date__gte=localdate()))
+    venir = JourAelf.objects.filter(etat__in=(Etat.APPLIQUE, Etat.GARDE), date__gte=localdate()).order_by("lu_le")
+    venir = comparer({x.date: x for x in venir}.values())  # la dernière lecture de chaque jour
     gardes = [c for c in venir if c[3] and resume(c[1]) != resume(c[2])]
     return comparer(JourAelf.objects.filter(etat=Etat.ATTENTE)), gardes
 

@@ -3,10 +3,12 @@ import tempfile
 from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
+from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.timezone import localdate, now
@@ -1021,6 +1023,25 @@ class ProgrammePdfTests(ProgrammeBase):
         self.assertEqual(self.fichiers(), [])
         self.assertContains(self.lire("office", self.office.pk), "Ave Maria")
         self.assertEqual(set(Partition.objects.visibles(self.bob)), {commune})
+
+    def test_retrait_pendant_un_remplacement(self):
+        """Le PDF remplacé pendant l'attente du verrou : c'est le nouveau fichier qui part."""
+        self.entrer(self.maitre)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.deposer()
+
+        def attendre(source, **filtre):
+            if getattr(getattr(source, "query", None), "select_for_update", False):
+                objet = ProgrammePdf.objects.get()
+                objet.fichier.storage.delete(objet.fichier.name)
+                objet.fichier = pdf(pages=3)
+                objet.save()
+            return get_object_or_404(source, **filtre)
+
+        with mock.patch("repertoire.views.get_object_or_404", side_effect=attendre), self.captureOnCommitCallbacks(execute=True):
+            self.envoyer("programme_retirer", self.office.pk)
+        self.assertFalse(ProgrammePdf.objects.exists())
+        self.assertEqual(self.fichiers(), [])
 
     def test_masque_l_usage_et_la_copie(self):
         passe = self.creer_office(-3)

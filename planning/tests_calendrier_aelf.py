@@ -61,7 +61,7 @@ class ComparaisonTests(Base):
 
     def noter(self, jour, donnees):
         self.assertTrue(calendrier_aelf.noter(jour, "france", donnees))
-        return JourAelf.objects.exclude(etat=Etat.APPLIQUE).filter(date=jour).first()
+        return JourAelf.objects.filter(etat=Etat.ATTENTE, date=jour).first()
 
     def jour(self, jour):
         j = calendrier(jour, jour)[jour]
@@ -148,6 +148,20 @@ class ComparaisonTests(Base):
         self.valider()
         Celebration.objects.create(nom="Notre patron", rang=Rang.SOLENNITE, jour=8, mois=6)
         self.assertEqual(self.jour(self.MARDI)[0], "Notre patron")
+
+    def test_protection_retiree_remet_en_attente(self):
+        avant = self.jour(self.MARDI)
+        ajout = Celebration.objects.create(nom="Notre patron", rang=Rang.SOLENNITE, jour=8, mois=6)
+        self.assertIsNone(self.noter(self.MARDI, memoire("Ste Exemple, vierge")))
+        calendrier_aelf.trier()
+        etats = lambda: list(JourAelf.objects.values_list("etat", flat=True))  # noqa: E731
+        self.assertEqual(etats(), [Etat.GARDE])
+        ajout.delete()
+        self.assertEqual(self.jour(self.MARDI), avant)  # rien d'AELF sans accord
+        calendrier_aelf.trier()
+        self.assertEqual((etats(), self.jour(self.MARDI)), ([Etat.ATTENTE], avant))
+        self.valider()
+        self.assertEqual(self.jour(self.MARDI)[0], "Sainte Exemple, vierge")
 
     def test_solennite_reportee_par_un_ajout(self):
         Celebration.objects.create(nom="Notre patron", rang=Rang.SOLENNITE, regle="paques", decalage=88)  # le 24 juin
@@ -261,6 +275,19 @@ class PagesTests(Base):
         ImportAelf.objects.update(base_vue="")
         self.entrer(self.compte("ana@exemple.org"))
         self.assertNotContains(self.client.get(reverse("absences")), bandeau)
+
+    def test_bandeau_selon_la_protection(self):
+        importer()
+        calendrier_aelf.base_vue()
+        calendrier_aelf.noter(date(2027, 6, 8), "france", memoire("Ste Exemple, vierge"))
+        self.assertEqual(calendrier_aelf.rappel(), "aelf")
+        self.client.post(reverse("celebration_creer"), {"nom": "Notre patron", "rang": "solennite", "couleur": "blanc", "regle": "fixe", "jour": 8, "mois": 6})
+        ajout = Celebration.objects.get(nom="Notre patron")
+        self.assertEqual(calendrier_aelf.rappel(), "")
+        with patch.object(calendrier_aelf, "localdate", return_value=date(2027, 1, 1)):
+            self.assertContains(self.client.get(self.url), "Gardés tels quels")
+        self.client.post(reverse("celebration_supprimer", args=[ajout.pk]))
+        self.assertEqual(calendrier_aelf.rappel(), "aelf")
 
     def test_import_de_la_base_au_choix(self):
         importer()
