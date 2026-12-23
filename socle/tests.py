@@ -9,6 +9,8 @@ import re
 import runpy
 import smtplib
 import socket
+import subprocess
+import sys
 import ssl
 import urllib.error
 import tarfile
@@ -5482,3 +5484,11 @@ class VersionsTests(Base):
         form = self.client.get(reverse("reglages_general")).context["form"]
         self.assertTrue(form.fields["verifier_version"].disabled)
         self.assertTrue(form.initial["verifier_version"])
+
+
+class DemarrageSansCleTests(SimpleTestCase):
+    def test_le_message_dit_quoi_faire(self):
+        env = {**os.environ, "CLE_SECRETE": ""}
+        sortie = subprocess.run([sys.executable, "-c", "import config.settings"], cwd=settings.BASE_DIR, env=env, capture_output=True, text=True)
+        self.assertEqual(sortie.returncode, 1)
+        self.assertIn("Renseignez-la dans le fichier .env", sortie.stderr)

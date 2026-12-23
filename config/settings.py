@@ -3,13 +3,16 @@
 import hmac
 from os import environ
 from pathlib import Path
-from sys import argv
+from sys import argv, exit
 from urllib.parse import urlsplit
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 VERSION = "0.2"  # x.y de l'image de compose.yaml : les liens vers la documentation en découlent
 
-SECRET_KEY = environ["CLE_SECRETE"]
+SECRET_KEY = environ.get("CLE_SECRETE") or exit(
+    "La variable CLE_SECRETE est vide ou absente. Renseignez-la dans le fichier .env, à côté de compose.yaml "
+    "(sur une instance déjà en service, reprenez l'ancienne valeur), puis lancez : docker compose up -d"
+)
 # Jeton de l'assistant de premier lancement (socle/vues_installation.py) : du .env, sinon tiré de la clé secrète,
 # donc le même pour tous les processus et après un redémarrage, sans rien écrire.
 JETON_DU_ENV = bool(environ.get("JETON_INSTALLATION", "").strip())

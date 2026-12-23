@@ -2,9 +2,11 @@ import re
 from unittest import mock
 from datetime import date, datetime, timedelta
 from importlib import import_module
+from io import StringIO
 
 from django.apps import apps
 from django.contrib.auth.models import Group, Permission
+from django.core.management import call_command
 from django.urls import reverse
 from django.utils.timezone import localtime, make_aware, now
 
@@ -1642,6 +1644,9 @@ class CorrectifsTests(PlanningBase):
         Exterieur.objects.create(nom="Autre", email="ANA@exemple.org")
         self.assertTrue(doublons_email(comptes=False))
         self.assertTrue(compte)
+        erreurs = StringIO()
+        call_command("duplicate_emails", stdout=StringIO(), stderr=erreurs)
+        self.assertIn("pages « Utilisateurs » ou « Extérieurs »", erreurs.getvalue())
 
 
 class AbsenceMotifTests(AffectationBase):
