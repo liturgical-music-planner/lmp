@@ -5115,6 +5115,7 @@ class AdressesDestructrices(Base):
             "signalement": Signalement.objects.create(orgue=orgue, genre="besoin", etat="regle", texte="x"),
             "office": office,
             "programme": Programme.objects.create(office=office, publie=True),
+            "programme_retirer": office,  # le `pk` de cette route est celui de l'office
             "autorisation_retirer_compte": cible,
             "autorisation_retirer_exterieur": exterieur,
             "absence": Absence.objects.create(personne=cible, debut=demain, fin=demain + timedelta(days=1)),
