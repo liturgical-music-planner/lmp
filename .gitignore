@@ -5,3 +5,5 @@ statiques/
 *.sql
 *.tar
 *.dump
+.coverage
+htmlcov/
