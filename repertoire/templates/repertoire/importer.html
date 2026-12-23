@@ -1,0 +1,11 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Importer un répertoire" %}{% endblock %}
+{% block h1 %}{% translate "Importer un répertoire" %}{% endblock %}
+{% block contenu %}
+<p class="doux">{% translate "Ajoute les chants exportés d'une autre instance. Vous vérifiez la liste avant ; rien de ce qui existe ici n'est modifié." %}</p>
+<form class="carte champs" method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_div }}
+<div class="actions"><button class="b plein">{% translate "Envoyer et vérifier" %}</button> <a class="b" href="{% url 'chants' %}">{% translate "Annuler" %}</a></div></form>
+<h2>{% translate "Historique des imports" %}</h2>
+<ul class="fiches">{% for i in imports %}<li><a class="rang" href="{% url 'import' i.pk %}"><span class="t"><b>{{ i.nom }}</b><span>{% if i.fait_le %}{{ i.fait_le|date:"j F Y H:i" }}{% else %}{{ i.cree_le|date:"j F Y H:i" }}{% endif %}{% if i.auteur %} · {{ i.auteur }}{% endif %}{% if i.fait_le %} · {% blocktranslate count n=i.nombre %}{{ n }} chant ajouté{% plural %}{{ n }} chants ajoutés{% endblocktranslate %}{% endif %}</span></span>{% if not i.fait_le %}<span class="e">{% translate "À confirmer" %}</span>{% endif %}</a></li>
+{% empty %}<li class="doux">{% translate "Aucun import pour le moment." %}</li>{% endfor %}</ul>
+{% endblock %}

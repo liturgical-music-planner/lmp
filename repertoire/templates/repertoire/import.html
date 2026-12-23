@@ -1,0 +1,18 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Import" %}{% endblock %}
+{% block h1 %}{{ objet.nom }}{% endblock %}
+{% block contenu %}
+{% if objet.fait_le %}<section class="carte"><h2>{% blocktranslate count n=objet.nombre %}{{ n }} chant ajouté{% plural %}{{ n }} chants ajoutés{% endblocktranslate %}</h2>
+<p class="doux">{{ objet.fait_le|date:"j F Y H:i" }}{% if objet.auteur %} · {{ objet.auteur }}{% endif %}</p>
+<ul>{% for c in chants %}<li><a href="{% url 'chant' c.pk %}">{{ c }}</a>{% if c.signature %} <small class="doux">{{ c.signature }}</small>{% endif %}</li>{% endfor %}</ul>
+<div class="actions"><a class="b danger" href="{% url 'import_supprimer' objet.pk %}">{% translate "Supprimer cet import" %}</a></div></section>
+{% else %}<p class="doux">{% translate "Rien n'est encore ajouté : vérifiez, puis confirmez." %}</p>
+{% if plan %}<section class="carte"><h2>{% blocktranslate count n=plan.nouveaux|length %}{{ n }} chant à ajouter{% plural %}{{ n }} chants à ajouter{% endblocktranslate %}</h2>
+{% if plan.nouveaux %}<details{% if plan.nouveaux|length <= 20 %} open{% endif %}><summary>{% translate "Afficher" %}</summary><ul>{% for c in plan.nouveaux %}<li>{{ c.titre }}{% if c.compositeur or c.auteur %} <small class="doux">{% firstof c.compositeur c.auteur %}</small>{% endif %}{% if c.homonyme %} <span class="e">{% translate "Un autre chant a déjà ce titre" %}</span>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+{% for titre, fiches in ajouts %}<p><b>{{ titre }}</b><br>{{ fiches|join:", " }}</p>{% endfor %}
+{% if plan.inconnues %}<p><b>{% translate "Fonctions inconnues ici" %}</b><br>{{ plan.inconnues|join:", " }}<br>{% translate "Les partitions réservées à ces seules fonctions seront proposées à tous. Pour l'éviter, créez d'abord ces fonctions, puis rechargez cette page." %}</p>{% endif %}</section>
+<section class="carte"><h2>{% blocktranslate count n=plan.presents|length %}{{ n }} chant déjà présent{% plural %}{{ n }} chants déjà présents{% endblocktranslate %}</h2>
+<p class="doux">{% translate "Laissés tels quels : ni leur fiche ni leurs partitions ne changent." %}</p>
+{% if plan.presents %}<details><summary>{% translate "Afficher" %}</summary><ul>{% for c in plan.presents %}<li>{{ c.titre }}{% if c.compositeur or c.auteur %} <small class="doux">{% firstof c.compositeur c.auteur %}</small>{% endif %}</li>{% endfor %}</ul></details>{% endif %}</section>{% endif %}
+<form method="post">{% csrf_token %}<div class="actions">{% if plan.nouveaux %}<button class="b plein">{% translate "Ajouter au répertoire" %}</button> {% endif %}<a class="b" href="{% url 'import_supprimer' objet.pk %}">{% translate "Abandonner cet import" %}</a></div></form>{% endif %}
+{% endblock %}

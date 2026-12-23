@@ -10,11 +10,8 @@ import re
 JETONS = re.compile(r"""(/(?:access|report|feed)/|/password/set/[^/\s'"]+/)[^/\s'"?]+?(?=\.ics|[/\s'"?]|$)""")
 
 
-PERSONNELS = re.compile(r"lmp_[\w-]{20,}")  # jetons d'assistants (assistants/acces.py), où qu'ils soient
-
-
 def masquer(texte):
-    return JETONS.sub(r"\1***", PERSONNELS.sub("lmp_***", texte))
+    return JETONS.sub(r"\1***", texte)
 
 
 class MasquerJetons(logging.Filter):

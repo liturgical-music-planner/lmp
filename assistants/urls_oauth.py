@@ -2,12 +2,12 @@
 
 from django.urls import path
 
-from .oauth import Autorisation, Echange, enregistrer, si_ouvert
+from .oauth import Autorisation, Echange, enregistrer, si_mcp
 
 app_name = "oauth2_provider"
 
 urlpatterns = [
-    path("authorize/", si_ouvert(Autorisation.as_view()), name="authorize"),
-    path("token/", si_ouvert(Echange.as_view()), name="token"),
-    path("register/", si_ouvert(enregistrer), name="dcr-register"),
+    path("authorize/", si_mcp(Autorisation.as_view()), name="authorize"),
+    path("token/", si_mcp(Echange.as_view()), name="token"),
+    path("register/", si_mcp(enregistrer), name="dcr-register"),
 ]

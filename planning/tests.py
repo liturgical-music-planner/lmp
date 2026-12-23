@@ -3,9 +3,11 @@ from unittest import mock
 from datetime import date, datetime, timedelta
 from importlib import import_module
 from io import StringIO
+from uuid import uuid4
 
 from django.apps import apps
 from django.contrib.auth.models import Group, Permission
+from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
 from django.urls import reverse
 from django.utils.timezone import localtime, make_aware, now
@@ -16,6 +18,7 @@ from socle.droits import droits, titulaires
 from socle.models import LIMITES, Instance, Journal, Lieu, Notification, Utilisateur
 from socle.tests import Base
 
+from . import masse
 from .apps import installer
 from .charge import depassements
 from .langues import plusieurs_langues, une_lecture_par_page
@@ -1720,3 +1723,77 @@ class EffacementAnciensOfficesTests(AffectationBase):
         self.assertFalse(Candidature.objects.filter(office=self.office).exists())
         self.assertEqual(recent.note, "garde")
         self.assertTrue(recent.poste_set.filter(personne=self.ana).exists())
+
+
+class MasseTests(AffectationBase):
+    """Actions sur les offices cochés : affecter à…, supprimer."""
+
+    def setUp(self):
+        super().setUp()
+        self.creer("2100-03-14")
+        self.creer("2100-03-21")
+        Office.objects.update(publie=True)
+        Notification.objects.all().delete()
+        self.offices = list(Office.objects.order_by("debut"))
+        self.pks = [o.pk for o in self.offices]
+        self.fonction = self.poste.fonction
+
+    def envoyer(self, nom, **donnees):
+        return self.client.post(reverse(nom), donnees)
+
+    def tenus(self, personne):
+        return [p.office_id for p in Poste.objects.filter(personne=personne).order_by("office__debut")]
+
+    def absence(self):
+        debut = self.offices[1].debut - timedelta(hours=1)
+        Absence.objects.create(personne=self.ana, debut=debut, fin=debut + timedelta(hours=3), etat=Absence.Etat.VALIDEE)
+
+    def test_apercu_absence_et_un_seul_message(self):
+        self.absence()
+        donnees = {"o": self.pks, "role": self.fonction.pk, "person": f"u{self.ana.pk}"}
+        reponse = self.client.get(reverse("masse_affecter"), donnees)
+        self.assertContains(reponse, "disponible 2 sur 3")
+        self.assertEqual([l.possible for l in reponse.context["lignes"]], [True, False, True])
+        self.assertEqual(self.tenus(self.ana), [])  # l'aperçu n'enregistre rien
+        self.envoyer("masse_affecter", **donnees)  # l'office de l'absence est exclu même s'il est envoyé
+        self.assertEqual(self.tenus(self.ana), [self.pks[0], self.pks[2]])
+        self.assertEqual(self.avis(self.ana), ["Votre présence est prévue à 2 offices."])
+
+    def test_ligne_decochee(self):
+        self.envoyer("masse_affecter", o=self.pks[2:], role=self.fonction.pk, person=f"u{self.ana.pk}")
+        self.assertEqual(self.tenus(self.ana), self.pks[2:])
+
+    def test_les_plus_disponibles_d_abord(self):
+        self.absence()
+        reponse = self.client.get(reverse("masse_affecter"), {"o": self.pks, "role": self.fonction.pk})
+        self.assertEqual([c["titulaire"] for c in reponse.context["candidats"]], [self.responsable, self.ana])
+
+    def test_toute_la_serie(self):
+        Office.objects.filter(pk__in=self.pks[:2]).update(serie=uuid4())
+        reponse = self.client.get(reverse("masse_affecter"), {"o": self.pks[0], "series": "1"})
+        self.assertEqual([o.pk for o in reponse.context["offices"]], self.pks[:2])
+
+    def test_suppression(self):
+        self.affecter(self.ana)
+        Notification.objects.all().delete()
+        self.envoyer("masse_supprimer", o=self.pks[:2])  # sans la confirmation
+        self.assertEqual(Office.objects.count(), 3)
+        self.envoyer("masse_supprimer", o=self.pks[:2], confirmer="on")
+        self.assertEqual([o.pk for o in Office.objects.all()], self.pks[2:])
+        self.assertEqual(len(self.avis(self.ana)), 1)
+
+    def test_droits(self):
+        self.entrer(self.ana)
+        for nom in ("masse_affecter", "masse_supprimer"):
+            self.assertEqual(self.envoyer(nom, o=self.pks, confirmer="on").status_code, 403)
+        with self.assertRaises(PermissionDenied):
+            masse.affecter_en_masse(self.ana, self.offices, self.fonction, self.ana)
+        with self.assertRaises(PermissionDenied):
+            masse.supprimer_en_masse(self.ana, self.offices)
+        self.assertEqual(Office.objects.count(), 3)
+        self.assertNotContains(self.client.get(reverse("planning") + "?view=month&date=2100-03-01&select=1"), 'id="selection"')
+
+    def test_mode_selection(self):
+        reponse = self.client.get(reverse("planning") + "?view=month&date=2100-03-01&select=1")
+        self.assertContains(reponse, 'name="o" value="%d"' % self.pks[0])
+        self.assertContains(reponse, reverse("masse_affecter"))

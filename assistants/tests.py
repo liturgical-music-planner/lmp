@@ -1,30 +1,39 @@
 import json
 import logging
-from base64 import b64encode, urlsafe_b64encode
+from base64 import b64decode, b64encode, urlsafe_b64encode
 from datetime import timedelta
 from hashlib import sha256
-from unittest.mock import patch
+from io import BytesIO
+from secrets import token_urlsafe
+from unittest import skipUnless
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.core.cache import cache
+from django.core.files.base import ContentFile
+from django.core.management import call_command
 from django.db import connection
 from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils.timezone import now
+from fpdf import FPDF
 from oauth2_provider.models import AccessToken, Application, Grant, RefreshToken
+from PIL import Image, ImageDraw, ImageFont
 
 from planning.models import Office, TypeOffice
-from repertoire.models import Chant
+from repertoire.models import Chant, Ligne, Moment, Partition, Programme, Recueil, Reference, Temps
+from repertoire.paroles import ocr_possible
+from repertoire.tests import RepertoireBase
 from socle.droits import catalogue, code
 from socle.export import exporter
-from socle.masque import masquer
+from socle.liens import chemin_acces
 from socle.models import Instance, Journal
 from socle.tests import MDP, Base
 
 from . import mcp, oauth
-from .acces import applications, creer_jeton, purger
-from .models import Jeton
+from .acces import Acces, applications, purger
 from .outils import OUTILS, ErreurOutil, outil
 
 META = "io.modelcontextprotocol/"
@@ -39,11 +48,28 @@ class AvecMcp(Base):
     def setUp(self):
         super().setUp()
         self.enterContext(en_version(ALPHA))
-        Instance.objects.update(mcp=True, mcp_ecriture=True, oauth=True)
+        Instance.objects.update(mcp=True, mcp_ecriture=True)
         self.enterContext(patch.dict(OUTILS))
 
-    def jeton(self, compte, ecriture=False, jours=7):
-        return creer_jeton(Jeton(compte=compte, nom="Mon assistant", ecriture=ecriture, expire_le=now() + timedelta(days=jours)))
+    def admin(self, email):
+        compte = self.compte(email)
+        compte.is_superuser = True
+        compte.save()
+        return compte
+
+    def jeton(self, compte, ecriture=False):
+        clair = token_urlsafe(32)
+        application, _cree = Application.objects.get_or_create(
+            name="Mon assistant", redirect_uris="https://assistant.example/", client_type="public", authorization_grant_type="authorization-code",
+        )
+        AccessToken.objects.create(
+            user=compte, application=application, token=clair, expires=now() + timedelta(hours=1), scope="read write" if ecriture else "read", resource=[settings.POINT_MCP],
+        )
+        return clair
+
+    def direct(self, compte, nom, /, **arguments):
+        """Un outil appelé sans passer par le jeton : un administrateur a tous les droits, un autre compte montre qu'ils sont contrôlés."""
+        return mcp._appeler(Instance.objects.get(), Acces(compte, True, "Mon assistant"), {"name": nom, "arguments": arguments})
 
     def poster(self, jeton, message, **entetes):
         if jeton:
@@ -54,7 +80,7 @@ class AvecMcp(Base):
     def appeler(self, jeton, methode, **params):
         return self.poster(jeton, {"jsonrpc": "2.0", "id": 1, "method": methode, "params": params})
 
-    def outil(self, jeton, nom, **arguments):
+    def outil(self, jeton, nom, /, **arguments):
         return self.appeler(jeton, "tools/call", name=nom, arguments=arguments)
 
     def moderne(self, jeton, methode, entetes=None, version="2026-07-28", **params):
@@ -66,27 +92,23 @@ class AvecMcp(Base):
 class ProtocoleTests(AvecMcp):
     def setUp(self):
         super().setUp()
-        self.ana = self.compte("ana@exemple.org", "voir_partitions")
+        self.ana = self.admin("ana@exemple.org")
         self.cle = self.jeton(self.ana)
 
     def test_invisible_et_inactif_hors_alpha_et_beta(self):
-        chef = self.compte("chef@exemple.org")
-        chef.is_superuser = True
-        chef.save()
-        self.entrer(chef)
+        self.entrer(self.ana)
         for version, visible in [(ALPHA, True), ("0.2.0-beta.1", True), ("0.2.0-rc.1", False), (STABLE, False), ("", False)]:
             with self.subTest(version), en_version(version):
                 attendu = 200 if visible else 404
                 self.assertEqual(self.appeler(self.cle, "tools/list").status_code, attendu)
                 self.assertEqual(self.client.get("/mcp").status_code, 405 if visible else 404)
                 self.assertEqual(self.client.get(reverse("reglages_experimental")).status_code, attendu)
-                self.assertEqual(self.client.get(reverse("assistants_jeton_creer")).status_code, attendu)
                 self.assertEqual(self.client.get(reverse("ressource_mcp")).status_code, attendu)
                 self.assertEqual("Fonctionnalités expérimentales" in self.client.get(reverse("reglages_general")).content.decode(), visible)
 
     def test_eteint_par_defaut(self):
-        champs = {n: Instance._meta.get_field(n).default for n in ("mcp", "mcp_ecriture", "oauth")}
-        self.assertEqual(champs, {"mcp": False, "mcp_ecriture": False, "oauth": False})
+        champs = {n: Instance._meta.get_field(n).default for n in ("mcp", "mcp_ecriture")}
+        self.assertEqual(champs, {"mcp": False, "mcp_ecriture": False})
         Instance.objects.update(mcp=False)
         self.assertEqual(self.appeler(self.cle, "tools/list").status_code, 404)
 
@@ -117,7 +139,7 @@ class ProtocoleTests(AvecMcp):
         self.assertEqual(self.appeler(self.cle, "initialize", protocolVersion="1999-01-01").json()["result"]["protocolVersion"], "2025-11-25")
         self.assertEqual(self.appeler(self.cle, "ping").json(), {"jsonrpc": "2.0", "id": 1, "result": {}})
         liste = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
-        self.assertEqual({o["name"] for o in self.poster(self.cle, liste, **{"MCP-Protocol-Version": "2025-11-25"}).json()["result"]["tools"]}, {"mon_compte", "chercher_chants", "voir_chant"})
+        self.assertEqual({o["name"] for o in self.poster(self.cle, liste, **{"MCP-Protocol-Version": "2025-11-25"}).json()["result"]["tools"]}, {n for n, o in OUTILS.items() if not o.ecrit})
         refus = self.poster(self.cle, liste, **{"MCP-Protocol-Version": "1999-01-01"})
         self.assertEqual((refus.status_code, refus.json()["error"]["code"]), (400, -32022))
         self.assertEqual(self.appeler(self.cle, "resources/list").json()["error"]["code"], -32601)
@@ -144,10 +166,10 @@ class ProtocoleTests(AvecMcp):
         self.assertEqual((sans_meta.status_code, sans_meta.json()["error"]["code"]), (400, -32602))
 
 
-class JetonsTests(AvecMcp):
+class AccesTests(AvecMcp):
     def setUp(self):
         super().setUp()
-        self.ana = self.compte("ana@exemple.org", "voir_partitions")
+        self.ana = self.admin("ana@exemple.org")
 
     def refuse(self, jeton, statut=401):
         reponse = self.appeler(jeton, "ping")
@@ -158,42 +180,12 @@ class JetonsTests(AvecMcp):
         cle = self.jeton(self.ana)
         reponse = self.refuse("")
         self.assertEqual(reponse["WWW-Authenticate"], f'Bearer resource_metadata="{settings.URL_PUBLIQUE}/.well-known/oauth-protected-resource/mcp", scope="read write"')
-        self.assertIn('error="invalid_token"', self.refuse("lmp_inconnu")["WWW-Authenticate"])
+        self.assertIn('error="invalid_token"', self.refuse("inconnu")["WWW-Authenticate"])
         # Ni la session du navigateur, ni une adresse ne remplacent l'en-tête.
         self.entrer(self.ana)
         ping = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"})
         for adresse in ("/mcp", f"/mcp?access_token={cle}"):
             self.assertEqual(self.client.post(adresse, ping, content_type="application/json").status_code, 401)
-        Instance.objects.update(oauth=False)
-        self.assertEqual(self.refuse("")["WWW-Authenticate"], "Bearer")
-        self.assertEqual(self.appeler(cle, "ping").status_code, 200)  # un jeton personnel ne dépend pas d'OAuth
-
-    def test_expiration_et_revocation(self):
-        cle = self.jeton(self.ana)
-        self.assertEqual(self.appeler(cle, "ping").status_code, 200)
-        self.assertIsNotNone(Jeton.objects.get().utilise_le)
-        Jeton.objects.update(expire_le=now())
-        self.refuse(cle)
-        Jeton.objects.update(expire_le=now() + timedelta(days=1))
-        self.entrer(self.compte("bob@exemple.org"))
-        adresse = reverse("assistants_jeton_revoquer", args=[Jeton.objects.get().pk])
-        self.assertEqual(self.client.post(adresse).status_code, 404)  # pas le sien
-        self.entrer(self.ana)
-        Instance.objects.update(mcp=False, oauth=False)
-        self.assertRedirects(self.client.post(adresse), reverse("profil"))  # réglage éteint : révoquer reste possible
-        Instance.objects.update(mcp=True)
-        self.refuse(cle)
-
-    def test_compte_desactive(self):
-        cle = self.jeton(self.ana)
-        type(self.ana).objects.filter(pk=self.ana.pk).update(is_active=False)  # sans passer par `save`
-        self.refuse(cle)
-        self.ana.is_active = False
-        self.ana.save()
-        self.ana.is_active = True
-        self.ana.save()
-        self.refuse(cle)  # mort pour de bon
-        self.assertFalse(Jeton.objects.exists())
 
     def test_second_facteur_et_accord_exiges(self):
         cle = self.jeton(self.ana)
@@ -208,66 +200,45 @@ class JetonsTests(AvecMcp):
         type(self.ana).objects.update(accord_donnees_le=now())
         self.assertEqual(self.appeler(cle, "ping").status_code, 200)
 
-    def test_creation(self):
-        self.entrer(self.ana)
-        adresse = reverse("assistants_jeton_creer")
-        donnees = {"nom": "Portable", "duree": "30", "ecriture": "on", "mot_de_passe": MDP}
-        self.assertContains(self.client.post(adresse, donnees | {"mot_de_passe": "faux"}), "Mot de passe incorrect")
-        self.client.post(adresse, donnees | {"duree": "9999"})
-        self.assertFalse(Jeton.objects.exists())
-        with self.assertNoLogs(level=logging.INFO):
-            page = self.client.post(adresse, donnees)
-        jeton = Jeton.objects.get()
-        self.assertEqual((jeton.compte, jeton.ecriture, (jeton.expire_le - now()).days), (self.ana, True, 29))
-        clair = page.content.decode().split("<code>lmp_")[1].split("</code>")[0]
-        clair = f"lmp_{clair}"
-        self.assertIn("no-store", page["Cache-Control"])
-        self.assertEqual(self.appeler(clair, "ping").status_code, 200)
-        # Plus jamais montré, gardé nulle part.
-        self.assertEqual(jeton.empreinte, sha256(clair.encode()).hexdigest())
-        for lu in (self.client.get(reverse("assistants")).content.decode(), str(list(Journal.objects.values())), exporter(self.ana)):
-            self.assertIn("Portable", lu)
-            self.assertNotIn(clair, lu)
-            self.assertNotIn(jeton.empreinte, lu)
-        self.assertEqual(masquer(f"/x?t={clair} fin"), "/x?t=lmp_*** fin")
-
     def test_debit(self):
         cle = self.jeton(self.ana)
         with patch.object(mcp, "APPELS_MAX", 2), patch.object(mcp, "REFUS_MAX", 2):
             self.assertEqual([self.appeler(cle, "ping").status_code for _n in range(3)], [200, 200, 429])
-            self.assertEqual([self.appeler("lmp_x", "ping").status_code for _n in range(3)], [401, 401, 429])
+            self.assertEqual([self.appeler("x", "ping").status_code for _n in range(3)], [401, 401, 429])
             cache.clear()
             self.assertEqual(self.appeler(cle, "ping").status_code, 200)
 
 
 class OutilsTests(AvecMcp):
     def test_droits_a_chaque_appel(self):
+        cle = self.jeton(self.admin("chef@exemple.org"))
         ana = self.compte("ana@exemple.org", "voir_partitions")
-        cle = self.jeton(ana)
         chant = Chant.objects.create(titre="Ô filii", compositeur="Anonyme", paroles="Alléluia")
         trouve = self.outil(cle, "chercher_chants", texte="o FILII").json()["result"]
         self.assertEqual(trouve["structuredContent"]["chants"], [{"id": chant.pk, "titre": "Ô filii", "signature": "Anonyme", "references": []}])
         self.assertEqual(json.loads(trouve["content"][0]["text"]), trouve["structuredContent"])
         self.assertEqual(self.outil(cle, "voir_chant", id=chant.pk).json()["result"]["structuredContent"]["paroles"], "Alléluia")
         self.assertTrue(self.outil(cle, "voir_chant", id=chant.pk + 1).json()["result"]["isError"])
-        self.assertTrue(self.outil(cle, "lister_offices", debut="2026-01-01", fin="2026-01-02").json()["result"]["isError"])
+        self.assertFalse(self.direct(ana, "voir_chant", id=chant.pk)["isError"])
+        self.assertTrue(self.direct(ana, "lister_offices", debut="2026-01-01", fin="2026-01-02")["isError"])
         ana.user_permissions.clear()  # retiré pendant que l'assistant est branché
-        self.assertTrue(self.outil(cle, "voir_chant", id=chant.pk).json()["result"]["isError"])
-        self.assertEqual([o["name"] for o in self.appeler(cle, "tools/list").json()["result"]["tools"]], ["mon_compte"])
+        ana = type(ana).objects.get(pk=ana.pk)
+        self.assertTrue(self.direct(ana, "voir_chant", id=chant.pk)["isError"])
+        self.assertEqual([o.nom for o in mcp._offerts(Instance.objects.get(), Acces(ana, True, "x"))], ["mon_compte"])
 
     def test_offices_visibles(self):
         type_office = TypeOffice.objects.create(nom="Office d'essai", duree=60)
         jour = now().replace(hour=12)
         for titre, publie in (("Public", True), ("Brouillon", False)):
             Office.objects.create(type=type_office, titre=titre, debut=jour, fin=jour + timedelta(hours=1), publie=publie)
-        cle = self.jeton(self.compte("ana@exemple.org", "voir_planning"))
+        ana = self.compte("ana@exemple.org", "voir_planning")
         dates = {"debut": jour.date().isoformat(), "fin": jour.date().isoformat()}
-        self.assertEqual([o["nom"] for o in self.outil(cle, "lister_offices", **dates).json()["result"]["structuredContent"]["offices"]], ["Public"])
+        self.assertEqual([o["nom"] for o in self.direct(ana, "lister_offices", **dates)["structuredContent"]["offices"]], ["Public"])
         for faux in ({"debut": "hier"}, {"fin": "2999-01-01"}, {"fin": "2000-01-01"}):
-            self.assertTrue(self.outil(cle, "lister_offices", **dates | faux).json()["result"]["isError"], faux)
+            self.assertTrue(self.direct(ana, "lister_offices", **dates | faux)["isError"], faux)
 
     def test_arguments_controles(self):
-        cle = self.jeton(self.compte("ana@exemple.org", "voir_partitions"))
+        cle = self.jeton(self.admin("ana@exemple.org"))
         for nom, arguments in [("voir_chant", {}), ("voir_chant", {"id": "1"}), ("voir_chant", {"id": True}), ("voir_chant", {"id": 0}), ("voir_chant", {"id": 2**70}), ("voir_chant", {"id": 1, "x": 1}), ("chercher_chants", {"texte": "a\0b"}), ("chercher_chants", {"texte": "a" * 201}), ("mon_compte", {"compte": 1})]:
             self.assertTrue(self.outil(cle, nom, **arguments).json()["result"]["isError"], (nom, arguments))
         self.assertEqual(self.outil(cle, "chercher_chants", page=9).json()["result"]["structuredContent"]["chants"], [])
@@ -284,19 +255,19 @@ class OutilsTests(AvecMcp):
 
     def test_ecriture_gardee_et_journalisee(self):
         self.ecrivain()
-        ana = self.compte("ana@exemple.org", "gerer_repertoire")
+        ana = self.admin("ana@exemple.org")
         lecture, ecriture = self.jeton(ana), self.jeton(ana, ecriture=True)
-        bob = self.jeton(self.compte("bob@exemple.org"), ecriture=True)
+        bob = self.compte("bob@exemple.org")
 
         def offert(cle):
             return "creer" in [o["name"] for o in self.appeler(cle, "tools/list").json()["result"]["tools"]]
 
-        self.assertEqual([offert(c) for c in (lecture, ecriture, bob)], [False, True, False])
+        self.assertEqual([offert(c) for c in (lecture, ecriture)], [False, True])
         refus = self.outil(lecture, "creer", titre="A")
         self.assertEqual(refus.status_code, 403)
         self.assertIn('error="insufficient_scope"', refus["WWW-Authenticate"])
         self.assertIn('scope="read write"', refus["WWW-Authenticate"])
-        self.assertTrue(self.outil(bob, "creer", titre="A").json()["result"]["isError"])
+        self.assertTrue(self.direct(bob, "creer", titre="A")["isError"])
         Instance.objects.update(mcp_ecriture=False)
         self.assertFalse(offert(ecriture))
         self.assertTrue(self.outil(ecriture, "creer", titre="A").json()["result"]["isError"])
@@ -321,13 +292,171 @@ class OutilsTests(AvecMcp):
         self.assertEqual([o.nom for o in OUTILS.values() if o.droit is None], ["mon_compte"])
 
 
+class RepertoireTests(AvecMcp, RepertoireBase):
+    """Chants, recueils et sommaire, sur un PDF inventé : trois pages de texte, une page scannée."""
+
+    PAGES = ["Sommaire\n1 Le jardin vermeil page 2\n2 La rivière du soir page 3", "1. Le jardin vermeil du matin calme", "2. La rivière coule dans le soir tendre"]
+
+    def setUp(self):
+        super().setUp()
+        self.chef = self.admin("chef@exemple.org")
+        image = Image.new("L", (1240, 1754), 255)
+        ImageDraw.Draw(image).text((150, 300), "Les oiseaux chantent dans le jardin", font=ImageFont.load_default(size=40), fill=0)
+        document = FPDF()
+        document.set_font("Helvetica", size=14)
+        for texte in self.PAGES:
+            document.add_page()
+            document.multi_cell(0, 10, texte)
+        document.add_page()
+        document.image(image, x=0, y=0, w=210)
+        self.recueil = Recueil.objects.create(nom="Chants du verger", sigle="CV", pages=4, fichier=ContentFile(bytes(document.output()), "x.pdf"))
+
+    def reussi(self, nom, /, **arguments):
+        reponse = self.direct(self.chef, nom, **arguments)
+        self.assertFalse(reponse["isError"], reponse["content"][0]["text"])
+        return reponse["structuredContent"]
+
+    def refuse(self, nom, /, *extraits, **arguments):
+        reponse = self.direct(self.chef, nom, **arguments)
+        self.assertTrue(reponse["isError"])
+        for extrait in extraits:
+            self.assertIn(extrait, reponse["content"][0]["text"])
+
+    def test_ecriture_reservee(self):
+        ecrits = {"creer_chant", "modifier_chant", "supprimer_chant", "creer_recueil", "modifier_recueil", "supprimer_recueil", "completer_sommaire", "corriger_sommaire", "retirer_du_sommaire"}
+        self.assertEqual({o.nom for o in OUTILS.values() if o.ecrit}, ecrits)
+        lecteur = self.compte("ana@exemple.org", "voir_partitions")
+        appel = {"nom": "Autre", "sigle": "AU"}
+        self.assertTrue(self.direct(lecteur, "creer_recueil", **appel)["isError"])
+        self.assertFalse(self.direct(lecteur, "voir_sommaire", recueil=self.recueil.pk)["isError"])
+        self.assertTrue(self.direct(self.compte("bob@exemple.org"), "lire_pages_recueil", recueil=self.recueil.pk, premiere=1)["isError"])
+        self.assertEqual(self.outil(self.jeton(self.chef), "creer_recueil", **appel).status_code, 403)
+        Instance.objects.update(mcp_ecriture=False)
+        self.refuse("creer_recueil", **appel)
+        self.assertEqual(Recueil.objects.count(), 1)
+
+    def test_sommaire_de_bout_en_bout(self):
+        cle = self.jeton(self.chef, ecriture=True)
+
+        def outil(nom, **arguments):
+            return self.outil(cle, nom, **arguments).json()["result"]
+
+        trouve = outil("lister_recueils")["structuredContent"]["recueils"][0]
+        self.assertEqual((trouve["sigle"], trouve["pages"], trouve["lignes"]), ("CV", 4, 0))
+        lu = outil("lire_pages_recueil", recueil=trouve["id"], premiere=1, nombre=3)
+        self.assertIn("jardin vermeil", lu["structuredContent"]["pages"][0]["texte"])
+        self.assertEqual(([p["page"] for p in lu["structuredContent"]["pages"]], lu["structuredContent"]["suite"]), ([1, 2, 3], 4))
+        self.assertEqual([c["type"] for c in lu["content"]], ["text", "image", "image", "image"])
+        self.assertEqual(Image.open(BytesIO(b64decode(lu["content"][1]["data"]))).format, "PNG")
+        existant = Chant.objects.create(titre="La rivière du soir", paroles="Saisies")
+        lignes = [{"numero": "1", "premiere": 2, "titre": "Le jardin vermeil", "langues": ["Français"]}, {"numero": "2", "premiere": 3, "derniere": 4, "titre": "La riviere du soir"}]
+        refus = outil("completer_sommaire", recueil=trouve["id"], lignes=lignes)
+        self.assertTrue(refus["isError"])
+        self.assertIn(f"Ligne 2 : « La riviere du soir » ressemble à : {existant.pk} ", refus["content"][0]["text"])
+        self.assertEqual((Chant.objects.count(), Reference.objects.count()), (1, 0))  # la ligne 1 est annulée aussi
+        lignes[1] = {"numero": "2", "premiere": 3, "derniere": 4, "chant": existant.pk}
+        posees = outil("completer_sommaire", recueil=trouve["id"], lignes=lignes)["structuredContent"]["lignes"]
+        self.assertEqual([(p["numero"], p["premiere"], p["derniere"]) for p in posees], [("1", 2, 2), ("2", 3, 4)])
+        cree = Chant.objects.get(titre="Le jardin vermeil")
+        self.assertEqual((cree.langue, cree.partition_set.get().pages), ("Français", 1))
+        self.assertIn("matin calme", cree.paroles)
+        outil("corriger_sommaire", lignes=[{"id": posees[1]["id"], "nature": "reference", "numero": "2 bis", "premiere": 3}])
+        relues = outil("voir_sommaire", recueil=trouve["id"])["structuredContent"]["lignes"]
+        self.assertEqual([(l["numero"], l["titre"], l["premiere"], l["derniere"]) for l in relues], [("1", "Le jardin vermeil", 2, 2), ("2 bis", "La rivière du soir", 3, 3)])
+        self.assertEqual(outil("retirer_du_sommaire", ids=[posees[0]["id"]])["structuredContent"], {"retirees": [posees[0]["id"]]})
+        self.assertTrue(Chant.objects.filter(pk=cree.pk).exists())
+
+    @skipUnless(ocr_possible(), "tesseract absent")
+    def test_page_scannee(self):
+        lu = self.reussi("lire_pages_recueil", recueil=self.recueil.pk, premiere=4, images=False)
+        self.assertIn("oiseaux chantent", lu["pages"][0]["texte"])
+        self.assertEqual((lu["pages"][0]["ocr"], len(lu["pages"]), lu["suite"]), (True, 1, None))
+
+    def test_images_bornees(self):
+        with patch("assistants.recueils.POIDS_MAX", 10):  # toujours une page au moins, sinon rien n'avancerait
+            lu = self.reussi("lire_pages_recueil", recueil=self.recueil.pk, premiere=1)
+        self.assertEqual((len(lu["pages"]), lu["suite"]), (1, 2))
+        self.refuse("lire_pages_recueil", "4", recueil=self.recueil.pk, premiere=5)
+        self.refuse("lire_pages_recueil", recueil=self.recueil.pk, premiere=1, nombre=5)
+        self.refuse("lire_pages_recueil", "PDF", recueil=Recueil.objects.create(nom="Papier", sigle="P").pk, premiere=1)
+
+    def test_lignes_refusees(self):
+        chant = Chant.objects.create(titre="Le verger")
+        papier = Recueil.objects.create(nom="Papier", sigle="P")
+        for recueil, ligne, extrait in [
+            (self.recueil, {"numero": "1"}, "soit"),
+            (self.recueil, {"numero": "1", "chant": chant.pk, "titre": "Autre"}, "soit"),
+            (self.recueil, {"numero": "1", "chant": chant.pk + 1}, "introuvable"),
+            (self.recueil, {"numero": "1 bis", "chant": chant.pk}, "numero"),
+            (self.recueil, {"numero": "1", "chant": chant.pk, "premiere": 5}, "n'existent pas"),
+            (self.recueil, {"numero": "1", "chant": chant.pk, "derniere": 2}, "premiere"),
+            (self.recueil, {"numero": "1", "chant": chant.pk, "couleur": "bleu"}, "inconnu"),
+            (self.recueil, {"chant": chant.pk}, "manquant"),
+            (self.recueil, {"numero": "1", "auteur": "Anonyme"}, "titre"),
+            (papier, {"numero": "1", "chant": chant.pk, "premiere": 1}, "PDF"),
+        ]:
+            with self.subTest(ligne):
+                self.refuse("completer_sommaire", extrait, recueil=recueil.pk, lignes=[ligne])
+        meme = {"numero": "1", "chant": chant.pk}
+        self.refuse("completer_sommaire", "Ligne 2", recueil=self.recueil.pk, lignes=[meme, meme])
+        jumeaux = [{"numero": n, "titre": "Kyrie des collines"} for n in ("1", "2")]
+        self.refuse("completer_sommaire", "ligne 1 de ce lot", recueil=self.recueil.pk, lignes=jumeaux)
+        self.assertEqual((Chant.objects.count(), Reference.objects.count()), (1, 0))
+        jumeaux[1]["nouveau"] = True
+        self.reussi("completer_sommaire", recueil=self.recueil.pk, lignes=jumeaux)
+        self.assertEqual(Chant.objects.filter(titre="Kyrie des collines").count(), 2)
+
+    def test_celebration(self):
+        ligne = {"nature": "celebration", "numero": "1er dimanche de l'Avent", "titre": "Psaume du verger"}
+        self.reussi("completer_sommaire", recueil=self.recueil.pk, lignes=[ligne])
+        self.assertEqual({t.saison for t in Chant.objects.get().temps.all()}, {"avent"})
+
+    def test_fiche_d_un_chant(self):
+        moment, temps = Moment.objects.first(), Temps.objects.first()
+        fiche = {"titre": "Le verger", "auteur": "A. Dupré", "langues": ["Latin", "Français"], "moments": [moment.nom.upper()], "temps": [temps.nom], "paroles": "Un matin"}
+        pk = self.reussi("creer_chant", **fiche)["id"]
+        self.refuse("creer_chant", str(pk), titre="Le Verger")
+        self.refuse("creer_chant", moment.nom, titre="Autre chose", moments=["Inexistant"])
+        self.refuse("creer_chant", "langue", titre="Autre chose", langues=["Martien"])
+        self.reussi("modifier_chant", id=pk, compositeur="B. Martin", auteur_couplets="C. Petit", archive=True)
+        chant = Chant.objects.get()
+        self.assertEqual((chant.titre, chant.auteur, chant.auteur_couplets, chant.compositeur), ("Le verger", "A. Dupré", "C. Petit", "B. Martin"))
+        self.assertEqual((chant.langue, chant.paroles, chant.archive), ("Français, Latin", "Un matin", True))
+        self.assertEqual((list(chant.moments.all()), list(chant.temps.all())), ([moment], [temps]))
+        self.reussi("modifier_chant", id=pk, temps=[], auteur_couplets="")
+        chant.refresh_from_db()
+        self.assertEqual((chant.auteur_couplets, chant.temps.count(), chant.archive), ("", 0, True))
+        partition = Partition.objects.create(chant=chant, pages=1, fichier="x.pdf", proprietaire=self.compte("autre@exemple.org"))
+        self.refuse("supprimer_chant", "archiver", id=pk)
+        partition.delete()
+        self.reussi("supprimer_chant", id=pk)
+        self.assertFalse(Chant.objects.exists())
+
+    def test_recueil_utilise(self):
+        neuf = self.reussi("creer_recueil", nom="Autre", sigle="AU")
+        self.refuse("modifier_recueil", "sigle", id=neuf["id"], sigle="CV")
+        self.assertEqual(self.reussi("modifier_recueil", id=self.recueil.pk, nom="Vergers")["pages"], 4)
+        self.recueil.refresh_from_db()
+        self.assertTrue(self.recueil.fichier)
+        ligne = self.reussi("completer_sommaire", recueil=self.recueil.pk, lignes=[{"numero": "1", "premiere": 2, "titre": "Le verger"}])["lignes"][0]
+        office = Office.objects.create(type=TypeOffice.objects.create(nom="Essai", duree=60), debut=now() + timedelta(days=1), fin=now() + timedelta(days=1, hours=1), publie=True)
+        programme = Programme.objects.create(office=office, publie=True)
+        Ligne.objects.create(programme=programme, ordre=1, chant_id=ligne["chant"], partition=Partition.objects.get())
+        self.refuse("retirer_du_sommaire", "malgre_programmes", ids=[ligne["id"]])
+        self.refuse("supprimer_chant", "utilisé", id=ligne["chant"])
+        Office.objects.update(debut=now() - timedelta(days=1), fin=now() - timedelta(hours=20))  # passé : aucune confirmation n'y suffit
+        self.refuse("supprimer_recueil", "Le verger", id=self.recueil.pk, malgre_programmes=True)
+        self.refuse("corriger_sommaire", "gardez-en", lignes=[{"id": ligne["id"], "premiere": 0}])
+        Office.objects.update(debut=now() + timedelta(days=1), fin=now() + timedelta(days=1, hours=1))
+        self.reussi("supprimer_recueil", id=self.recueil.pk, malgre_programmes=True)
+        self.assertEqual((Reference.objects.count(), Chant.objects.count()), (0, 1))
+
+
 class ReglagesTests(AvecMcp):
     def test_administrateurs_seuls(self):
         ana = self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
         self.assertEqual(self.client.post(reverse("reglages_experimental"), {"mcp": "on"}).status_code, 403)
         self.assertNotContains(self.client.get(reverse("reglages_general")), "Fonctionnalités expérimentales")
-        Instance.objects.update(oauth=False)
-        self.assertContains(self.client.get(reverse("reglages_general")), "Seul un administrateur peut changer ce réglage")
         ana.is_superuser = True
         ana.save()
         page = self.client.get(reverse("reglages_experimental"))
@@ -338,13 +467,15 @@ class ReglagesTests(AvecMcp):
         self.assertTrue(Instance.objects.get().mcp)
 
     def test_page_personnelle(self):
-        self.entrer(self.compte("ana@exemple.org"))
+        self.entrer(self.compte("bob@exemple.org", "modifier_instance"))
+        self.assertNotContains(self.client.get(reverse("profil")), reverse("assistants"))
+        self.assertEqual(self.client.get(reverse("assistants")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("assistants_application_revoquer", args=[1])).status_code, 403)
+        self.entrer(self.admin("ana@exemple.org"))
         self.assertContains(self.client.get(reverse("profil")), reverse("assistants"))
-        with en_version(STABLE):  # OAuth reste, sans rien dire du connecteur
-            page = self.client.get(reverse("assistants"))
-            self.assertContains(page, "Aucune application autorisée")
-            self.assertNotContains(page, "jeton")
-        Instance.objects.update(oauth=False, mcp=False)
+        self.assertContains(self.client.get(reverse("assistants")), settings.POINT_MCP)
+        self.assertContains(self.client.get(reverse("assistants")), "Aucune application autorisée")
+        Instance.objects.update(mcp=False)
         self.assertEqual(self.client.get(reverse("assistants")).status_code, 404)
         self.assertNotContains(self.client.get(reverse("profil")), reverse("assistants"))
 
@@ -355,7 +486,7 @@ class OAuthTests(AvecMcp):
 
     def setUp(self):
         super().setUp()
-        self.ana = self.compte("ana@exemple.org", "voir_partitions")
+        self.ana = self.admin("ana@exemple.org")
 
     def enregistrer(self, **donnees):
         donnees = {"client_name": "Assistant", "redirect_uris": [self.RETOUR], "token_endpoint_auth_method": "none"} | donnees
@@ -388,20 +519,19 @@ class OAuthTests(AvecMcp):
         self.entrer(self.ana)
         return client_id, self.echanger(client_id, self.recu(self.accepter(client_id, retouches))["code"]).json()
 
-    def test_eteint(self):
-        Instance.objects.update(oauth=False)
+    def test_ouvert_avec_le_connecteur_seulement(self):
         self.entrer(self.ana)
-        for adresse in ("/oauth/authorize/", "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/mcp"):
-            self.assertEqual(self.client.get(adresse).status_code, 404, adresse)
-        self.assertEqual(self.client.post("/oauth/token/").status_code, 404)
-        self.assertEqual(self.enregistrer().status_code, 404)
 
-    def test_en_version_stable(self):
+        def ferme():
+            for adresse in ("/oauth/authorize/", "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/mcp"):
+                self.assertEqual(self.client.get(adresse).status_code, 404, adresse)
+            self.assertEqual(self.client.post("/oauth/token/").status_code, 404)
+            self.assertEqual(self.enregistrer().status_code, 404)
+
         with en_version(STABLE):
-            _client, jetons = self.brancher()
-            self.assertIn("access_token", jetons)
-            self.assertEqual(self.client.get("/.well-known/oauth-protected-resource/mcp").status_code, 404)
-            self.assertEqual(self.appeler(jetons["access_token"], "ping").status_code, 404)
+            ferme()
+        Instance.objects.update(mcp=False)
+        ferme()
 
     def test_metadonnees(self):
         serveur = Client().get("/.well-known/oauth-authorization-server").json()
@@ -557,32 +687,95 @@ class OAuthTests(AvecMcp):
         self.assertContains(self.client.get(reverse("assistants")), "Assistant")
         self.assertIn('"assistants_autorises": [\n    "Assistant"', exporter(self.ana))
         adresse = reverse("assistants_application_revoquer", args=[Application.objects.get().pk])
-        self.entrer(self.compte("bob@exemple.org"))
-        self.assertEqual(self.client.post(adresse).status_code, 404)
+        self.entrer(self.admin("bob@exemple.org"))
+        self.assertEqual(self.client.post(adresse).status_code, 404)  # pas le sien
         self.entrer(self.ana)
-        self.assertRedirects(self.client.post(adresse), reverse("assistants"))
+        Instance.objects.update(mcp=False)
+        self.assertRedirects(self.client.post(adresse), reverse("profil"))  # réglage éteint : révoquer reste possible
+        Instance.objects.update(mcp=True)
         self.assertEqual(self.appeler(jetons["access_token"], "ping").status_code, 401)
         self.assertFalse(RefreshToken.objects.exists() or AccessToken.objects.exists() or Grant.objects.exists())
         self.assertEqual(self.echanger(client_id, None, grant_type="refresh_token", refresh_token=jetons["refresh_token"]).status_code, 400)
 
-    def test_compte_desactive_et_oauth_eteint(self):
+    def test_compte_desactive_et_connecteur_eteint(self):
         _client, jetons = self.brancher()
-        Instance.objects.update(oauth=False)
-        self.assertEqual(self.appeler(jetons["access_token"], "ping").status_code, 401)
-        Instance.objects.update(oauth=True)
+        Instance.objects.update(mcp=False)
+        self.assertEqual(self.appeler(jetons["access_token"], "ping").status_code, 404)
+        Instance.objects.update(mcp=True)
         self.ana.is_active = False
         self.ana.save()
         self.assertFalse(RefreshToken.objects.exists() or AccessToken.objects.exists())
+
+    def acces(self):
+        return [modele.objects.count() for modele in (Grant, RefreshToken, AccessToken)]
+
+    def test_reserve_aux_administrateurs(self):
+        client_id, jetons = self.brancher()
+        bob = self.entrer(self.compte("bob@exemple.org", "modifier_instance"))
+        self.assertContains(self.page(client_id), "Seul un administrateur", status_code=403)
+        self.assertEqual(self.client.post("/oauth/authorize/", self.demande(client_id) | {"allow": "1"}).status_code, 403)
+        self.assertFalse(Grant.objects.filter(user=bob).exists())
+
+        def renouveler():
+            return self.echanger(client_id, None, grant_type="refresh_token", redirect_uri=None, code_verifier=None, refresh_token=jetons["refresh_token"])
+
+        comptes = type(bob).objects.filter(pk=self.ana.pk)
+        comptes.update(is_superuser=False)  # sans passer par `save` : contrôlé à chaque requête
+        self.assertEqual(self.appeler(jetons["access_token"], "ping").status_code, 401)
+        self.assertEqual(renouveler().status_code, 400)
+        comptes.update(is_superuser=True)
+        self.assertEqual(self.appeler(jetons["access_token"], "ping").status_code, 200)
+        self.ana.is_superuser = False
+        self.ana.save()
+        self.assertEqual(self.acces(), [0, 0, 0])  # morts pour de bon
+
+    def test_mot_de_passe_change(self):
+        neuf = "nouveau-mot-de-passe-1"
+
+        def par_le_profil():
+            self.client.post(reverse("password_change"), {"old_password": MDP, "new_password1": neuf, "new_password2": neuf})
+
+        def par_un_lien():  # mot de passe oublié, ou lien donné par un administrateur
+            page = Client().get(chemin_acces(self.ana), follow=True)
+            page.client.post(page.request["PATH_INFO"], {"new_password1": neuf, "new_password2": neuf})
+
+        def par_la_commande():
+            with patch("getpass.getpass", return_value=neuf):
+                call_command("changepassword", self.ana.email, stdout=Mock())
+
+        for changer in (par_le_profil, par_un_lien, par_la_commande):
+            with self.subTest(changer.__name__):
+                cache.clear()
+                self.ana.set_password(MDP)
+                self.ana.save()
+                client_id, jetons = self.brancher()
+                self.accepter(client_id)  # un code encore en attente
+                self.assertTrue(all(self.acces()))
+                changer()
+                self.ana.refresh_from_db()
+                self.assertTrue(self.ana.check_password(neuf))
+                self.assertEqual(self.acces(), [0, 0, 0])
+                self.assertEqual(self.appeler(jetons["access_token"], "ping").status_code, 401)
+
+    def test_mot_de_passe_inchange(self):
+        """Ni un simple enregistrement, ni l'empreinte renouvelée par Django à la connexion ne retirent un accès."""
+        _client, jetons = self.brancher()
+        self.ana.refresh_from_db()
+        self.ana.save()
+        ancienne = make_password(MDP, hasher="pbkdf2_sha1")
+        type(self.ana).objects.filter(pk=self.ana.pk).update(password=ancienne)
+        self.ana.refresh_from_db()
+        self.assertTrue(self.ana.check_password(MDP))
+        self.ana.refresh_from_db()
+        self.assertNotEqual(self.ana.password, ancienne)
+        self.assertEqual(self.appeler(jetons["access_token"], "ping").status_code, 200)
 
     def test_purge(self):
         self.brancher()
         self.enregistrer(client_name="Oubliée")
         Application.objects.update(created=now() - timedelta(days=8))
-        Jeton.objects.create(compte=self.ana, nom="Vieux", empreinte="v", expire_le=now() - timedelta(days=31))
-        Jeton.objects.create(compte=self.ana, nom="Expiré hier", empreinte="h", expire_le=now() - timedelta(days=1))
         self.assertEqual(purger(None, None), [])
         self.assertEqual([a.name for a in Application.objects.all()], ["Assistant"])
-        self.assertEqual([j.nom for j in Jeton.objects.all()], ["Expiré hier"])
 
     def test_aucune_connexion_par_un_compte_exterieur(self):
         """Refus définitif de l'utilisateur : l'application donne des accès, elle n'en reçoit pas."""
@@ -596,4 +789,4 @@ class OAuthTests(AvecMcp):
 class DemonstrationTests(AvecMcp):
     @override_settings(DEMO=True)
     def test_rien_ne_passe(self):
-        self.assertEqual(self.appeler(self.jeton(self.compte("ana@exemple.org")), "ping").status_code, 403)
+        self.assertEqual(self.appeler(self.jeton(self.admin("ana@exemple.org")), "ping").status_code, 403)

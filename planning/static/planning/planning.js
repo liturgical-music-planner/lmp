@@ -119,7 +119,8 @@ document.addEventListener("click", e => {
     vue = vue === bouton.dataset.qui ? "" : bouton.dataset.qui;
     reperer();
     if (vue === "vide" || vue === "charge") document.querySelector(`#grille .${vue}:not([hidden])`)?.scrollIntoView({ block: "center" });
-  } else if (nom && window.htmx) { e.preventDefault(); modifier(nom); }
+  } else if (document.getElementById("selection")) return; // on coche : ne pas quitter la page
+  else if (nom && window.htmx) { e.preventDefault(); modifier(nom); }
   else if (!e.target.closest("a, button, [popover]") && !getSelection().toString()) {
     // Le blanc d'une case ouvre l'office ; s'il y en a plusieurs, le plus proche du clic.
     const offices = e.target.closest("[data-o]") ? [e.target.closest("[data-o]")] : tous("[data-o]", e.target.closest("#grille td") ?? document.createElement("i"));

@@ -1,6 +1,6 @@
 """Serveur d'autorisation OAuth 2.1 pour les assistants, porté par django-oauth-toolkit et resserré ici.
 
-Il laisse un compte de l'application autoriser un assistant. L'inverse n'existe pas : aucun compte extérieur n'ouvre de session ici.
+Il laisse un administrateur de l'application autoriser un assistant. L'inverse n'existe pas : aucun compte extérieur n'ouvre de session ici.
 Un seul destinataire possible (le point MCP), le seul échange par code avec PKCE, et aucune requête vers l'extérieur.
 """
 
@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from django import forms
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
@@ -42,19 +42,9 @@ METHODES = ("none", "client_secret_basic", "client_secret_post")
 ECHANGES = ("authorization_code", "refresh_token")
 
 
-def si_ouvert(vue):
-    """404 tant que l'administrateur n'a pas ouvert OAuth."""
-
-    @wraps(vue)
-    def enveloppe(request, *args, **kwargs):
-        if not Instance.objects.values_list("oauth", flat=True).get():
-            raise Http404
-        return vue(request, *args, **kwargs)
-
-    return enveloppe
-
-
 def si_mcp(vue):
+    """404 tant que l'administrateur n'a pas activé le connecteur."""
+
     @wraps(vue)
     def enveloppe(request, *args, **kwargs):
         if not Instance.objects.get().mcp_actif:
@@ -70,7 +60,7 @@ class Validateur(OAuth2Validator):
         return redirect_uri in request.client.redirect_uris.split()
 
     def validate_refresh_token(self, refresh_token, client, request, *args, **kwargs):
-        return super().validate_refresh_token(refresh_token, client, request, *args, **kwargs) and request.user.is_active
+        return super().validate_refresh_token(refresh_token, client, request, *args, **kwargs) and request.user.is_active and request.user.is_superuser
 
 
 # Enregistrement d'un assistant (RFC 7591)
@@ -152,6 +142,11 @@ class AccordForm(AllowForm):
 class Autorisation(AuthorizationView):
     template_name = "assistants/autorisation.html"
     form_class = AccordForm
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_superuser:
+            raise PermissionDenied(gettext_lazy("Seul un administrateur peut autoriser un assistant."))
+        return super().dispatch(request, *args, **kwargs)
 
     def get(self, request, *args, **kwargs):
         demande = request.GET.copy()

@@ -1,0 +1,9 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Exporter le répertoire" %}{% endblock %}
+{% block h1 %}{% translate "Exporter le répertoire" %}{% endblock %}
+{% block contenu %}
+<p class="doux">{% translate "Un fichier zip des chants choisis, avec leurs partitions publiées, pour les ajouter à une autre instance. Sans filtre : tous les chants non archivés." %}</p>
+<form class="carte champs" method="get" hx-get="{% url 'repertoire_exporter' %}" hx-trigger="change, input delay:250ms" hx-target="#compte" hx-select="#compte" hx-swap="outerHTML" hx-sync="this:replace">{{ form.as_div }}
+<p id="compte" role="status">{% blocktranslate count n=nombre %}{{ n }} chant à exporter{% plural %}{{ n }} chants à exporter{% endblocktranslate %}</p>
+<div class="actions"><button class="b plein" name="download" value="1" formtarget="_blank">{% translate "Télécharger" %}</button> <a class="b" href="{% url 'chants' %}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

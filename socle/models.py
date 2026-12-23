@@ -356,16 +356,11 @@ class Instance(models.Model):
         default="personne",
         help_text=_("Les personnes concernées ont 14 jours pour l'activer, puis elle devient exigée. Un administrateur doit avoir l'application (l'e-mail peut s'y ajouter) ; les autres, l'un ou l'autre moyen. Les extérieurs ne sont pas concernés."),
     )
-    oauth = models.BooleanField(
-        _("laisser des assistants se connecter à l'application (OAuth)"),
-        default=False,
-        help_text=_("Chacun peut alors autoriser un assistant (ChatGPT, Claude…) à agir avec ses propres droits, après s'être connecté ici, et le retirer depuis son profil. Personne ne se connecte à l'application avec un compte extérieur. Éteint : les accès déjà donnés cessent de fonctionner."),
-    )
     # Fonctionnalités expérimentales (`assistants`) : lire `mcp_actif`, jamais `mcp` seul.
     mcp = models.BooleanField(
         _("activer le connecteur pour assistants (MCP)"),
         default=False,
-        help_text=_("Un assistant peut consulter l'application au nom d'un compte, avec les droits de ce compte."),
+        help_text=_("Un administrateur peut alors autoriser un assistant (ChatGPT, Claude…) à consulter l'application avec ses propres droits, après s'être connecté ici, et le retirer depuis son profil. Éteint : les accès déjà donnés cessent de fonctionner."),
     )
     mcp_ecriture = models.BooleanField(
         _("autoriser l'écriture par les assistants"),
@@ -830,7 +825,7 @@ class ReglageEmail(models.Model):
     """Serveur d'envoi des e-mails : une seule ligne, absente tant que rien n'est réglé."""
 
     journal_important = True
-    journal_secrets = ("mot_de_passe",)
+    journal_secrets = ("mot_de_passe", "autorite")  # l'autorité n'est pas secrète, mais illisible au journal
 
     SANS_EXPEDITEUR = "webmaster@localhost"
 
@@ -839,6 +834,7 @@ class ReglageEmail(models.Model):
     identifiant = models.CharField(_("identifiant"), max_length=320, blank=True)
     mot_de_passe = models.TextField(_("mot de passe"), blank=True, editable=False)  # chiffré : definir_mot_de_passe()
     expediteur = models.CharField(_("expéditeur"), max_length=320, blank=True)  # une adresse, ou « Nom <adresse> »
+    autorite = models.TextField(_("certificat d'autorité"), blank=True)  # PEM, en plus des autorités du système
 
     class Meta:
         verbose_name = _("serveur d'e-mails")
@@ -867,9 +863,9 @@ class ReglageEmail(models.Model):
         return self.expediteur or self.identifiant or self.SANS_EXPEDITEUR
 
     def parametres(self):
-        """Arguments du backend SMTP de Django."""
+        """Arguments de `emails.EmailBackend`."""
         ssl = self.port == 465
         return {
             "host": self.hote if self.configure else "", "port": self.port, "username": self.identifiant, "password": dechiffrer(self.mot_de_passe) or "",
-            "use_ssl": ssl, "use_tls": bool(self.identifiant) and not ssl,
+            "use_ssl": ssl, "use_tls": bool(self.identifiant or self.autorite) and not ssl, "autorite": self.autorite,
         }

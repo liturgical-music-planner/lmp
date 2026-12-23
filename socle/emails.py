@@ -10,7 +10,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.core.mail.backends import smtp
 from django.template.loader import render_to_string
 from django.urls import reverse
-from django.utils.functional import lazy
+from django.utils.functional import cached_property, lazy
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import get_language, override
@@ -307,8 +307,16 @@ class EmailBackend(smtp.EmailBackend):
     """Envoi SMTP avec le serveur réglé en base ; un argument donné l'emporte."""
 
     def __init__(self, fail_silently=False, **kwargs):
-        donnes = {c: v for c, v in kwargs.items() if v is not None}
-        super().__init__(fail_silently=fail_silently, **ReglageEmail.charger().parametres() | donnes)
+        parametres = ReglageEmail.charger().parametres() | {c: v for c, v in kwargs.items() if v is not None}
+        self.autorite = parametres.pop("autorite")
+        super().__init__(fail_silently=fail_silently, **parametres)
+
+    @cached_property
+    def ssl_context(self):
+        contexte = super().ssl_context  # vérifie le certificat et le nom du serveur, avec les autorités du système
+        if self.autorite:
+            contexte.load_verify_locations(cadata=self.autorite)
+        return contexte
 
 
 def mail_configure():

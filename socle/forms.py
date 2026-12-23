@@ -1,6 +1,8 @@
 from email.utils import getaddresses
 from io import BytesIO
 
+from cryptography import x509
+from cryptography.hazmat.primitives.serialization import Encoding
 from django import forms
 from django.apps import apps
 from django.conf import settings
@@ -315,7 +317,7 @@ class GeneralForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "langue", "fuseau", "langues_offices", "langue_unique", "zone_aelf", "aelf_auto", "verifier_version", "canal_versions", "double_auth", "oauth", "journal_niveau", *CONSERVATION]
+        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "langue", "fuseau", "langues_offices", "langue_unique", "zone_aelf", "aelf_auto", "verifier_version", "canal_versions", "double_auth", "journal_niveau", *CONSERVATION]
         widgets = {n: PastilleUnique for n in ("tri_personnes", "debut_semaine", "ecrire_champ", "canal_versions", "double_auth", "journal_niveau")}
         help_texts = {**{c: gettext_lazy("En jours ; 0 : ne jamais effacer.") for c in CONSERVATION}, "copie_debug": gettext_lazy("Débogage : reçoit en copie cachée les e-mails d'orgue (jamais ceux de compte : codes, liens, mot de passe). Vide : aucune.")}
 
@@ -323,7 +325,7 @@ class GeneralForm(forms.ModelForm):
         from planning.models import LANGUES  # module chargé à la demande
 
         super().__init__(*args, **kwargs)
-        for case in ("langues_offices", "aelf_auto", "verifier_version", "oauth"):
+        for case in ("langues_offices", "aelf_auto", "verifier_version"):
             self.fields[case].label_suffix = ""
         self.fields["langue_unique"].choices = LANGUES.items()
         self.fields["canal_versions"].choices = Instance._meta.get_field("canal_versions").choices  # sans le choix vide
@@ -748,6 +750,8 @@ class DroitsForm(forms.Form):
 class ServeurEmailForm(forms.Form):
     """Serveur d'envoi des e-mails. Valide, `reglage` porte la saisie : `enregistrer()` la garde, sinon elle sert aux essais."""
 
+    CHAMPS = ("hote", "port", "identifiant", "expediteur", "autorite")
+
     hote = forms.CharField(label=gettext_lazy("Serveur"), max_length=255, required=False, help_text=gettext_lazy("Par exemple smtp.exemple.org. Vide : aucun e-mail ne part."))
     port = forms.IntegerField(label=gettext_lazy("Port"), min_value=1, max_value=65535, help_text=gettext_lazy("587 en général ; 465 pour une connexion chiffrée d'emblée."))
     identifiant = forms.CharField(label=gettext_lazy("Identifiant"), max_length=320, required=False)
@@ -760,13 +764,29 @@ class ServeurEmailForm(forms.Form):
         label=gettext_lazy("Expéditeur"), max_length=320, required=False,
         help_text=gettext_lazy("Une adresse, ou « Nom <adresse> ». Vide : l'identifiant."),
     )
+    autorite = forms.CharField(
+        label=gettext_lazy("Certificat d'autorité"), max_length=30000, required=False, widget=forms.Textarea(attrs={"rows": 4, "spellcheck": "false", "autocomplete": "off"}),
+        help_text=gettext_lazy("Seulement si une autorité interne a émis le certificat du serveur : collez celui de l'autorité, au format PEM. Il s'ajoute aux autorités habituelles, pour les e-mails seulement. La connexion est alors toujours chiffrée, même sans identifiant. Vide : aucun."),
+    )
 
     def __init__(self, *args, reglage, **kwargs):
-        initial = {c: getattr(reglage, c) for c in ("hote", "port", "identifiant", "expediteur")}
+        initial = {c: getattr(reglage, c) for c in self.CHAMPS}
         super().__init__(*args, initial=initial, **kwargs)
         self.reglage = reglage
         if not reglage.mot_de_passe:
             del self.fields["effacer_mot_de_passe"]
+
+    def clean_autorite(self):
+        texte = self.cleaned_data["autorite"]
+        if not texte:
+            return ""
+        if "PRIVATE KEY" in texte:
+            raise ValidationError(_("Ce texte contient une clé privée : ne collez que le certificat de l'autorité."))
+        try:
+            certificats = x509.load_pem_x509_certificates(texte.encode())
+        except (ValueError, x509.InvalidVersion):
+            raise ValidationError(_("Collez un certificat au format PEM, de « -----BEGIN CERTIFICATE----- » à « -----END CERTIFICATE----- »."))
+        return "".join(c.public_bytes(Encoding.PEM).decode() for c in certificats)  # sans le texte autour
 
     def clean_hote(self):
         hote = self.cleaned_data["hote"].strip()
@@ -800,7 +820,8 @@ class ServeurEmailForm(forms.Form):
             reglage.mot_de_passe = ""
         elif secret:
             reglage.definir_mot_de_passe(secret)
-        reglage.hote, reglage.port, reglage.identifiant, reglage.expediteur = (donnees[c] for c in ("hote", "port", "identifiant", "expediteur"))
+        for champ in self.CHAMPS:
+            setattr(reglage, champ, donnees[champ])
         return donnees
 
     def enregistrer(self):

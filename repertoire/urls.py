@@ -16,6 +16,10 @@ PROGRAMME = [
 urlpatterns = [
     *PROGRAMME,
     path("", views.chants, name="chants"),
+    path("export/", views.exporter, name="repertoire_exporter"),
+    path("import/", views.importer, name="repertoire_importer"),
+    path("import/<int:pk>/", views.importer_verifier, name="import"),
+    path("import/<int:pk>/delete/", views.import_supprimer, name="import_supprimer"),
     path("new/", views.chant_creer, name="chant_creer"),
     path("<int:pk>/", views.chant, name="chant"),
     path("<int:pk>/edit/", views.chant_modifier, name="chant_modifier"),

@@ -1,7 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n static %}
 {% block titre %}{% translate "Répertoire" %}{% endblock %}
 {% block h1 %}{% translate "Répertoire" %}{% endblock %}
-{% block actions %}{% if perms.repertoire.gerer_repertoire %}<a class="b" href="{% url 'depots' %}">{% translate "Déposer des partitions" %}</a><a class="b plein" href="{% url 'chant_creer' %}">{% translate "Nouveau chant" %}</a>{% endif %}{% endblock %}
+{% block actions %}{% if perms.repertoire.gerer_repertoire %}<a class="b" href="{% url 'repertoire_exporter' %}">{% translate "Exporter" %}</a><a class="b" href="{% url 'repertoire_importer' %}">{% translate "Importer" %}</a><a class="b" href="{% url 'depots' %}">{% translate "Déposer des partitions" %}</a><a class="b plein" href="{% url 'chant_creer' %}">{% translate "Nouveau chant" %}</a>{% endif %}{% endblock %}
 {% block contenu %}{% include "repertoire/_onglets.html" with ici="chants" %}
 <form class="ligne" hx-get="{% url 'chants' %}" hx-trigger="input delay:250ms, submit" hx-target="#liste" hx-select="#liste" hx-swap="outerHTML" hx-replace-url="true" hx-sync="this:replace">
 <input type="search" name="q" value="{{ q }}" placeholder="{% translate 'Titre, auteur, cote, recueil…' %}" aria-label="{% translate 'Rechercher' %}">

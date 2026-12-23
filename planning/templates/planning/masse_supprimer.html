@@ -1,0 +1,13 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Supprimer des offices" %}{% endblock %}
+{% block h1 %}{% translate "Supprimer des offices" %}{% endblock %}
+{% block contenu %}
+<section class="carte">
+{% if not possibles %}<p>{% translate "Aucun office à venir choisi. Ce qui est passé ne se supprime plus." %} <a href="{{ retour }}">{% translate "Retour au planning" %}</a></p>
+{% else %}<form method="post">{% csrf_token %}
+<ul>{% for o in offices %}<li><label class="case"><input type="checkbox" name="o" value="{{ o.pk }}"{% if o.est_passe %} disabled{% else %} checked{% endif %}> <span>{{ o.resume }}{% if o.est_passe %} <span class="e al">{% translate "Passé" %}</span>{% endif %}</span></label></li>{% endfor %}</ul>
+<label class="case"><input type="checkbox" name="confirmer" required> {% translate "J'ai vérifié la liste : ces offices et leurs équipes seront supprimés définitivement." %}</label>
+<div class="actions"><button class="b danger plein">{% translate "Supprimer les offices cochés" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div>
+</form>{% endif %}
+</section>
+{% endblock %}

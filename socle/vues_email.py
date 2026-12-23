@@ -9,7 +9,6 @@ from django.contrib import messages
 from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
-from django.core.mail.backends import smtp
 from django.core.mail.message import sanitize_address
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
@@ -18,6 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 
 from .droits import journaliser
+from .emails import EmailBackend
 from .forms import ServeurEmailForm
 from .models import ReglageEmail
 from .views import ESSAIS_EMAIL_DUREE, ESSAIS_EMAIL_MAX, onglets_reglages
@@ -35,6 +35,7 @@ ERREURS = (
     (socket.gaierror, gettext_lazy("serveur introuvable : vérifiez son nom")),
     (ConnectionRefusedError, gettext_lazy("connexion refusée : vérifiez le serveur et le port")),
     (TimeoutError, gettext_lazy("le serveur ne répond pas : vérifiez le serveur et le port")),
+    (ssl.SSLCertVerificationError, gettext_lazy("le certificat du serveur est refusé (autorité inconnue, date dépassée ou autre nom de serveur) : si une autorité interne l'a émis, ajoutez le certificat de cette autorité")),
     (ssl.SSLError, gettext_lazy("échec du chiffrement : essayez le port 587, ou 465")),
     (smtplib.SMTPServerDisconnected, gettext_lazy("le serveur a coupé la connexion : vérifiez le port")),
     (ValueError, gettext_lazy("nom du serveur ou adresse invalide")),  # UnicodeError compris
@@ -52,7 +53,7 @@ def expliquer(erreur, secret=""):
 
 def verifier(reglage, parametres, destinataire):
     """Tout ce qui précède un envoi, jusqu'à l'accord du serveur sur l'expéditeur et le destinataire ; aucun message ne part."""
-    connexion = smtp.EmailBackend(**parametres)
+    connexion = EmailBackend(**parametres)
     expediteur, destinataire = (sanitize_address(a, "utf-8") for a in (reglage.adresse_expediteur, destinataire))
     try:
         connexion.open()

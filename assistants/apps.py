@@ -12,7 +12,7 @@ class AssistantsConfig(AppConfig):
         from planning.complements import RAPPELS
         from socle.models import Utilisateur
 
-        from . import lecture  # noqa: F401  inscrit les outils
+        from . import chants, lecture, recueils  # noqa: F401  inscrit les outils
         from .acces import compte_enregistre, purger
 
         post_save.connect(compte_enregistre, sender=Utilisateur, dispatch_uid="assistants")

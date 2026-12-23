@@ -299,6 +299,10 @@ def chemin(objet, _nom):
     return f"{objet._meta.model_name}s/{get_random_string(24)}.pdf"
 
 
+def chemin_zip(objet, nom):
+    return chemin(objet, nom).removesuffix("pdf") + "zip"
+
+
 class Recueil(models.Model):
     """Recueil papier. Scanné en entier, chaque ligne de son sommaire peut en donner les pages."""
 
@@ -510,6 +514,32 @@ class Depot(models.Model):
         return partition
 
 
+class Import(models.Model):
+    """Répertoire importé d'une autre instance (`importation`), ou en attente de confirmation (`fait_le` vide, zip gardé)."""
+
+    journal_sans = True  # inscrit par les vues
+
+    auteur = models.ForeignKey(Utilisateur, models.SET_NULL, null=True)
+    nom = models.CharField(max_length=200)  # du fichier envoyé
+    fichier = models.FileField(upload_to=chemin_zip, blank=True)
+    cree_le = models.DateTimeField(auto_now_add=True)
+    fait_le = models.DateTimeField(null=True)
+    # Ce qu'il a ajouté, pour le défaire : {"chants": {pk: empreinte}, "recueils": …}, voir `importation._ajouter`.
+    contenu = models.JSONField(default=dict)
+
+    class Meta:
+        verbose_name = _("import")
+        ordering = ["-pk"]
+        default_permissions = ()
+
+    def __str__(self):
+        return self.nom
+
+    @property
+    def nombre(self):
+        return len(self.contenu.get("chants", {}))
+
+
 class ProgrammePdf(models.Model):
     """Programme fait hors de l'application. Tant qu'il existe, il masque le `Programme` de l'office, qui est conservé."""
 
@@ -534,6 +564,7 @@ class ProgrammePdf(models.Model):
 @receiver(models.signals.post_delete, sender=ProgrammePdf)
 @receiver(models.signals.post_delete, sender=Recueil)
 @receiver(models.signals.post_delete, sender=Depot)
+@receiver(models.signals.post_delete, sender=Import)
 @receiver(models.signals.post_delete, sender=Partition)
 def effacer_fichier(instance, **kwargs):
     """Aussi quand la suppression vient d'ailleurs (chant supprimé). Une fois la base enregistrée."""

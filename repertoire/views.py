@@ -1,9 +1,11 @@
 import re
+import tempfile
 from pathlib import Path
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Case, Count, F, IntegerField, OuterRef, Subquery, When
 from django.db.models.functions import Cast
 from django.forms import modelform_factory
@@ -25,9 +27,10 @@ from socle.models import Instance, Journal, Notification
 from socle.forms import Pastilles
 from socle.views import droit, formulaire, ranger, retenir, supprimer
 
-from .forms import ChantForm, ChantFusionForm, MomentForm, PartitionForm, ProgrammePdfForm, RecueilForm, ReferenceForm, saison_de
+from . import export, importation
+from .forms import ChantForm, ChantFusionForm, ExportForm, ImportForm, MomentForm, PartitionForm, ProgrammePdfForm, RecueilForm, ReferenceForm, saison_de
 from .paroles import FILE, relever
-from .models import Chant, Depot, Etiquette, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps, indispensables, relayer
+from .models import Chant, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps, indispensables, relayer
 from .feuille_chants import feuille_chants
 from .livret import livret
 from .pdf import assembler, controler, feuille, pages
@@ -113,6 +116,94 @@ def chant(request, pk):
         "retour": request.session.get("retour") or reverse("chants"),
     }
     return render(request, "repertoire/chant.html", contexte)
+
+
+@droit("repertoire.gerer_repertoire")  # avant la méthode : 403 sans ce droit, quelle qu'elle soit
+@require_GET
+def exporter(request):
+    """Filtres et nombre de chants retenus ; avec `download`, le zip (voir `export`)."""
+    form = ExportForm(request.GET)
+    chants = form.chants() if form.is_valid() else Chant.objects.none()
+    nombre_retenu = chants.count()
+    if "download" in request.GET and nombre_retenu:
+        sortie = tempfile.TemporaryFile()  # sur disque : les recueils scannés pèsent lourd
+        try:
+            export.ecrire(sortie, chants)
+        except FileNotFoundError as erreur:
+            sortie.close()
+            messages.error(request, _("Export impossible : le fichier %s manque sur le serveur.") % Path(erreur.filename).name)
+        else:
+            sortie.seek(0)
+            return FileResponse(sortie, as_attachment=True, filename=f"repertoire-{localdate():%Y-%m-%d}.zip")
+    contexte = {"form": form, "nombre": nombre_retenu}
+    return render(request, "repertoire/exporter.html", contexte)
+
+
+@droit("repertoire.gerer_repertoire")
+def importer(request):
+    """Envoi du zip, gardé jusqu'à la confirmation, et historique."""
+    form = ImportForm(request.POST or None, request.FILES or None)
+    if form.is_valid():
+        Import.objects.filter(auteur=request.user, fait_le=None).delete()  # celui qu'on n'a pas confirmé
+        fichier = form.cleaned_data["fichier"]
+        return redirect("import", Import.objects.create(auteur=request.user, nom=fichier.name[:200], fichier=fichier).pk)
+    contexte = {"form": form, "imports": Import.objects.select_related("auteur"), "retour": reverse("chants")}
+    return render(request, "repertoire/importer.html", contexte)
+
+
+@transaction.non_atomic_requests  # voir `importation.ajouter`
+@droit("repertoire.gerer_repertoire")
+def importer_verifier(request, pk):
+    """Ce que l'import ajoutera, puis sa confirmation ; une fois fait, ce qu'il a ajouté."""
+    objet = get_object_or_404(Import, pk=pk)
+    contexte = {"objet": objet, "retour": reverse("repertoire_importer")}
+    if objet.fait_le:
+        contexte["chants"] = Chant.objects.filter(pk__in=list(objet.contenu.get("chants", {})))
+        return render(request, "repertoire/import.html", contexte)
+    try:
+        if request.method == "POST":
+            if fait := importation.ajouter(pk):
+                texte = ngettext("%d chant ajouté", "%d chants ajoutés", fait.nombre) % fait.nombre
+                journaliser(request.user, gettext_lazy("Import du répertoire"), fait, texte, module="repertoire")
+                messages.success(request, f"{texte}.")
+            return redirect("import", pk)
+        with objet.fichier.open() as fichier, importation.ouvrir(fichier) as archive:
+            plan = importation.analyser(importation.lire(archive))
+        contexte |= {"plan": plan, "ajouts": [
+            (titre, fiches)
+            for titre, fiches in (
+                (_("Recueils à ajouter"), [f"{f['sigle']} – {f['nom']}" for f, ici in plan["recueils"] if not ici]),
+                (_("Recueils d'ici, reconnus à leur sigle"), [f"{ici.sigle} – {ici.nom}" for _f, ici in plan["recueils"] if ici]),
+                (_("Moments à ajouter"), [f["nom"] for f, ici in plan["moments"] if not ici]),
+                (_("Temps liturgiques à ajouter"), [f["nom"] for f, ici in plan["temps"] if not ici]),
+            )
+            if fiches
+        ]}  # fmt: skip
+    except ValidationError as e:
+        messages.error(request, _("Rien n'a été ajouté. %s") % " ".join(e.messages))
+    except FileNotFoundError:
+        messages.error(request, _("Le fichier envoyé n'est plus sur le serveur : abandonnez cet import, puis recommencez."))
+    return render(request, "repertoire/import.html", contexte)
+
+
+@droit("repertoire.gerer_repertoire")
+def import_supprimer(request, pk):
+    objet = get_object_or_404(Import, pk=pk)
+    if request.method == "POST":
+        fait, gardes = objet.fait_le, importation.defaire(objet)
+        if fait:
+            texte = _("Chants gardés, car utilisés ou modifiés depuis : %s.") % ", ".join(f"« {c} »" for c in gardes) if gardes else ""
+            journaliser(request.user, gettext_lazy("Suppression d'un import du répertoire"), objet, texte, module="repertoire")
+            messages.success(request, " ".join(t for t in (_("Import supprimé."), texte) if t))
+        return redirect("repertoire_importer")
+    detail = ""
+    if objet.fait_le:
+        intacts, gardes = importation.trier(objet)
+        n = len(intacts)
+        detail = ngettext("%d chant sera supprimé, avec ses partitions.", "%d chants seront supprimés, avec leurs partitions.", n) % n
+        if gardes:
+            detail += " " + _("Chants gardés, car utilisés ou modifiés depuis : %s.") % ", ".join(f"« {c} »" for c in gardes)
+    return render(request, "socle/supprimer.html", {"objet": objet, "retour": reverse("import", args=[pk]), "detail": detail})
 
 
 @droit("repertoire.gerer_repertoire")

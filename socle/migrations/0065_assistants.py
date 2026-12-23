@@ -13,16 +13,11 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='instance',
             name='mcp',
-            field=models.BooleanField(default=False, help_text="Un assistant peut consulter l'application au nom d'un compte, avec les droits de ce compte.", verbose_name='activer le connecteur pour assistants (MCP)'),
+            field=models.BooleanField(default=False, help_text="Un administrateur peut alors autoriser un assistant (ChatGPT, Claude…) à consulter l'application avec ses propres droits, après s'être connecté ici, et le retirer depuis son profil. Éteint : les accès déjà donnés cessent de fonctionner.", verbose_name='activer le connecteur pour assistants (MCP)'),
         ),
         migrations.AddField(
             model_name='instance',
             name='mcp_ecriture',
             field=models.BooleanField(default=False, help_text='Un assistant peut alors aussi créer, modifier et supprimer, dans la limite des droits du compte. Chaque écriture est inscrite au journal.', verbose_name="autoriser l'écriture par les assistants"),
-        ),
-        migrations.AddField(
-            model_name='instance',
-            name='oauth',
-            field=models.BooleanField(default=False, help_text="Chacun peut alors autoriser un assistant (ChatGPT, Claude…) à agir avec ses propres droits, après s'être connecté ici, et le retirer depuis son profil. Personne ne se connecte à l'application avec un compte extérieur. Éteint : les accès déjà donnés cessent de fonctionner.", verbose_name="laisser des assistants se connecter à l'application (OAuth)"),
         ),
     ]

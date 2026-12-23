@@ -23,6 +23,10 @@ from datetime import datetime, timedelta
 from unittest import mock
 from unittest.mock import patch
 
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import Group, Permission
@@ -55,8 +59,7 @@ from config.urls import urlpatterns as modules
 from orgues.models import Entretien, Facteur, Orgue, Reservation, Signalement, Usage
 from planning.acces import creer
 from planning.models import Autorisation, Lien, Absence, Celebration, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
-from repertoire.models import Chant, Moment, Partition, Programme, Recueil, Reference, Temps
-from assistants.models import Jeton
+from repertoire.models import Chant, Import, Moment, Partition, Programme, Recueil, Reference, Temps
 from oauth2_provider.models import Application
 
 from .apps import MAITRE, NOUVEAUX, TECHNIQUE, installer, separer_reglages
@@ -421,7 +424,6 @@ class PagesTests(Base):
     PUBLIQUES |= {route.name for route in urlpatterns if route.name.endswith("_lien") and "jeton" in str(route.pattern)}
     PERSONNELLES = {"accueil", "deconnexion", "profil", "identite", "accord", "accord_retirer", "export_profil", "password_change", "notifications", "notifications_nouvelles", "notifications_tout", "notification_ouvrir", "notification_agir"}
     PERSONNELLES |= {n for n in ("double_auth", "double_auth_activer", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom")}
-    PERSONNELLES |= {"assistants", "assistants_jeton_creer", "assistants_jeton_revoquer", "assistants_application_revoquer"}
     PERSONNELLES |= {"office", "office_lectures", "poste_repondre", "absences", "absence_creer", "absence_supprimer", "abonnement"}
     # Réponse 404 sans droit : elles ne disent pas si la partition existe.
     PERSONNELLES |= {"partition", "partition_modifier", "partition_supprimer", "partition_proposer"}
@@ -460,6 +462,7 @@ class PagesTests(Base):
         pks["chant"] = Chant.objects.create(titre="Ave Maria").pk
         pks |= {"moment": Moment.objects.first().pk, "temps": Temps.objects.first().pk}
         pks["partition"] = Partition.objects.create(chant_id=pks["chant"], pages=1, fichier="absent.pdf").pk
+        pks["import"] = Import.objects.create(nom="repertoire.zip", fait_le=timezone.now()).pk
         pks["recueil"] = Recueil.objects.create(nom="Chants notés", sigle="CN").pk
         pks["reference"] = Reference.objects.create(recueil_id=pks["recueil"], chant_id=pks["chant"], numero="1").pk
         pks["office"] = Office.objects.create(type_id=pks["type"], debut=timezone.now(), fin=timezone.now() + timedelta(hours=1)).pk
@@ -4967,6 +4970,64 @@ class PageServeurEmailTests(Base):
         self.assertIn("Connexion au serveur d", str(list(Journal.objects.values())))
         self.assertNotIn(self.SECRET, str(list(Journal.objects.values())))
 
+    def test_certificat_d_autorite(self):
+        def certifier(nom, emetteur=None, cle_emetteur=None):
+            cle, sujet, maintenant = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, nom)]), timezone.now()
+            signature = cle_emetteur or cle
+            certificat = (
+                x509.CertificateBuilder().subject_name(sujet).issuer_name(emetteur.subject if emetteur else sujet).public_key(cle.public_key())
+                .serial_number(x509.random_serial_number()).not_valid_before(maintenant - timedelta(days=1)).not_valid_after(maintenant + timedelta(days=1))
+                .add_extension(x509.BasicConstraints(ca=not emetteur, path_length=None), critical=True)
+                .add_extension(x509.KeyUsage(emetteur is not None, False, False, False, False, emetteur is None, emetteur is None, False, False), critical=True)
+                .add_extension(x509.SubjectKeyIdentifier.from_public_key(cle.public_key()), critical=False)
+                .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(signature.public_key()), critical=False)
+                .add_extension(x509.SubjectAlternativeName([x509.DNSName(nom)]), critical=False)
+                .sign(signature, hashes.SHA256())
+            )
+            return certificat, cle, certificat.public_bytes(Encoding.PEM).decode(), cle.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()).decode()
+
+        autorite, cle_autorite, pem, cle_pem = certifier("autorite.exemple.org")
+        _c, _k, feuille, cle_feuille = certifier("smtp.exemple.org", autorite, cle_autorite)
+        cote_serveur = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        with tempfile.NamedTemporaryFile("w", suffix=".pem") as fichier:
+            fichier.write(feuille + cle_feuille)
+            fichier.flush()
+            cote_serveur.load_cert_chain(fichier.name)
+
+        def negocier(connexion, nom="smtp.exemple.org"):
+            """Poignée de main TLS en mémoire, avec le contexte qui servirait à l'envoi."""
+            a, b = ssl.MemoryBIO(), ssl.MemoryBIO()
+            client, serveur = connexion.ssl_context.wrap_bio(a, b, server_hostname=nom), cote_serveur.wrap_bio(b, a, server_side=True)
+            for bout in (client, serveur, client):
+                try:
+                    bout.do_handshake()
+                except ssl.SSLWantReadError:
+                    pass
+            accepter()(connexion)
+
+        self.entrer(self.admin)
+        with patch.object(smtp.EmailBackend, "open", autospec=True, side_effect=negocier), patch.object(smtp.EmailBackend, "close"):
+            self.assertContains(self.poster(action="tester"), "le certificat du serveur est refusé")
+            self.assertContains(self.poster(action="tester", autorite=pem), "Connexion réussie.")
+            self.assertRedirects(self.poster(autorite=f"Autorité interne\n{pem}"), self.url)
+            self.assertEqual(ReglageEmail.objects.get().autorite, pem)
+            envoi = mail.get_connection("socle.emails.EmailBackend")  # celui de tous les envois
+            negocier(envoi)
+            self.assertGreaterEqual(len(envoi.ssl_context.get_ca_certs()), len(ssl.create_default_context().get_ca_certs()) + 1)
+            with self.assertRaises(ssl.SSLCertVerificationError):
+                negocier(mail.get_connection("socle.emails.EmailBackend"), "autre.exemple.org")
+            for port, attendu in ((587, (True, False)), (465, (False, True))):  # chiffré même sans identifiant
+                parametres = ReglageEmail(hote="smtp.exemple.org", port=port, autorite=pem).parametres()
+                self.assertEqual((parametres["use_tls"], parametres["use_ssl"]), attendu)
+            self.assertContains(self.client.get(self.url), pem.splitlines()[1])
+            for faux, texte in ((pem + cle_pem, "contient une clé privée"), ("pas un certificat", "Collez un certificat au format PEM"), (pem.replace("MII", "AAA", 1), "Collez un certificat au format PEM"), (pem * 60, "Assurez-vous")):
+                self.assertContains(self.poster(autorite=faux), texte)
+            self.assertEqual(ReglageEmail.objects.get().autorite, pem)
+            self.assertContains(self.poster(action="tester"), "le certificat du serveur est refusé")  # champ vidé : l'essai ne reprend pas l'autorité enregistrée
+            self.poster()
+        self.assertEqual(ReglageEmail.objects.get().autorite, "")
+        self.assertNotIn("BEGIN CERTIFICATE", str(list(Journal.objects.values())))
+
     def test_tester_sans_accord_du_serveur(self):
         self.entrer(self.admin)
         for effet, genre, texte in (
@@ -5179,6 +5240,7 @@ class AdressesDestructrices(Base):
             "chant": chant,
             "partition": Partition.objects.create(chant=chant, pages=1, fichier="x.pdf", proprietaire=admin, etat="personnelle"),
             "recueil": recueil,
+            "import": Import.objects.create(nom="repertoire.zip", contenu={"chants": {str(chant.pk): ""}}, fait_le=timezone.now()),
             "reference": Reference.objects.create(recueil=recueil, numero="12", chant=chant),
             "moment": Moment.objects.create(nom="Entrée de test"),
             "temps": Temps.objects.create(nom="Temps de test"),
@@ -5188,7 +5250,6 @@ class AdressesDestructrices(Base):
             "modele": Group.objects.create(name="Modèle de test"),
             "mediatheque": ImageMediatheque.objects.create(nom="Image", alt="a", fichier="mediatheque/x.png"),
             "lieu": lieu,
-            "assistants_jeton_revoquer": Jeton.objects.create(compte=admin, nom="Essai", empreinte="x", expire_le=demain),
             "assistants_application_revoquer": Application.objects.create(name="Essai", redirect_uris="https://exemple.org/", client_type="public", authorization_grant_type="authorization-code"),
         }
         EmplacementSauvegarde.objects.create(mode="local")

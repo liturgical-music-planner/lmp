@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import mineurs, views
+from . import mineurs, views, vues_masse
 
 urlpatterns = [
     path("", views.planning, name="planning"),
@@ -15,6 +15,8 @@ urlpatterns = [
     path("services/<int:pk>/delete/", views.office_supprimer, name="office_supprimer"),
     path("services/<int:pk>/clear/", views.office_vider, name="office_vider"),
     path("services/delete/", views.offices_supprimer, name="offices_supprimer"),
+    path("services/bulk/assign/", vues_masse.affecter, name="masse_affecter"),
+    path("services/bulk/delete/", vues_masse.supprimer, name="masse_supprimer"),
     path("services/<int:pk>/team/", views.office_affecter, name="office_affecter"),
     path("positions/<int:pk>/assign/", views.poste_affecter, name="poste_affecter"),
     path("positions/<int:pk>/reply/", views.poste_repondre, name="poste_repondre"),

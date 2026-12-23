@@ -1,5 +1,7 @@
+import json
 import shutil
 import tempfile
+import zipfile
 from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -31,8 +33,9 @@ from .devine import devinettes
 from planning.noms import simple
 
 from .langues import LANGUES, PAR_NOM
+from . import importation
 from .livret import feuille, sur_une_page
-from .models import Chant, Depot, Etiquette, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps
+from .models import Chant, Depot, Etiquette, Import, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps
 from .paroles import ocr_possible, relever
 from .views import RELEVES
 from .programme import jour_liturgique
@@ -233,6 +236,222 @@ class ChantTests(RepertoireBase):
         Partition.objects.update(proprietaire=self.maitre)
         self.envoyer("chant_supprimer", self.chant.pk)
         self.assertFalse(Chant.objects.exists())
+
+
+class ExportTests(RepertoireBase):
+    def test_filtres_et_zip(self):
+        recueil = Recueil.objects.create(nom="Recueil", sigle="ABC", fichier=pdf("r.pdf", 3), pages=3)
+        chant = Chant.objects.create(titre="Retenu", langue="Grec, Latin", auteur="Éloi")
+        chant.moments.add(Moment.objects.get(nom="Acclamation de l'Évangile"))
+        Reference.objects.create(recueil=recueil, chant=chant, numero="1", premiere=1, derniere=2)
+        Partition.objects.create(chant=chant, fichier=pdf(), pages=1)
+        Partition.objects.create(chant=chant, fichier=pdf(), pages=1, etat=Partition.Etat.PERSONNELLE, proprietaire=self.maitre)
+        Chant.objects.create(titre="Autre", langue="Grec ancien")
+        filtres = {"langues": ["Grec"], "auteur": "eloi", "partitions": "avec", "recueils": [recueil.pk]}
+        self.assertContains(self.lire("repertoire_exporter"), "2 chants à exporter")
+        self.assertContains(self.lire("repertoire_exporter", **filtres), "1 chant à exporter")
+
+        reponse = self.lire("repertoire_exporter", download=1, **filtres)
+        with zipfile.ZipFile(BytesIO(b"".join(reponse.streaming_content))) as archive:
+            manifeste = json.loads(archive.read("export.json"))
+            fiche = manifeste["chants"][0]
+            joints = {manifeste["recueils"][0]["fichier"], *(p["fichier"] for p in fiche["partitions"] if p["fichier"])}
+            self.assertEqual(set(archive.namelist()), joints | {"export.json"})
+        self.assertEqual(fiche["titre"], "Retenu")
+        self.assertEqual(sorted(p["reference"] is None for p in fiche["partitions"]), [False, True])  # pas la personnelle
+        self.assertEqual({m["nom"] for m in manifeste["moments"]}, {"Acclamation de l'Évangile", "Psaume"})
+        self.assertNotIn(self.maitre.email, json.dumps(manifeste))
+
+        self.entrer(self.compte("chantre@exemple.org", modele="Chantre"))
+        self.assertEqual(self.lire("repertoire_exporter").status_code, 403)
+
+
+class ImportTests(RepertoireBase):
+    def setUp(self):
+        super().setUp()
+        self.fonction = Fonction.objects.first()
+        self.recueil = Recueil.objects.create(nom="Recueil", sigle="ABC", fichier=pdf("r.pdf", 3, largeur=400), pages=3)
+        moment = Moment.objects.create(nom="Fraction", partage=Moment.objects.get(nom="Psaume"))
+        moment.etiquettes.add(Etiquette.objects.create(nom="Rare"))
+        temps = Temps.objects.create(nom="Rogations")
+        self.chant = Chant.objects.create(titre="Venu d'ailleurs", compositeur="Éloi", paroles="La la", langue="Latin", note="Doux")
+        self.chant.moments.add(moment)
+        self.chant.temps.add(temps)
+        Reference.objects.create(recueil=self.recueil, chant=self.chant, numero="7", premiere=2, derniere=3)
+        Partition.objects.create(chant=self.chant, fichier=pdf(), pages=1, libelle="Orgue").fonctions.add(self.fonction)
+        self.autre = Chant.objects.create(titre="Second", paroles="x")
+        self.zip = b"".join(self.lire("repertoire_exporter", download=1).streaming_content)
+
+    def vider(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            Chant.objects.all().delete()
+            Recueil.objects.all().delete()
+            Moment.objects.filter(nom="Fraction").delete()
+            Temps.objects.filter(nom="Rogations").delete()
+            Etiquette.objects.all().delete()
+
+    def fichiers(self):
+        return sorted(f.parent.name for f in Path(settings.MEDIA_ROOT).rglob("*") if f.is_file())
+
+    def deposer(self, contenu=None):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.envoyer("repertoire_importer", fichier=SimpleUploadedFile("export.zip", contenu or self.zip))
+
+    def importer(self, contenu=None):
+        self.deposer(contenu)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.envoyer("import", (objet := Import.objects.first()).pk)
+        objet.refresh_from_db()
+        return objet
+
+    def supprimer(self, objet):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse("import_supprimer", args=[objet.pk]), follow=True)
+
+    def refaire(self, changer=lambda m: None, **joints):
+        """Le même zip, au manifeste modifié ; `joints` : contenu d'autres PDF, par numéro (« f1 »)."""
+        sortie = BytesIO()
+        with zipfile.ZipFile(BytesIO(self.zip)) as avant, zipfile.ZipFile(sortie, "w") as apres:
+            manifeste = json.loads(avant.read("export.json"))
+            changer(manifeste)
+            for nom in avant.namelist():
+                if nom != "export.json":
+                    apres.writestr(nom, joints.get(f"f{Path(nom).stem}") or avant.read(nom))
+            apres.writestr("export.json", json.dumps(manifeste))
+        return sortie.getvalue()
+
+    def test_aller_retour_et_suppression(self):
+        self.vider()
+        self.assertEqual(self.fichiers(), [])
+        page = self.client.get(self.deposer().url)
+        self.assertContains(page, "2 chants à ajouter")
+        self.assertContains(page, "Rogations")
+        self.assertFalse(Chant.objects.exists())
+        avant = Journal.objects.count()
+        objet = self.importer()
+        self.assertEqual(Import.objects.count(), 1)  # l'aperçu abandonné est remplacé
+        self.assertEqual(Journal.objects.count(), avant + 1)
+        chant = Chant.objects.get(titre="Venu d'ailleurs")
+        self.assertEqual((chant.compositeur, chant.paroles, chant.langue, chant.note), ("Éloi", "La la", "Latin", "Doux"))
+        moment = chant.moments.get()
+        self.assertEqual((moment.nom, moment.partage.nom, moment.etiquettes.get().nom), ("Fraction", "Psaume", "Rare"))
+        reference = chant.reference_set.get()
+        self.assertEqual((str(reference), reference.premiere, reference.derniere, reference.recueil.pages), ("ABC 7", 2, 3, 3))
+        self.assertEqual(chant.partition_set.count(), 2)
+        self.assertEqual(chant.partition_set.get(libelle="Orgue").fonctions.get(), self.fonction)
+        self.assertEqual(self.fichiers(), ["partitions", "recueils"])  # et plus le zip
+        self.assertContains(self.lire("repertoire_importer"), "2 chants ajoutés")
+        self.assertContains(self.lire("import", objet.pk), "Venu d&#x27;ailleurs")
+
+        self.supprimer(objet)
+        for modele in (Chant, Recueil, Import, Etiquette):
+            self.assertFalse(modele.objects.exists())
+        self.assertFalse(Moment.objects.filter(nom="Fraction").exists() or Temps.objects.filter(nom="Rogations").exists())
+        self.assertTrue(Moment.objects.filter(nom="Psaume").exists())
+        self.assertEqual(self.fichiers(), [])
+
+    def test_rien_d_existant_modifie(self):
+        etat = lambda: [list(m.objects.order_by("pk").values()) for m in (Chant, Reference, Partition, Recueil, Moment, Temps)]  # noqa: E731
+        avant, fichiers = etat(), self.fichiers()
+        self.assertContains(self.client.get(self.deposer().url), "2 chants déjà présents")
+        self.assertEqual(self.importer().nombre, 0)
+        self.assertEqual((etat(), self.fichiers()), (avant, fichiers))
+        # Complété ici : reconnu à son numéro. Homonyme d'un autre compositeur : ajouté à côté.
+        Chant.objects.filter(pk=self.chant.pk).update(auteur="Ajouté ici")
+        self.assertEqual(self.importer().nombre, 0)
+        Chant.objects.filter(pk=self.chant.pk).update(compositeur="Un autre")
+        self.assertContains(self.client.get(self.deposer().url), "Un autre chant a déjà ce titre")
+        self.assertEqual(self.importer().nombre, 1)
+        self.assertEqual(Chant.objects.get(pk=self.chant.pk).compositeur, "Un autre")
+
+    def test_recueil_d_ici_au_pdf_different(self):
+        self.vider()
+        ici = Recueil.objects.create(nom="Le même", sigle="ABC", fichier=pdf("r.pdf", 1), pages=1)
+        objet = self.importer()
+        reference = Reference.objects.get()
+        self.assertEqual((reference.recueil, reference.premiere), (ici, None))
+        extrait = Partition.objects.get(libelle="ABC 7")
+        self.assertEqual([p.mediabox.width for p in PdfReader(extrait.fichier.open()).pages], [400, 400])
+        self.supprimer(objet)
+        self.assertEqual(list(Recueil.objects.all()), [ici])
+
+    def test_suppression_garde_utilises_et_modifies(self):
+        self.vider()
+        objet = self.importer()
+        chant, second = Chant.objects.get(titre="Venu d'ailleurs"), Chant.objects.get(titre="Second")
+        debut = now()
+        office = Office.objects.create(type=TypeOffice.objects.first(), debut=debut, fin=debut + timedelta(hours=1))
+        Ligne.objects.create(programme=Programme.objects.create(office=office), ordre=1, moment=Moment.objects.first(), chant=chant)
+        self.assertContains(self.lire("import_supprimer", objet.pk), "1 chant sera supprimé")
+        second.note = "Corrigé ici"
+        second.save()
+        reponse = self.supprimer(objet)
+        self.assertContains(reponse, "« Second »")
+        self.assertEqual(Chant.objects.count(), 2)
+        self.assertEqual(chant.partition_set.count(), 2)
+        self.assertTrue(Recueil.objects.exists() and chant.moments.exists() and chant.temps.exists())
+        self.assertEqual(self.fichiers(), ["partitions", "recueils"])
+
+    def test_zip_piege(self):
+        self.vider()
+
+        def cite_deux_fois(m):
+            m["chants"] = [c for c in m["chants"] if c["titre"] != "Second"]
+            m["chants"][0]["partitions"] *= 2
+
+        def champ(liste, nom, valeur):
+            return lambda m: m[liste][0].update({nom: valeur})
+
+        bombe, commente, ailleurs = BytesIO(), BytesIO(self.zip), BytesIO()
+        with zipfile.ZipFile(bombe, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("export.json", b" " * (importation.MANIFESTE_MAX + 1))
+        with zipfile.ZipFile(commente, "a") as z:
+            z.comment = b"x"
+        with zipfile.ZipFile(ailleurs, "w", zipfile.ZIP_LZMA) as z:
+            z.writestr("export.json", "{}")
+        refuses = {
+            "pas un zip": b"PK" * 100,
+            "tronqué": self.zip[:-30],
+            "commentaire": commente.getvalue(),
+            "compression": ailleurs.getvalue(),
+            "bombe": bombe.getvalue(),
+            "PDF faux": self.refaire(f1=b"<html>"),
+            "PDF absent": self.refaire(champ("recueils", "fichier", "../../etc/passwd")),
+            "PDF répété": self.refaire(cite_deux_fois),
+            "type": self.refaire(champ("chants", "titre", {"a": 1})),
+            "caractère nul": self.refaire(champ("chants", "note", "a\0")),
+            "demi-caractère": self.refaire(champ("chants", "note", "\ud800")),
+            "renvoi": self.refaire(champ("chants", "moments", ["m99"])),
+            "format": self.refaire(lambda m: m.update(format="autre")),
+            "version": self.refaire(lambda m: m.update(version=2)),
+        }
+        for nom, contenu in refuses.items():
+            with self.subTest(nom):
+                self.assertTrue(self.deposer(contenu).context["form"].errors)
+        with mock.patch.object(importation, "NOMBRE_MAX", 2):
+            self.assertContains(self.deposer(), "trop gros")
+        self.assertEqual((Import.objects.count(), self.fichiers()), (0, []))
+
+        # Vus seulement à l'ajout : tout est annulé, fichiers déjà écrits compris.
+        moments = Moment.objects.count()
+        for nom, contenu in {
+            "PDF abîmé": self.refaire(f2=abime()),
+            "titre trop long": self.refaire(lambda m: m["chants"][-1].update(titre="x" * 201)),
+            "pages": self.refaire(lambda m: [r.update(derniere=9) for c in m["chants"] for r in c["references"]]),
+            "saison": self.refaire(champ("temps", "saison", "ete")),
+        }.items():
+            with self.subTest(nom):
+                self.assertIsNone(self.importer(contenu).fait_le)
+                self.assertFalse(Chant.objects.exists() or Recueil.objects.exists())
+                self.assertEqual(Moment.objects.count(), moments)
+                self.assertEqual(self.fichiers()[1:], [])  # le zip en attente
+
+    def test_droit(self):
+        objet = Import.objects.create(nom="x")
+        self.entrer(self.compte("chantre@exemple.org", modele="Chantre"))
+        for nom, args in (("repertoire_importer", []), ("import", [objet.pk]), ("import_supprimer", [objet.pk])):
+            self.assertEqual(self.envoyer(nom, *args).status_code, 403)
+        self.assertTrue(Import.objects.exists())
 
 
 class FicheTests(RepertoireBase):

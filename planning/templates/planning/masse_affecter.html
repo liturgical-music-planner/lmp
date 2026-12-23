@@ -1,0 +1,23 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Affecter à plusieurs offices" %}{% endblock %}
+{% block h1 %}{% translate "Affecter à plusieurs offices" %}{% endblock %}
+{% block contenu %}
+{% if not offices %}<p class="carte">{% translate "Aucun office choisi." %} <a href="{{ retour }}">{% translate "Retour au planning" %}</a></p>
+{% elif not fonctions %}<p class="carte">{% translate "Ces offices n'ont aucun poste à pourvoir." %} <a href="{{ retour }}">{% translate "Retour au planning" %}</a></p>
+{% else %}
+<form class="carte champs" method="get">
+{% for o in offices %}<input type="hidden" name="o" value="{{ o.pk }}">{% endfor %}
+<div><label for="role">{% translate "Fonction" %}</label> <select id="role" name="role" required><option value="">---------</option>{% for f in fonctions %}<option value="{{ f.pk }}"{% if f == fonction %} selected{% endif %}>{{ f }}</option>{% endfor %}</select></div>
+{% if fonction %}<div><label for="person">{% translate "Personne" %}</label> <select id="person" name="person"><option value="">---------</option>{% for c in candidats %}<option value="{{ c.cle }}"{% if c.cle == choisi %} selected{% endif %}>{{ c.titulaire }} – {% blocktranslate with n=c.dispo total=c.total %}disponible {{ n }} sur {{ total }}{% endblocktranslate %}, {% blocktranslate count n=c.charge %}{{ n }} service sur la période{% plural %}{{ n }} services sur la période{% endblocktranslate %}</option>{% endfor %}</select></div>{% endif %}
+<div class="actions"><button class="b">{% translate "Voir l'aperçu" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div>
+</form>
+{% if titulaire %}
+<section class="carte">
+<h2>{{ titulaire }} · {{ fonction }}</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="role" value="{{ fonction.pk }}"><input type="hidden" name="person" value="{{ choisi }}">
+<ul>{% for l in lignes %}<li><label class="case"><input type="checkbox" name="o" value="{{ l.office.pk }}"{% if not l.possible %} disabled{% elif not l.office.est_passe %} checked{% endif %}> <span>{{ l.office.resume }}{% if l.office.est_passe %} <span class="e">{% translate "Passé" %}</span>{% endif %}{% if l.motif %} <span class="e al">{{ l.motif }}</span>{% endif %}{% for a in l.alertes %} <span class="e at">{{ a }}</span>{% endfor %}</span></label></li>{% endfor %}</ul>
+{% if possibles %}<div class="actions"><button class="b plein">{% translate "Affecter aux offices cochés" %}</button></div>{% else %}<p class="doux">{% translate "Aucune affectation possible." %}</p>{% endif %}
+</form>
+</section>
+{% endif %}{% endif %}
+{% endblock %}

@@ -1,9 +1,12 @@
 import json
+import re
 from datetime import date
+from functools import reduce
+from operator import or_
 
 from django import forms
 from django.core.exceptions import ValidationError
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -13,9 +16,10 @@ from planning.noms import SAISONS, SANCTORAL, noms_liturgiques, reconnaitre, sep
 from socle.forms import ChampLangues, Pastilles, PastilleUnique
 from socle.models import Instance
 
+from . import importation
 from .devine import devinettes
 from .langues import COURANTES, LANGUES, choix
-from .models import Chant, Etiquette, Moment, Partition, ProgrammePdf, Recueil, Reference, indispensables, retirer
+from .models import Chant, Etiquette, Moment, Partition, ProgrammePdf, Recueil, Reference, Temps, indispensables, retirer
 from .pdf import controler
 
 
@@ -98,6 +102,68 @@ class ChantForm(forms.ModelForm):
     def ressemblants(self):
         """Fiches au titre proche, à signaler avant d'en créer une nouvelle."""
         return list(Chant.objects.ressemblants(self.cleaned_data["titre"])[:5])
+
+
+class ExportForm(forms.Form):
+    """Filtres de l'export : au choix dans un même filtre, cumulés d'un filtre à l'autre. Rien : tout, sauf les archivés."""
+
+    q = forms.CharField(label=gettext_lazy("Titre, auteur, cote, recueil…"), max_length=200, required=False)
+    auteur = forms.CharField(label=gettext_lazy("Auteur, compositeur, arrangeur ou harmonisateur"), max_length=200, required=False)
+    recueils = forms.ModelMultipleChoiceField(Recueil.objects, label=gettext_lazy("Recueils"), required=False, widget=Pastilles)
+    moments = forms.ModelMultipleChoiceField(Moment.objects, label=gettext_lazy("Moments"), required=False, widget=Pastilles)
+    temps = forms.ModelMultipleChoiceField(Temps.objects, label=gettext_lazy("Temps liturgiques"), required=False, widget=Pastilles)
+    langues = forms.MultipleChoiceField(label=gettext_lazy("Langues"), required=False, widget=Pastilles)
+    partitions = forms.ChoiceField(
+        label=gettext_lazy("Partitions"),
+        choices=[("", gettext_lazy("Avec ou sans")), ("avec", gettext_lazy("Avec partition")), ("sans", gettext_lazy("Sans partition"))],
+        required=False,
+    )
+    archives = forms.ChoiceField(
+        label=gettext_lazy("Chants archivés"),
+        choices=[("", gettext_lazy("Sans les archivés")), ("avec", gettext_lazy("Avec les archivés")), ("seuls", gettext_lazy("Les archivés seuls"))],
+        required=False,
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        utilisees = {n for texte in Chant.objects.values_list("langue", flat=True) for n in texte.split(", ") if n}
+        self.fields["langues"].choices = [c for c in choix() if c[0] in utilisees] + [(n, n) for n in sorted(utilisees - set(LANGUES))]
+        self.fields["auteur"].widget = Suggestions("personnes", personnes())
+
+    def chants(self):
+        """Ceux que retiennent les filtres ; après `is_valid`."""
+        d = self.cleaned_data
+        chants = Chant.objects.chercher(d["q"].strip()).avec_partition()
+        if d["archives"] != "avec":
+            chants = chants.filter(archive=d["archives"] == "seuls")
+        if d["partitions"]:
+            chants = chants.filter(partition_prete=d["partitions"] == "avec")
+        if d["auteur"]:
+            chants = chants.filter(reduce(or_, (Q(**{f"{champ}__unaccent__icontains": d["auteur"]}) for champ in Chant.CREDITS)))
+        if d["recueils"]:
+            chants = chants.filter(pk__in=Reference.objects.filter(recueil__in=d["recueils"]).values("chant"))
+        for champ in ("moments", "temps"):
+            if d[champ]:
+                lien = getattr(Chant, champ).through.objects.filter(**{f"{champ}__in": d[champ]})
+                chants = chants.filter(pk__in=lien.values("chant"))
+        if d["langues"]:  # « Grec » ne doit pas retenir « Grec ancien »
+            chants = chants.filter(langue__regex=rf"(^|, )({'|'.join(map(re.escape, d['langues']))})(,|$)")
+        return chants
+
+
+class ImportForm(forms.Form):
+    fichier = forms.FileField(
+        label=gettext_lazy("Fichier zip de l'export"),
+        help_text=gettext_lazy("2 Go au plus. Au-delà, exportez le répertoire en plusieurs fois, avec les filtres."),
+        widget=forms.FileInput(attrs={"accept": ".zip,application/zip", "data-max": 2048}),
+    )
+
+    def clean_fichier(self):
+        fichier = self.cleaned_data["fichier"]
+        with importation.ouvrir(fichier) as archive:
+            importation.lire(archive)
+        fichier.seek(0)
+        return fichier
 
 
 class ChantFusionForm(forms.Form):

@@ -1,6 +1,6 @@
 """Registre des outils offerts aux assistants (MCP).
 
-Ajouter un outil : écrire une fonction `f(compte, **arguments) -> dict` dans un fichier importé par `apps.py`, avec `@outil(…)`.
+Ajouter un outil : écrire une fonction `f(compte, **arguments) -> dict`, ou `(dict, [images PNG])`, dans un fichier importé par `apps.py`, avec `@outil(…)`.
 - `droit` : le droit existant exigé, « module.droit » ; None seulement si l'outil ne montre que ce qui est propre au compte ;
 - `ecrit` : vrai dès qu'il change quelque chose ; il faut alors l'interrupteur de l'instance et la portée du jeton ;
 - `parametres` : {nom: schéma JSON}, limité à ce que `valider` contrôle.
@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 OUTILS = {}
-TYPES = {"string": str, "integer": int, "boolean": bool, "array": list}
+TYPES = {"string": str, "integer": int, "boolean": bool, "array": list, "object": dict}
 
 
 class ErreurOutil(Exception):
@@ -40,10 +40,13 @@ class Outil:
         }
 
 
+def objet(parametres, requis=()):
+    return {"type": "object", "properties": parametres, "required": list(requis), "additionalProperties": False}
+
+
 def outil(titre, description, *, droit, ecrit=False, parametres=None, requis=()):
     def inscrire(fonction):
-        schema = {"type": "object", "properties": parametres or {}, "required": list(requis), "additionalProperties": False}
-        OUTILS[fonction.__name__] = Outil(fonction.__name__, titre, description, droit, ecrit, schema, fonction)
+        OUTILS[fonction.__name__] = Outil(fonction.__name__, titre, description, droit, ecrit, objet(parametres or {}, requis), fonction)
         return fonction
 
     return inscrire
@@ -64,6 +67,8 @@ def _controler(nom, valeur, schema):
             raise ErreurOutil(f"« {nom} » : trop d'éléments.")
         for element in valeur:
             _controler(nom, element, schema["items"])
+    if attendu is dict:
+        valider(schema, valeur)
 
 
 def valider(schema, arguments):

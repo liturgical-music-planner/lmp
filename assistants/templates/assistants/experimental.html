@@ -7,6 +7,6 @@
 <div>{{ form.mcp_ecriture.as_field_group }}</div>
 <p class="message warning" role="note">{% translate "Avec l'écriture, un assistant peut modifier ou supprimer beaucoup d'éléments en quelques secondes." %}</p>
 {% if form.instance.mcp_actif %}<dl class="infos"><dt>{% translate "Adresse à donner à l'assistant" %}</dt><dd><code>{{ point }}</code></dd></dl>
-<p class="doux">{% translate "Chacun crée ensuite un jeton depuis son profil, bouton « Assistants autorisés ». Pour un assistant en ligne qui demande OAuth, ouvrez-le dans Réglages, Général, Connexion." %} <a href="{% url 'assistants' %}">{% translate "Mes assistants" %}</a></p>{% endif %}
+<p class="doux">{% translate "Donnez cette adresse à l'assistant : il vous renvoie ici pour l'autoriser. Réservé aux administrateurs." %} <a href="{% url 'assistants' %}">{% translate "Mes assistants" %}</a></p>{% endif %}
 </section>
 {% endblock %}

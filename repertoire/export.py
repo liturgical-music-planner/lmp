@@ -1,0 +1,104 @@
+"""Export du répertoire en zip, pour l'ajouter à une autre instance.
+
+Le zip contient `export.json` (UTF-8) et les PDF sous `files/`. Aucune clé primaire de l'instance ni donnée de compte : les
+objets ont un identifiant propre au zip (« m1 », « t1 », « r1 », « c1 »), qui sert aux renvois.
+
+    {"format": "lmp-repertoire", "version": 1, "application": "0.2",
+     "moments":  [{"id", "nom", "etiquettes": [nom], "reprend": id de moment ou null}],  # dans l'ordre d'affichage
+     "temps":    [{"id", "nom", "saison"}],                                             # saison : `Temps.Saison` ou ""
+     "recueils": [{"id", "nom", "sigle", "pages", "fichier": "files/….pdf" ou null}],
+     "chants":   [{"id", "titre", les `Chant.CREDITS`, "cote", "langue", "paroles", "paroles_relevees", "note", "archive",
+                   "moments": [id], "temps": [id],
+                   "references": [{"recueil": id, "nature", "numero", "premiere", "derniere"}],  # pages : entiers ou null
+                   "partitions": [{"libelle", "note", "pages", "fonctions": [nom], "fichier": "files/….pdf" ou null,
+                                   "reference": rang dans "references" ou null}]}]}
+
+Seules les partitions publiées sont exportées. Celle d'un recueil a `reference` et pas de `fichier` : ses pages sont celles de la
+référence, dans le PDF du recueil (joint en entier, seulement s'il sert à un chant exporté).
+"""
+
+import json
+import zipfile
+
+from django.conf import settings
+
+from .models import Chant, Moment, Partition, Temps
+
+FORMAT, VERSION = "lmp-repertoire", 1
+
+
+def ecrire(sortie, chants):
+    """Écrit le zip de ces chants dans `sortie`. `FileNotFoundError` si un fichier manque sur le disque."""
+    chants = list(chants.prefetch_related("moments", "temps", "reference_set__recueil", "partition_set__fonctions"))
+    moments = {m.pk: m for c in chants for m in c.moments.all()}
+    tous = {m.pk: m for m in Moment.objects.prefetch_related("etiquettes")}
+    a_voir = list(moments)
+    while a_voir:  # « reprend la partition de » : le moment visé vient aussi
+        if (vise := tous[a_voir.pop()].partage_id) and vise not in moments:
+            moments[vise] = tous[vise]
+            a_voir.append(vise)
+    moments = {pk: f"m{n}" for n, pk in enumerate((pk for pk in tous if pk in moments), 1)}
+    temps = list(Temps.objects.filter(pk__in=Chant.temps.through.objects.filter(chant__in=chants).values("temps")))
+    ids_temps = {t.pk: f"t{n}" for n, t in enumerate(temps, 1)}
+    recueils = {}
+
+    with zipfile.ZipFile(sortie, "w") as archive:  # sans compression : les PDF le sont déjà
+        nombre = 0
+
+        def joindre(fichier):
+            nonlocal nombre
+            if not fichier:
+                return None
+            nombre += 1
+            nom = f"files/{nombre}.pdf"
+            archive.write(fichier.path, nom)
+            return nom
+
+        def recueil(r):
+            if r.pk not in recueils:
+                recueils[r.pk] = {"id": f"r{len(recueils) + 1}", "nom": r.nom, "sigle": r.sigle, "pages": 0, "fichier": None}
+            return recueils[r.pk]
+
+        fiches = []
+        for n, c in enumerate(chants, 1):
+            references = list(c.reference_set.all())
+            rangs = {r.pk: i for i, r in enumerate(references)}
+            for r in references:
+                fiche = recueil(r.recueil)
+                if r.premiere and not fiche["fichier"]:
+                    fiche["pages"], fiche["fichier"] = r.recueil.pages, joindre(r.recueil.fichier)
+            fiches.append({
+                "id": f"c{n}",
+                **{champ: getattr(c, champ) for champ in ("titre", *Chant.CREDITS, "cote", "langue", "paroles", "paroles_relevees", "note", "archive")},
+                "moments": [moments[m.pk] for m in c.moments.all()],
+                "temps": [ids_temps[t.pk] for t in c.temps.all()],
+                "references": [
+                    {"recueil": recueil(r.recueil)["id"], "nature": r.nature, "numero": r.numero, "premiere": r.premiere, "derniere": r.derniere}
+                    for r in references
+                ],
+                "partitions": [
+                    {
+                        "libelle": p.libelle,
+                        "note": p.note,
+                        "pages": p.pages,
+                        "fonctions": [f.nom for f in p.fonctions.all()],
+                        "fichier": joindre(p.fichier),
+                        "reference": rangs.get(p.reference_id),
+                    }
+                    for p in c.partition_set.all()
+                    if p.etat == Partition.Etat.PUBLIEE
+                ],
+            })
+        manifeste = {
+            "format": FORMAT,
+            "version": VERSION,
+            "application": settings.VERSION,
+            "moments": [
+                {"id": i, "nom": tous[pk].nom, "etiquettes": [e.nom for e in tous[pk].etiquettes.all()], "reprend": moments.get(tous[pk].partage_id)}
+                for pk, i in moments.items()
+            ],
+            "temps": [{"id": ids_temps[t.pk], "nom": t.nom, "saison": t.saison} for t in temps],
+            "recueils": list(recueils.values()),
+            "chants": fiches,
+        }
+        archive.writestr("export.json", json.dumps(manifeste, ensure_ascii=False, indent=1), zipfile.ZIP_DEFLATED)
