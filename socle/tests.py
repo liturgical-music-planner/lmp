@@ -5876,6 +5876,13 @@ class AssistantConfigurationTests(Base):
         reponse = self.client.post(reverse("assistant_ecran", args=["lieux"]), {f"n{a.pk}": "Crypte", f"n{b.pk}": "Chapelle"})
         self.assertContains(reponse, "déjà porté par un autre")
 
+    def test_durees_demandees_sur_leur_seul_ecran(self):
+        for nom in ("contact", "mentions"):
+            form = self.client.get(reverse("assistant_ecran", args=[nom])).context["form"]
+            self.assertNotIn("duree_office_ancien", [c.name for c in form.visible_fields()], nom)
+        form = self.client.get(reverse("assistant_ecran", args=["durees"])).context["form"]
+        self.assertIn("duree_office_ancien", [c.name for c in form.visible_fields()])
+
     def test_contact_seul_garde_le_rappel_des_durees(self):
         self.repondre("contact", dpo_contact="dpo@exemple.org")
         self.appliquer()

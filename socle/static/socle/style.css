@@ -793,7 +793,7 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .assistant .marque svg { inline-size: 2.4rem; }
 .etape { display: grid; gap: .3rem; color: var(--doux); font-size: .875rem; }
 .etape progress { inline-size: 100%; block-size: .5rem; }
-.assistant h1 { font-size: 1.9rem; }
+.assistant h1 { font-size: 1.9rem; text-wrap: balance; }
 .assistant .champs > div:not(.actions, :has(> fieldset, > [type=checkbox])) { grid-template-columns: 1fr; }
 .assistant .champs > div:not(:has(> fieldset, > [type=checkbox])) > :not(label) { grid-column: 1; }
 .assistant .champs > .actions { justify-content: space-between; margin-block-start: .6rem; }

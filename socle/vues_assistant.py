@@ -106,6 +106,8 @@ def reglage(ecran, data=None, files=None, initial=None):
     for nom in [*form.fields]:
         if nom not in champs and nom not in exiges:
             del form.fields[nom]
+        elif nom not in champs:
+            form.fields[nom].widget = form.fields[nom].hidden_widget()  # exigé à l'enregistrement, sans être demandé ici
         elif isinstance(form.fields[nom], forms.BooleanField):
             form.fields[nom].label_suffix = ""
     for nom, libelle in champs.items():
@@ -447,6 +449,8 @@ def ecran(request, nom):
             form.fields["importer"] = forms.BooleanField(
                 label=_("Importer le calendrier à la fin"), label_suffix="", required=False,
                 initial=ancienne.get("importer", not importe))
+        if nom == "mentions":  # l'aide des réglages renvoie à des éléments absents de cet écran
+            form.fields["mentions_texte"].help_text = _("Mise en forme Markdown.")
         if nom == "logo" and ancienne.get("fichier"):
             intro = _("Un nouveau logo est choisi. Envoyez-en un autre pour le remplacer.")
         if form.is_valid():
