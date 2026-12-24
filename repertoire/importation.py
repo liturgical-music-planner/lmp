@@ -27,13 +27,10 @@ from planning.noms import simple
 from socle.journal import demandeur
 from socle.models import Instance
 
-from .export import FORMAT, VERSION
+from .export import FORMAT, MANIFESTE_MAX, NOMBRE_MAX, TAILLE_MAX, VERSION
 from .models import Chant, Etiquette, Import, Ligne, Moment, Partition, Recueil, Reference, Temps, chemin, retirer
 from .pdf import assembler, controler, sans_liens
 
-NOMBRE_MAX = 10_000  # fichiers du zip, et chants
-TAILLE_MAX = 2 * 1024**3 - 1  # du zip, et de tout son contenu ; au-delà, le format change (ZIP64)
-MANIFESTE_MAX = 30 * 1024**2
 
 IDENTITE = ("titre", *Chant.CREDITS, "cote")
 CHAMPS = (*IDENTITE, "langue", "paroles", "note")

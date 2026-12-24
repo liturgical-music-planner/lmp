@@ -25,11 +25,21 @@ from django.conf import settings
 from .models import Chant, Moment, Partition, Temps
 
 FORMAT, VERSION = "lmp-repertoire", 1
+# Ce que l'import accepte (voir `importation`) : un export qui le dépasse serait inutilisable.
+NOMBRE_MAX = 10_000  # fichiers du zip, et chants
+TAILLE_MAX = 2 * 1024**3 - 1  # du zip, et de tout son contenu ; au-delà, le format change (ZIP64)
+MANIFESTE_MAX = 30 * 1024**2
+
+
+class TropGros(Exception):
+    pass
 
 
 def ecrire(sortie, chants):
-    """Écrit le zip de ces chants dans `sortie`. `FileNotFoundError` si un fichier manque sur le disque."""
+    """Écrit le zip de ces chants dans `sortie`. `FileNotFoundError` si un fichier manque sur le disque, `TropGros` au-delà des limites de l'import."""
     chants = list(chants.prefetch_related("moments", "temps", "reference_set__recueil", "partition_set__fonctions"))
+    if len(chants) > NOMBRE_MAX:
+        raise TropGros
     moments = {m.pk: m for c in chants for m in c.moments.all()}
     tous = {m.pk: m for m in Moment.objects.prefetch_related("etiquettes")}
     a_voir = list(moments)
@@ -43,13 +53,16 @@ def ecrire(sortie, chants):
     recueils = {}
 
     with zipfile.ZipFile(sortie, "w") as archive:  # sans compression : les PDF le sont déjà
-        nombre = 0
+        nombre = taille = 0
 
         def joindre(fichier):
-            nonlocal nombre
+            nonlocal nombre, taille
             if not fichier:
                 return None
             nombre += 1
+            taille += fichier.size
+            if nombre >= NOMBRE_MAX or taille > TAILLE_MAX:  # export.json compte aussi ; arrêt avant d'écrire
+                raise TropGros
             nom = f"files/{nombre}.pdf"
             archive.write(fichier.path, nom)
             return nom
@@ -101,4 +114,9 @@ def ecrire(sortie, chants):
             "recueils": list(recueils.values()),
             "chants": fiches,
         }
-        archive.writestr("export.json", json.dumps(manifeste, ensure_ascii=False, indent=1), zipfile.ZIP_DEFLATED)
+        texte = json.dumps(manifeste, ensure_ascii=False, indent=1).encode()
+        if len(texte) > MANIFESTE_MAX or taille + len(texte) > TAILLE_MAX:
+            raise TropGros
+        archive.writestr("export.json", texte, zipfile.ZIP_DEFLATED)
+    if sortie.tell() > TAILLE_MAX:
+        raise TropGros

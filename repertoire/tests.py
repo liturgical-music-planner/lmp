@@ -29,6 +29,7 @@ from socle.droits import droits
 from socle.models import Instance, Journal, Notification
 from socle.tests import Base
 
+from . import export
 from .devine import devinettes
 from planning.noms import simple
 
@@ -36,7 +37,7 @@ from .langues import LANGUES, PAR_NOM
 from . import importation
 from .livret import feuille, sur_une_page
 from .models import Chant, Depot, Etiquette, Import, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps
-from .paroles import ocr_possible, relever
+from .paroles import Mot, composer, ocr_possible, relever
 from .views import RELEVES
 from .programme import jour_liturgique
 
@@ -261,6 +262,9 @@ class ExportTests(RepertoireBase):
         self.assertEqual(sorted(p["reference"] is None for p in fiche["partitions"]), [False, True])  # pas la personnelle
         self.assertEqual({m["nom"] for m in manifeste["moments"]}, {"Acclamation de l'Évangile", "Psaume"})
         self.assertNotIn(self.maitre.email, json.dumps(manifeste))
+        for limite, valeur in (("NOMBRE_MAX", 1), ("TAILLE_MAX", 10), ("MANIFESTE_MAX", 10)):
+            with mock.patch.object(export, limite, valeur):
+                self.assertContains(self.lire("repertoire_exporter", download=1), "Export trop gros")
 
         self.entrer(self.compte("chantre@exemple.org", modele="Chantre"))
         self.assertEqual(self.lire("repertoire_exporter").status_code, 403)
@@ -540,6 +544,17 @@ class ParolesTests(RepertoireBase):
 
     def lire_paroles(self, fichier, **options):
         return relever(lambda: PdfReader(fichier).pages, **options)
+
+    def test_voix_a_droite(self):
+        """Une ligne décrochée à droite ne compte pas pour un couplet : les couplets se suivent d'une portée à l'autre."""
+        def ligne(y, x, texte):
+            return [Mot(x + 40 * n, y, x + 40 * n + 30, y + 10, t, 100) for n, t in enumerate(texte.split())]
+
+        premiere = [*ligne(100, 50, "Ma - ri - a"), *ligne(115, 50, "Ro - sa - ri - o"), *ligne(130, 50, "Pa - tri - a")]
+        seconde = [*ligne(300, 50, "la - ta"), *ligne(315, 50, "to - tal"), *ligne(330, 50, "na - tal"), *ligne(345, 450, "- ve - nu -")]
+        texte = composer([(600, 800, premiere + seconde)])
+        self.assertIn("Maria\nlata", texte)
+        self.assertIn("Patria\nnatal", texte)
 
     def test_mise_en_page(self):
         """Titre, crédit, accords et numéro de page écartés ; syllabes recollées ; une ligne superposée par couplet."""

@@ -171,6 +171,12 @@ def chantee(ligne, h):
     return serres >= 3 or tirets >= 2 or (tirets >= 1 and blancs >= 1) or (blancs >= 3 and len(ligne) >= 5)
 
 
+def empilees(bloc, largeur):
+    """Sans les lignes qui commencent loin à droite des autres : une autre voix, pas un couplet de plus."""
+    gauche = median(l[0].x0 for l in bloc)
+    return [l for l in bloc if l[0].x0 - gauche <= 0.4 * largeur] if len(bloc) > 2 else bloc
+
+
 def normal(texte):
     return " ".join(MOT.findall(texte.casefold()))
 
@@ -280,6 +286,7 @@ def composer(pages, titre=""):
         h = median(m.y1 - m.y0 for m in mots if LETTRE.search(m.t)) if any(LETTRE.search(m.t) for m in mots) else 1
         lignes, coupures = utiles(rangees(mots), h, largeur, hauteur, titre)
         blocs = [b for b in grouper(lignes, 2.1 * h) if any(chantee(l, h) for l in b)]
+        blocs = [empilees(b, largeur) for b in blocs]
         dans = {m for b in blocs for l in b for m in l}
         reste = [m for l in lignes for m in l if m not in dans]
         avant = float("-inf")

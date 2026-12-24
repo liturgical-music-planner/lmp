@@ -132,6 +132,9 @@ def exporter(request):
         except FileNotFoundError as erreur:
             sortie.close()
             messages.error(request, _("Export impossible : le fichier %s manque sur le serveur.") % Path(erreur.filename).name)
+        except export.TropGros:
+            sortie.close()
+            messages.error(request, _("Export trop gros pour être importé : 2 Go et 10 000 fichiers au plus. Réduisez la sélection avec les filtres et exportez en plusieurs fois."))
         else:
             sortie.seek(0)
             return FileResponse(sortie, as_attachment=True, filename=f"repertoire-{localdate():%Y-%m-%d}.zip")

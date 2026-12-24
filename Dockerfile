@@ -5,8 +5,10 @@ WORKDIR /app
 # pg_dump, pg_restore et psql des sauvegardes : même version majeure que le service « base » de compose.yaml.
 # gettext : compilation des traductions, et contrôle de celles-ci dans les tests.
 # poppler-utils et tesseract : lecture des paroles dans les partitions, scans compris.
+# osd (orientation, 10 Mo), imposé par le paquet, ne sert pas.
 RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client-17 gettext \
-    poppler-utils tesseract-ocr tesseract-ocr-fra tesseract-ocr-lat tesseract-ocr-ita tesseract-ocr-spa tesseract-ocr-deu tesseract-ocr-nld && rm -rf /var/lib/apt/lists/*
+    poppler-utils tesseract-ocr tesseract-ocr-fra tesseract-ocr-lat tesseract-ocr-ita tesseract-ocr-spa tesseract-ocr-deu tesseract-ocr-nld \
+    && rm -rf /var/lib/apt/lists/* /usr/share/tesseract-ocr/5/tessdata/osd.traineddata
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
