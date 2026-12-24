@@ -19,7 +19,7 @@ from socle.models import Instance
 from . import importation
 from .devine import devinettes
 from .langues import COURANTES, LANGUES, choix
-from .models import Chant, Etiquette, Moment, Partition, ProgrammePdf, Recueil, Reference, Temps, indispensables, retirer
+from .models import Chant, Etiquette, Moment, Partition, ProgrammePdf, Recueil, RecueilPersonnalise, Reference, Temps, indispensables, retirer
 from .pdf import controler
 
 
@@ -319,6 +319,13 @@ class ReferenceForm(forms.ModelForm):
             }
             self.add_error(champ, doublons[champ])
         return donnees
+
+
+class RecueilPersonnaliseForm(forms.ModelForm):
+    class Meta:
+        model = RecueilPersonnalise
+        fields = ["titre", "sous_titre", "lieu", "date"]
+        widgets = {"date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
 
 
 class MomentForm(forms.ModelForm):

@@ -37,7 +37,7 @@ from planning.noms import simple
 from .langues import LANGUES, PAR_NOM
 from . import importation
 from .livret import feuille, sur_une_page
-from .models import Chant, Depot, Etiquette, Import, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps
+from .models import Chant, Depot, Etiquette, Import, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps
 from .paroles import Mot, composer, ocr_possible, relever
 from .views import RELEVES
 from .programme import jour_liturgique
@@ -824,6 +824,59 @@ class GroupesTests(RepertoireBase):
         self.assertContains(self.lire("recueil_creer"), '<option value="Carnets">')
         beta.delete()
         self.assertNotContains(self.lire("recueil_creer"), "Carnets")
+
+
+class RecueilPersonnaliseTests(RepertoireBase):
+    def setUp(self):
+        super().setUp()
+        self.ave = Chant.objects.create(titre="Ave Maria")
+        self.salve = Chant.objects.create(titre="Salve Regina")
+        for libelle in ("Chœur", "Orgue"):
+            self.envoyer("chant_partition", self.ave.pk, libelle=libelle, fichier=pdf())
+        self.choeur, self.orgue = self.ave.partition_set.order_by("libelle")
+
+    def creer(self):
+        self.envoyer("recueil_perso_creer", titre="Veillée", lieu="Chapelle", date="2026-12-24", chant=[self.salve.pk, self.ave.pk], score=[self.orgue.pk])
+        return RecueilPersonnalise.objects.get()
+
+    def contenu(self, recueil):
+        return [(x.chant.titre, [p.nom for p in x.partitions_choisies]) for x in recueil.lignes()]
+
+    def test_composer(self):
+        ligne = self.lire("recueil_perso_ligne", song=self.ave.pk)
+        self.assertContains(ligne, f'value="{self.choeur.pk}" checked')
+        self.assertNotContains(ligne, f'value="{self.orgue.pk}" checked')
+        self.assertEqual(self.lire("recueil_perso_ligne", song=self.ave.pk, chant=self.ave.pk).status_code, 204)
+        self.assertContains(self.lire("recueil_perso_chercher", q="salve", chant=self.salve.pk), "déjà ajouté")
+        recueil = self.creer()
+        self.assertEqual(self.contenu(recueil), [("Salve Regina", []), ("Ave Maria", ["Orgue"])])
+        self.assertContains(self.lire("recueil_perso", recueil.pk), "Chapelle")
+        self.assertContains(self.lire("recueils"), "Veillée")
+        self.assertContains(self.lire("recueil_perso_modifier", recueil.pk), f'value="{self.orgue.pk}" checked')
+        self.envoyer("recueil_perso_modifier", recueil.pk, titre="Veillée", chant=[self.ave.pk, self.salve.pk, self.ave.pk], score=[self.choeur.pk, self.orgue.pk])
+        self.assertEqual(self.contenu(recueil), [("Ave Maria", ["Chœur", "Orgue"]), ("Salve Regina", [])])
+        self.envoyer("chant_supprimer", self.salve.pk)
+        self.assertTrue(Chant.objects.filter(pk=self.salve.pk).exists())
+        self.ave.absorber(self.salve)
+        self.assertEqual(self.contenu(recueil), [("Ave Maria", ["Chœur", "Orgue"])])
+        self.envoyer("recueil_perso_supprimer", recueil.pk)
+        self.assertFalse(RecueilPersonnalise.objects.exists())
+
+    def test_partition_personnelle_jamais_retenue(self):
+        Partition.objects.filter(pk=self.orgue.pk).update(etat=Partition.Etat.PERSONNELLE, proprietaire=self.compte("autre@exemple.org"))
+        self.assertEqual(self.contenu(self.creer()), [("Salve Regina", []), ("Ave Maria", [])])
+
+    def test_droits(self):
+        recueil = self.creer()
+        self.client.logout()
+        self.assertEqual(self.lire("recueil_perso", recueil.pk).status_code, 302)
+        self.entrer(self.compte("lecteur@exemple.org", "voir_partitions"))
+        self.assertEqual(self.lire("recueil_perso", recueil.pk).status_code, 200)
+        for nom in ("recueil_perso_modifier", "recueil_perso_supprimer"):
+            self.assertEqual(self.lire(nom, recueil.pk).status_code, 403)
+        self.assertEqual(self.lire("recueil_perso_creer").status_code, 403)
+        self.entrer(self.compte("sans@exemple.org"))
+        self.assertEqual(self.lire("recueil_perso", recueil.pk).status_code, 403)
 
 
 class RecueilTests(RepertoireBase):

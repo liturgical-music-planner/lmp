@@ -32,10 +32,10 @@ from socle.forms import Pastilles
 from socle.views import droit, formulaire, ranger, retenir, supprimer
 
 from . import export, importation
-from .forms import ChantForm, ChantFusionForm, ExportForm, ImportForm, MomentForm, PartitionForm, ProgrammePdfForm, RecueilForm, ReferenceForm, saison_de
+from .forms import ChantForm, ChantFusionForm, ExportForm, ImportForm, MomentForm, PartitionForm, ProgrammePdfForm, RecueilForm, RecueilPersonnaliseForm, ReferenceForm, saison_de
 from .langues import afficher
 from .paroles import FILE, relever
-from .models import Chant, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps, indispensables, relayer
+from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps, indispensables, relayer
 from .feuille_chants import feuille_chants
 from .livret import livret, programmes
 from .pdf import assembler, controler, feuille, pages
@@ -526,7 +526,76 @@ def recueils(request):
     groupes = sorted(groupes.items(), key=lambda g: (not g[0], simple(g[0])))  # sans catégorie en dernier
     if groupe:
         groupes = [(nom or _("Sans catégorie"), membres) for nom, membres in groupes]
-    return render(request, "repertoire/recueils.html", {"groupes": groupes, "tri": tri, "groupe": groupe})
+    perso = RecueilPersonnalise.objects.annotate(nombre=Count("chantrecueil"))
+    return render(request, "repertoire/recueils.html", {"groupes": groupes, "tri": tri, "groupe": groupe, "perso": perso})
+
+
+# Recueils personnalisés : mêmes droits que les recueils
+
+CHANTS_MAX = 500  # par recueil personnalisé
+
+
+@droit("repertoire.voir_partitions")
+def recueil_perso(request, pk):
+    objet = get_object_or_404(RecueilPersonnalise, pk=pk)
+    retenir(request)
+    return render(request, "repertoire/recueil_perso.html", {"recueil": objet, "lignes": objet.lignes(), "retour": reverse("recueils")})
+
+
+def ligne_perso(chant, choisies=None):
+    """Une ligne du formulaire. `choisies` : partitions cochées ; None pour un ajout, qui coche la principale."""
+    partitions = list(chant.partition_set.filter(etat=Partition.Etat.PUBLIEE).select_related("reference__recueil").prefetch_related("fonctions"))
+    principale = partition_commune(chant)
+    if choisies is None:
+        choisies = {principale.pk} if principale else set()
+    return {"chant": chant, "partitions": partitions, "principale": principale, "choisies": choisies}
+
+
+@droit("repertoire.gerer_repertoire")
+def recueil_perso_editer(request, pk=None):
+    objet = get_object_or_404(RecueilPersonnalise, pk=pk) if pk else RecueilPersonnalise()
+    form = RecueilPersonnaliseForm(request.POST or None, instance=objet)
+    if request.method == "POST":
+        ids = list(dict.fromkeys(n for n in map(nombre, request.POST.getlist("chant")) if n))[:CHANTS_MAX]
+        trouves = Chant.objects.in_bulk(ids)
+        cochees = {nombre(v) for v in request.POST.getlist("score")}
+        lignes = [ligne_perso(trouves[n], cochees) for n in ids if n in trouves]
+        if form.is_valid():
+            with transaction.atomic():
+                objet = form.save()
+                objet.chantrecueil_set.all().delete()
+                for ordre, x in enumerate(lignes, 1):
+                    ligne = ChantRecueil.objects.create(recueil=objet, ordre=ordre, chant=x["chant"])
+                    ligne.partitions.set([p for p in x["partitions"] if p.pk in cochees])
+            messages.success(request, _("Recueil enregistré."))
+            return redirect("recueil_perso", objet.pk)
+    else:
+        lignes = [ligne_perso(x.chant, {p.pk for p in x.partitions_choisies}) for x in objet.lignes()] if pk else []
+    retour = reverse("recueil_perso", args=[pk]) if pk else reverse("recueils")
+    return render(request, "repertoire/recueil_perso_formulaire.html", {"form": form, "lignes": lignes, "objet": objet, "retour": retour})
+
+
+@droit("repertoire.gerer_repertoire")
+def recueil_perso_supprimer(request, pk):
+    objet = get_object_or_404(RecueilPersonnalise, pk=pk)
+    return supprimer(request, objet, "recueils")
+
+
+@droit("repertoire.gerer_repertoire")
+def recueil_perso_chercher(request):
+    q = request.GET.get("q", "").strip()[:200]
+    trouves = Chant.objects.filter(archive=False).chercher(q).prefetch_related("reference_set__recueil")[:8] if q else []
+    deja = {nombre(v) for v in request.GET.getlist("chant")}
+    return render(request, "repertoire/_recueil_perso_chercher.html", {"q": q, "chants": trouves, "deja": deja})
+
+
+@droit("repertoire.gerer_repertoire")
+def recueil_perso_ligne(request):
+    """La ligne d'un chant qu'on ajoute ; rien (204) s'il y est déjà."""
+    chant = get_object_or_404(Chant, pk=nombre(request.GET.get("song")))
+    if str(chant.pk) in request.GET.getlist("chant"):
+        return HttpResponse(status=204)
+    return render(request, "repertoire/_recueil_perso_ligne.html", {"x": ligne_perso(chant)})
 
 
 @droit("repertoire.voir_partitions")

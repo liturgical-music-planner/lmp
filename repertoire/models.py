@@ -292,12 +292,19 @@ class Chant(models.Model):
                 if jumelle.premiere:
                     if r.premiere:
                         Ligne.objects.filter(partition=r.partition).update(partition=jumelle.partition)
+                        for x in ChantRecueil.objects.filter(partitions__reference=r):
+                            x.partitions.add(jumelle.partition)
                     r.delete()
                 else:
                     jumelle.delete()
         autre.partition_set.update(chant=self)
         autre.reference_set.update(chant=self)
         autre.ligne_set.update(chant=self)
+        for x in autre.chantrecueil_set.all():
+            if jumelle := self.chantrecueil_set.filter(recueil=x.recueil_id).first():
+                jumelle.partitions.add(*x.partitions.all())
+                x.delete()
+        autre.chantrecueil_set.update(chant=self)
         autre.delete()
 
 
@@ -340,6 +347,44 @@ class Recueil(models.Model):
             return 0, [(0, int(m), "") if m.isdecimal() else (1, 0, m) for m in re.findall(r"\d+|\D+", r.numero.casefold())]
 
         return sorted(self.reference_set.select_related("chant", "recueil"), key=cle)
+
+
+class RecueilPersonnalise(models.Model):
+    """Choix de chants et de partitions déjà présents, dans l'ordre voulu."""
+
+    titre = models.CharField(_("titre"), max_length=200)
+    sous_titre = models.CharField(_("sous-titre"), max_length=200, blank=True)
+    lieu = models.CharField(_("lieu"), max_length=200, blank=True)
+    date = models.DateField(_("date"), null=True, blank=True)
+
+    class Meta:
+        verbose_name = _("recueil personnalisé")
+        ordering = ["titre", "pk"]
+        default_permissions = ()
+
+    def __str__(self):
+        return self.titre
+
+    def lignes(self):
+        """Dans l'ordre, chacune avec ses `partitions_choisies` encore publiées."""
+        choisies = models.Prefetch("partitions", Partition.objects.filter(etat=Partition.Etat.PUBLIEE).select_related("reference__recueil"), "partitions_choisies")
+        return self.chantrecueil_set.select_related("chant").prefetch_related(choisies)
+
+
+class ChantRecueil(models.Model):
+    """Un chant d'un recueil personnalisé et les partitions retenues."""
+
+    journal_sans = True  # inscrit avec son recueil
+
+    recueil = models.ForeignKey(RecueilPersonnalise, models.CASCADE)
+    ordre = models.PositiveSmallIntegerField()
+    chant = models.ForeignKey("Chant", models.PROTECT)
+    partitions = models.ManyToManyField("Partition", blank=True)
+
+    class Meta:
+        ordering = ["ordre", "pk"]
+        default_permissions = ()
+        constraints = [models.UniqueConstraint(fields=["recueil", "chant"], name="chant_unique_par_recueil")]
 
 
 class Reference(models.Model):

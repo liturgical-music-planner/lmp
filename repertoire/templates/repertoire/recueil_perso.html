@@ -1,0 +1,13 @@
+{% extends "socle/base.html" %}{% load i18n socle %}
+{% block titre %}{{ recueil }}{% endblock %}
+{% block h1 %}{{ recueil }}{% endblock %}
+{% block actions %}{% if perms.repertoire.gerer_repertoire %}<a class="b oui" href="{% url 'recueil_perso_modifier' recueil.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'recueil_perso_supprimer' recueil.pk as adresse %}{% bouton_supprimer adresse demander=True %}{% endif %}{% endblock %}
+{% block contenu %}
+{% if recueil.sous_titre %}<p>{{ recueil.sous_titre }}</p>{% endif %}
+{% if recueil.lieu or recueil.date %}<p class="doux">{{ recueil.lieu }}{% if recueil.lieu and recueil.date %} · {% endif %}{{ recueil.date|date:"j F Y" }}</p>{% endif %}
+<section><h2>{% translate "Sommaire" %}</h2>
+<ol class="fiches">{% for x in lignes %}<li><b class="e">{{ forloop.counter }}</b><div class="t"><strong><a href="{% url 'chant' x.chant_id %}">{{ x.chant }}</a></strong><span>{{ x.chant.signature }}</span></div>
+<div class="actions">{% for p in x.partitions_choisies %}<a class="b" href="{% url 'partition' p.pk %}" target="_blank" rel="noopener" data-lecteur="{{ p.titre_lecteur }}" data-pages="{{ p.pages }}">{{ p.nom|default:_("Partition") }}</a>{% empty %}<span class="e at">{% translate "Sans partition" %}</span>{% endfor %}</div></li>
+{% empty %}<li class="doux">{% translate "Aucun chant pour le moment." %}</li>{% endfor %}</ol></section>
+{% include "repertoire/_lecteur.html" %}
+{% endblock %}
