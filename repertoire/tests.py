@@ -795,7 +795,7 @@ class GroupesTests(RepertoireBase):
         Chant.objects.create(titre="B", langue="Latin, Français", messe="Messe des anges")
         Chant.objects.create(titre="A", langue="Latin")
         Chant.objects.create(titre="C")
-        self.assertEqual(self.groupes("chants", group="language"), [("Français", ["B"]), ("Latin", ["A", "B"]), ("Sans langue", ["C"])])
+        self.assertEqual(self.groupes("chants", group="language"), [("Français", ["B · Messe des anges"]), ("Latin", ["A", "B · Messe des anges"]), ("Sans langue", ["C"])])
         self.assertEqual(self.groupes("chants", group="mass"), [("Messe des anges", ["B · Messe des anges"]), ("Sans messe", ["A", "C"])])
         for groupe in ("moment", "season", "book"):
             self.assertEqual(len(self.groupes("chants", group=groupe)[0][1]), 3)

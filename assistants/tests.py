@@ -462,10 +462,10 @@ class RepertoireTests(AvecMcp, RepertoireBase):
 class MesseOutilsTests(AvecMcp, RepertoireBase):
     def test_messe_saisie_rendue_et_distinguant_les_homonymes(self):
         jeton = self.jeton(self.admin("chef@exemple.org"), ecriture=True)
-        premier = self.outil(jeton, "creer_chant", titre="Kyrie", messe="Messe des anges")
+        premier = self.outil(jeton, "creer_chant", titre="Kyrie", messe="Messe des anges").json()
         self.assertIn("Kyrie · Messe des anges", str(premier))
-        self.assertIn("Kyrie · Messe du Jubilé", str(self.outil(jeton, "creer_chant", titre="Kyrie", messe="Messe du Jubilé")))
-        self.assertIn("ressemble à", str(self.outil(jeton, "creer_chant", titre="Kyrie")))
+        self.assertIn("Kyrie · Messe du Jubilé", str(self.outil(jeton, "creer_chant", titre="Kyrie", messe="Messe du Jubilé").json()))
+        self.assertIn("ressemble à", str(self.outil(jeton, "creer_chant", titre="Kyrie").json()))
         self.assertEqual(Chant.objects.count(), 2)
 
 
