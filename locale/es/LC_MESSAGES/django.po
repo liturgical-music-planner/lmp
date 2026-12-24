@@ -4812,6 +4812,7 @@ msgid "%(n)s jour différent attend votre accord."
 msgid_plural "%(n)s jours différents attendent votre accord."
 msgstr[0] "%(n)s día diferente espera su aprobación."
 msgstr[1] "%(n)s días diferentes esperan su aprobación."
+msgstr[2] "%(n)s días diferentes esperan su aprobación."
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid "Aucune différence à valider."
@@ -4824,6 +4825,7 @@ msgid_plural ""
 "%(n)s jours ne sont pas encore publiés : le calendrier de base y sert."
 msgstr[0] "%(n)s día aún no está publicado: se usa el calendario de base."
 msgstr[1] "%(n)s días aún no están publicados: se usa el calendario de base."
+msgstr[2] "%(n)s días aún no están publicados: se usa el calendario de base."
 
 #: planning/templates/planning/_calendrier_suivi.html
 #, python-format
@@ -5378,6 +5380,7 @@ msgid_plural ""
 "Décochez celles que vous avez supprimées exprès."
 msgstr[0] "%(n)s celebración del calendario de base falta aquí y se añadirá. Si la eliminó a propósito, desmárquela."
 msgstr[1] "%(n)s celebraciones del calendario de base faltan aquí y se añadirán. Desmarque las que eliminó a propósito."
+msgstr[2] "%(n)s celebraciones del calendario de base faltan aquí y se añadirán. Desmarque las que eliminó a propósito."
 
 #: planning/templates/planning/calendrier_importer.html
 #: socle/templates/socle/modele_appliquer.html
@@ -5772,6 +5775,7 @@ msgid "%(n)s service sur la période"
 msgid_plural "%(n)s services sur la période"
 msgstr[0] "%(n)s servicio en el periodo"
 msgstr[1] "%(n)s servicios en el periodo"
+msgstr[2] "%(n)s servicios en el periodo"
 
 #: planning/templates/planning/masse_affecter.html
 #: socle/templates/socle/base.html
@@ -6574,6 +6578,7 @@ msgid "%d affectation enregistrée."
 msgid_plural "%d affectations enregistrées."
 msgstr[0] "%d asignación guardada."
 msgstr[1] "%d asignaciones guardadas."
+msgstr[2] "%d asignaciones guardadas."
 
 #: planning/vues_masse.py
 #, python-format
@@ -8690,6 +8695,7 @@ msgid "%(n)s chant à exporter"
 msgid_plural "%(n)s chants à exporter"
 msgstr[0] "%(n)s canto para exportar"
 msgstr[1] "%(n)s cantos para exportar"
+msgstr[2] "%(n)s cantos para exportar"
 
 #: repertoire/templates/repertoire/import.html
 msgid "Import"
@@ -8702,6 +8708,7 @@ msgid "%(n)s chant ajouté"
 msgid_plural "%(n)s chants ajoutés"
 msgstr[0] "%(n)s canto añadido"
 msgstr[1] "%(n)s cantos añadidos"
+msgstr[2] "%(n)s cantos añadidos"
 
 #: repertoire/templates/repertoire/import.html
 msgid "Supprimer cet import"
@@ -8717,6 +8724,7 @@ msgid "%(n)s chant à ajouter"
 msgid_plural "%(n)s chants à ajouter"
 msgstr[0] "%(n)s canto por añadir"
 msgstr[1] "%(n)s cantos por añadir"
+msgstr[2] "%(n)s cantos por añadir"
 
 #: repertoire/templates/repertoire/import.html
 msgid "Un autre chant a déjà ce titre"
@@ -8738,6 +8746,7 @@ msgid "%(n)s chant déjà présent"
 msgid_plural "%(n)s chants déjà présents"
 msgstr[0] "%(n)s canto ya presente"
 msgstr[1] "%(n)s cantos ya presentes"
+msgstr[2] "%(n)s cantos ya presentes"
 
 #: repertoire/templates/repertoire/import.html
 msgid "Laissés tels quels : ni leur fiche ni leurs partitions ne changent."
@@ -8880,6 +8889,7 @@ msgid "%d chant ajouté"
 msgid_plural "%d chants ajoutés"
 msgstr[0] "%d canto añadido"
 msgstr[1] "%d cantos añadidos"
+msgstr[2] "%d cantos añadidos"
 
 #: repertoire/views.py
 msgid "Import du répertoire"
@@ -8931,6 +8941,7 @@ msgid "%d chant sera supprimé, avec ses partitions."
 msgid_plural "%d chants seront supprimés, avec leurs partitions."
 msgstr[0] "Se eliminará %d canto, con sus partituras."
 msgstr[1] "Se eliminarán %d cantos, con sus partituras."
+msgstr[2] "Se eliminarán %d cantos, con sus partituras."
 
 #: repertoire/views.py
 msgid "Chant créé."
