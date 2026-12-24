@@ -7,7 +7,7 @@ objets ont un identifiant propre au zip (« m1 », « t1 », « r1 », « c1 »)
      "moments":  [{"id", "nom", "etiquettes": [nom], "reprend": id de moment ou null}],  # dans l'ordre d'affichage
      "temps":    [{"id", "nom", "saison"}],                                             # saison : `Temps.Saison` ou ""
      "recueils": [{"id", "nom", "sigle", "pages", "fichier": "files/….pdf" ou null}],
-     "chants":   [{"id", "titre", les `Chant.CREDITS`, "cote", "langue", "paroles", "paroles_relevees", "note", "archive",
+     "chants":   [{"id", "titre", "messe", les `Chant.CREDITS`, "cote", "langue", "paroles", "paroles_relevees", "note", "archive",
                    "moments": [id], "temps": [id],
                    "references": [{"recueil": id, "nature", "numero", "premiere", "derniere"}],  # pages : entiers ou null
                    "partitions": [{"libelle", "note", "pages", "fonctions": [nom], "fichier": "files/….pdf" ou null,
@@ -82,7 +82,7 @@ def ecrire(sortie, chants):
                     fiche["pages"], fiche["fichier"] = r.recueil.pages, joindre(r.recueil.fichier)
             fiches.append({
                 "id": f"c{n}",
-                **{champ: getattr(c, champ) for champ in ("titre", *Chant.CREDITS, "cote", "langue", "paroles", "paroles_relevees", "note", "archive")},
+                **{champ: getattr(c, champ) for champ in ("titre", "messe", *Chant.CREDITS, "cote", "langue", "paroles", "paroles_relevees", "note", "archive")},
                 "moments": [moments[m.pk] for m in c.moments.all()],
                 "temps": [ids_temps[t.pk] for t in c.temps.all()],
                 "references": [

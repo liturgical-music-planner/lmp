@@ -31,6 +31,7 @@ from socle.tests import Base
 
 from . import export
 from .devine import devinettes
+from .forms import ChantForm
 from planning.noms import simple
 
 from .langues import LANGUES, PAR_NOM
@@ -138,6 +139,15 @@ class ChantTests(RepertoireBase):
         page = self.lire("chant_creer").content.decode()
         self.assertLess(page.index('value="Latin"'), page.index("<details"))
         self.assertGreater(page.index('value="Abkhaze"'), page.index("<details"))
+
+    def test_messe_dans_le_titre_la_recherche_et_les_doublons(self):
+        chant = Chant.objects.create(titre="Kyrie", messe="Messe du Jubilé 2025")
+        self.assertEqual(str(chant), "Kyrie · Messe du Jubilé 2025")
+        self.assertEqual(list(Chant.objects.chercher("kyrie jubile")), [chant])
+        for messe, attendus in (("", [chant]), ("messe du jubile 2025", [chant]), ("Messe des anges", [])):
+            self.assertEqual(list(Chant.objects.ressemblants("Kyrie", messe)), attendus, messe)
+        formulaire = ChantForm()
+        self.assertIn('<option value="Messe du Jubilé 2025">', str(formulaire["messe"]))
 
     def test_signale_un_titre_ressemblant(self):
         page = self.envoyer("chant_creer", titre="Preparez le chemin !")

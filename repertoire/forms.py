@@ -45,7 +45,7 @@ def personnes():
 class ChantForm(forms.ModelForm):
     """`bref` : création au passage, sans les textes longs, qui s'ajoutent ensuite sur la fiche."""
 
-    field_order = ["titre", "couplets", *Chant.CREDITS]
+    field_order = ["titre", "messe", "couplets", *Chant.CREDITS]
     # Coché, il montre le champ des couplets et renomme l'autre (`style.css`) ; décoché, il le vide.
     couplets = forms.MultipleChoiceField(
         label=gettext_lazy("Couplets différents du refrain pour"),
@@ -63,7 +63,7 @@ class ChantForm(forms.ModelForm):
 
     class Meta:
         model = Chant
-        fields = ["titre", *Chant.CREDITS, "cote", "langue", "moments", "temps", "paroles", "note"]
+        fields = ["titre", "messe", *Chant.CREDITS, "cote", "langue", "moments", "temps", "paroles", "note"]
         widgets = {
             **{champ: forms.TextInput({"list": "personnes"}) for champ in Chant.CREDITS[1:]},
             "moments": Pastilles,
@@ -86,6 +86,10 @@ class ChantForm(forms.ModelForm):
         attributs = self.fields["auteur"].widget.attrs
         self.fields["auteur"].widget = Suggestions("personnes", personnes())
         self.fields["auteur"].widget.attrs |= attributs
+        attributs = self.fields["messe"].widget.attrs
+        messes = Chant.objects.exclude(messe="").order_by("messe").values_list("messe", flat=True).distinct()
+        self.fields["messe"].widget = Suggestions("messes", messes)
+        self.fields["messe"].widget.attrs |= attributs
 
     def save(self, commit=True):
         if "paroles" in self.changed_data:
@@ -101,7 +105,7 @@ class ChantForm(forms.ModelForm):
 
     def ressemblants(self):
         """Fiches au titre proche, à signaler avant d'en créer une nouvelle."""
-        return list(Chant.objects.ressemblants(self.cleaned_data["titre"])[:5])
+        return list(Chant.objects.ressemblants(self.cleaned_data["titre"], self.cleaned_data["messe"])[:5])
 
 
 class ExportForm(forms.Form):

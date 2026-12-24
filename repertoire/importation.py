@@ -42,6 +42,7 @@ SCHEMA = {
     "chants": [
         dict.fromkeys(CHAMPS, str)
         | {
+            "messe": str,
             "paroles_relevees": bool,
             "archive": bool,
             "moments": [str],
@@ -108,6 +109,9 @@ def lire(archive):
         m = json.loads(texte)
         if not isinstance(m, dict) or m.get("format") != FORMAT:
             raise ValueError
+        for c in m["chants"] if isinstance(m.get("chants"), list) else []:
+            if isinstance(c, dict):  # « messe » manque aux exports d'avant ce champ
+                c.setdefault("messe", "")
         if m.get("version") != VERSION:
             raise ValidationError(_("Cet export vient d'une version plus récente de l'application : mettez d'abord celle-ci à jour."))
         if not conforme(m, SCHEMA) or len(m["chants"]) > NOMBRE_MAX:
@@ -140,20 +144,30 @@ def cle(valeurs):
     return tuple(" ".join(simple(v).split()) for v in valeurs)
 
 
+def compatibles(a, b):
+    """Une valeur vide ne contredit rien."""
+    return not a or not b or a == b
+
+
 def analyser(m):
     """Ce que l'import ajouterait, et ce qu'il reconnaît ici. Un chant déjà présent est laissé tel quel, avec tout ce qui en dépend.
 
-    Déjà présent : même titre, mêmes crédits et même cote ; ou même titre et même numéro d'un recueil, sans crédit contraire."""
-    ici = {cle(v) for v in Chant.objects.values_list(*IDENTITE)}
-    titres, numeros = {c[0] for c in ici}, {}
-    for sigle, numero, *v in Reference.objects.values_list("recueil__sigle", "numero", *(f"chant__{champ}" for champ in IDENTITE)):
-        numeros.setdefault((sigle, numero, cle(v)[0]), []).append(cle(v))
+    Déjà présent : même titre, mêmes crédits et même cote ; ou même titre et même numéro d'un recueil, sans crédit contraire.
+    Dans les deux cas, pas deux messes renseignées et différentes."""
+    ici, numeros = {}, {}
+    for messe, *v in Chant.objects.values_list("messe", *IDENTITE):
+        ici.setdefault(cle(v), []).append(cle([messe])[0])
+    titres = {c[0] for c in ici}
+    for sigle, numero, messe, *v in Reference.objects.values_list("recueil__sigle", "numero", "chant__messe", *(f"chant__{champ}" for champ in IDENTITE)):
+        numeros.setdefault((sigle, numero, cle(v)[0]), []).append((cle(v), cle([messe])[0]))
     recueils = {r["id"]: r for r in m["recueils"]}
     nouveaux, presents = [], []
     for c in m["chants"]:
         k = cle(c[champ] for champ in IDENTITE)
         memes = [autre for r in c["references"] for autre in numeros.get((recueils[r["recueil"]]["sigle"], r["numero"], k[0]), [])]
-        if k in ici or any(all(not a or not b or a == b for a, b in zip(k, autre)) for autre in memes):
+        messe = cle([c["messe"]])[0]
+        memes_messes = [x for autre, x in memes if all(map(compatibles, k, autre))] + ici.get(k, [])
+        if any(compatibles(messe, x) for x in memes_messes):
             presents.append(c)
         else:
             nouveaux.append(c | {"homonyme": k[0] in titres})
@@ -304,7 +318,7 @@ def _ajouter(archive, m, ecrits):
             recueils[fiche["id"]] = ici, bool(pdf) and feuilles is None, feuilles
 
         for c in plan["nouveaux"]:
-            chant = Chant(**{champ: c[champ] for champ in (*CHAMPS, "paroles_relevees", "archive")})
+            chant = Chant(**{champ: c[champ] for champ in (*CHAMPS, "messe", "paroles_relevees", "archive")})
             enregistrer(chant, c["titre"])
             chants.append(chant.pk)
             chant.moments.set([moments[i] for i in c["moments"]])
@@ -348,7 +362,8 @@ def empreintes(pks):
     resultat = {}
     for c in Chant.objects.filter(pk__in=pks).prefetch_related("moments", "temps", "reference_set", "partition_set__fonctions"):
         etat = [
-            [getattr(c, champ) for champ in (*IDENTITE, "langue", "note", "archive")],
+            # « messe » seulement si remplie : les empreintes des imports d'avant ce champ restent les mêmes.
+            [getattr(c, champ) for champ in (*IDENTITE, "langue", "note", "archive")] + ([c.messe] if c.messe else []),
             "" if c.paroles_relevees else c.paroles,
             sorted(x.pk for x in c.moments.all()),
             sorted(x.pk for x in c.temps.all()),

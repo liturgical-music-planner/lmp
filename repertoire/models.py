@@ -162,12 +162,15 @@ class ChantQuerySet(models.QuerySet):
         par_reference = models.Q(pk__in=references.values("chant")) if texte else models.Q()
         for mot in texte.split():
             trouve = models.Q()
-            for champ in ("titre", *Chant.CREDITS, "cote", "note"):
+            for champ in ("titre", "messe", *Chant.CREDITS, "cote", "note"):
                 trouve |= models.Q(**{f"{champ}__unaccent__icontains": mot})
             chants = chants.filter(trouve | par_reference)
         return chants
 
-    def ressemblants(self, titre):
+    def ressemblants(self, titre, messe=""):
+        """Titres proches. Deux messes renseignées et différentes : ce ne sont pas les mêmes chants."""
+        if messe:
+            self = self.filter(models.Q(messe="") | models.Q(messe__unaccent__iexact=messe))
         ecart = TrigramSimilarity(Unaccent(Lower("titre")), Unaccent(Lower(models.Value(titre))))
         return self.annotate(ressemblance=ecart).filter(ressemblance__gte=0.5).order_by("-ressemblance", "pk")
 
@@ -185,6 +188,9 @@ class Chant(models.Model):
     CREDITS = tuple(champ for role in ROLES for champ in (role, f"{role}_couplets"))
 
     titre = models.CharField(_("titre"), max_length=200)
+    messe = models.CharField(
+        _("messe"), max_length=200, blank=True, help_text=_("Facultatif : pour un chant du commun, le nom de sa messe.")
+    )
     auteur = models.CharField(_("auteur du texte"), max_length=200, blank=True)
     compositeur = models.CharField(_("compositeur"), max_length=200, blank=True)
     arrangeur = models.CharField(_("arrangeur"), max_length=200, blank=True)
@@ -221,7 +227,8 @@ class Chant(models.Model):
         ]
 
     def __str__(self):
-        return self.titre
+        """« Titre · messe » : partout où le chant est nommé, les homonymes restent distincts."""
+        return f"{self.titre} · {self.messe}" if self.messe else self.titre
 
     @property
     def credits(self):
@@ -270,7 +277,7 @@ class Chant(models.Model):
         for champ in self.ROLES:  # les couplets ne s'ajoutent pas à un refrain venu de l'autre fiche
             if getattr(self, champ):
                 setattr(autre, f"{champ}_couplets", "")
-        for champ in (*self.CREDITS, "cote", "langue", "note"):
+        for champ in ("messe", *self.CREDITS, "cote", "langue", "note"):
             setattr(self, champ, getattr(self, champ) or getattr(autre, champ))
         if autre.paroles and not self.paroles:
             self.paroles, self.paroles_relevees = autre.paroles, autre.paroles_relevees

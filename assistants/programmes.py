@@ -41,7 +41,7 @@ def voir_programme(compte, office):
         "lectures": lectures.texte if lectures else "",
         "lignes": [
             {
-                "moment": str(x.moment or ""), "libre": x.libre, "chant": x.chant_id or 0, "titre": x.chant.titre if x.chant else "",
+                "moment": str(x.moment or ""), "libre": x.libre, "chant": x.chant_id or 0, "titre": str(x.chant or ""),
                 "partition": x.partition_id or 0, "partagee": x.partagee, "texte": x.texte,
             }
             for x in lignes if x.nom_moment or x.chant or x.texte
@@ -66,7 +66,7 @@ def proposer_chants(compte, office, moment="", texte="", tout=False):
     return {
         "chants": [
             {
-                "id": c.pk, "titre": c.titre, "signature": c.signature, "du_moment": c.du_moment, "prevu_ce_jour": c.du_jour, "du_temps": c.du_temps == 2,
+                "id": c.pk, "titre": c.titre, "messe": c.messe, "signature": c.signature, "du_moment": c.du_moment, "prevu_ce_jour": c.du_jour, "du_temps": c.du_temps == 2,
                 "fois_chante": c.fois or 0, "derniere_fois": localdate(c.derniere).isoformat() if c.derniere else None,
             }
             for c in trouves[:30]
@@ -128,7 +128,7 @@ def publier_programme(compte, office, publie):
 )
 def lister_demandes_partition(compte):
     liste = Partition.objects.filter(etat=Partition.Etat.DEMANDEE).select_related("chant", "proprietaire", "reference__recueil")
-    return {"demandes": [{"id": p.pk, "chant": p.chant_id, "titre": p.chant.titre, "libelle": p.libelle, "pages": p.pages, "de": str(p.proprietaire), "fichier": p.fichier.name} for p in liste]}
+    return {"demandes": [{"id": p.pk, "chant": p.chant_id, "titre": str(p.chant), "libelle": p.libelle, "pages": p.pages, "de": str(p.proprietaire), "fichier": p.fichier.name} for p in liste]}
 
 
 @outil(

@@ -36,7 +36,7 @@ MALGRE = {"type": "boolean", "description": "Vrai : continuer même si des progr
 
 
 def _decrire(r):
-    return {"id": r.pk, "nature": r.nature, "numero": r.numero, "chant": r.chant_id, "titre": r.chant.titre, "premiere": r.premiere, "derniere": r.derniere}
+    return {"id": r.pk, "nature": r.nature, "numero": r.numero, "chant": r.chant_id, "titre": str(r.chant), "premiere": r.premiere, "derniere": r.derniere}
 
 
 @outil("Lister les recueils", "Recueils du répertoire : sigle, nombre de pages du PDF (0 : pas de PDF) et de lignes au sommaire.", droit=VOIR)

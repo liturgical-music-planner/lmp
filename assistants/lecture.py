@@ -40,7 +40,7 @@ def chercher_chants(compte, texte="", page=1):
     chants = pages.page(page).object_list if page <= pages.num_pages else []
     return {
         "total": pages.count, "page": page, "pages": pages.num_pages,
-        "chants": [{"id": c.pk, "titre": c.titre, "signature": c.signature, "references": [str(r) for r in c.reference_set.all()]} for c in chants],
+        "chants": [{"id": c.pk, "titre": c.titre, "messe": c.messe, "signature": c.signature, "references": [str(r) for r in c.reference_set.all()]} for c in chants],
     }
 
 
@@ -54,7 +54,7 @@ def chercher_chants(compte, texte="", page=1):
 def voir_chant(compte, id):
     c = Chant.objects.visibles(compte).get(pk=id)
     return {
-        "id": c.pk, "titre": c.titre, "credits": {str(role): nom for role, nom in c.credits}, "cote": c.cote, "langues": c.langue, "note": c.note, "archive": c.archive,
+        "id": c.pk, "titre": c.titre, "messe": c.messe, "credits": {str(role): nom for role, nom in c.credits}, "cote": c.cote, "langues": c.langue, "note": c.note, "archive": c.archive,
         "moments": [str(m) for m in c.moments.all()], "temps": [str(t) for t in c.temps.all()],
         "paroles": c.paroles, "paroles_a_verifier": c.paroles_relevees,
         "references": [{"recueil": r.recueil.nom, "sigle": r.recueil.sigle, "numero": r.numero} for r in c.reference_set.select_related("recueil")],

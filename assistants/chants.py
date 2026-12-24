@@ -12,6 +12,7 @@ GERER = "repertoire.gerer_repertoire"
 NOMS = {"type": "array", "maxItems": 50, "items": {"type": "string"}}
 BREF = {
     "titre": {"type": "string"},
+    "messe": {"type": "string", "maxLength": 200, "description": "Messe d'un chant du commun (Kyrie, Gloria…), pour distinguer les homonymes."},
     "auteur": {"type": "string", "description": "Auteur du texte (du refrain seul, si auteur_couplets est donné)."},
     "compositeur": {"type": "string"},
     "arrangeur": {"type": "string"},
@@ -70,7 +71,7 @@ def creer(champs, nouveau, du_lot=None):
 )
 def creer_chant(compte, nouveau=False, **champs):
     chant = creer(champs, nouveau)
-    return {"id": chant.pk, "titre": chant.titre}
+    return {"id": chant.pk, "titre": str(chant)}
 
 
 @outil(
@@ -83,7 +84,7 @@ def modifier_chant(compte, id, archive=None, **champs):
     if archive is not None:
         chant.archive = archive
     remplir(chant, champs).save()
-    return {"id": chant.pk, "titre": chant.titre, "archive": chant.archive}
+    return {"id": chant.pk, "titre": str(chant), "archive": chant.archive}
 
 
 @outil(

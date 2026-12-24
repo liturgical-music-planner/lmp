@@ -457,6 +457,16 @@ class RepertoireTests(AvecMcp, RepertoireBase):
         self.assertEqual((Reference.objects.count(), Chant.objects.count()), (0, 1))
 
 
+class MesseOutilsTests(AvecMcp, RepertoireBase):
+    def test_messe_saisie_rendue_et_distinguant_les_homonymes(self):
+        jeton = self.jeton(self.gestionnaire, ecriture=True)
+        premier = self.outil(jeton, "creer_chant", titre="Kyrie", messe="Messe des anges")
+        self.assertIn("Kyrie · Messe des anges", str(premier))
+        self.assertIn("Kyrie · Messe du Jubilé", str(self.outil(jeton, "creer_chant", titre="Kyrie", messe="Messe du Jubilé")))
+        self.assertIn("ressemble à", str(self.outil(jeton, "creer_chant", titre="Kyrie")))
+        self.assertEqual(Chant.objects.count(), 2)
+
+
 class PlanningOutilsTests(AvecMcp, AffectationBase):
     """Offices, affectations et programmes."""
 
