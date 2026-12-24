@@ -57,6 +57,9 @@ CREDIT = re.compile(
     r"|(^| )[TM]\. ?[A-ZÉ]|[–-] ?[ABC]( ?, ?[ABC])*$|^\([^)]*\)( \w{1,2})?$|♩|[=] ?\d{2}"
 )
 LANGUE = re.compile(r"(?i:fr|it|es|en|de|dt|nl|nd|la)")
+# Étiquette du néerlandais, et notation musicale lue comme du texte : « &c » (clé), « ∑ », « h . ; h . », « q q q h ».
+DECHETS = re.compile(r"\b(?:Ndl|NDL)\b|&c(?!\w)|∑|(?<![\w'’-])(?=[h ]*q(?![\w'’-])|h ?\.)(?:[hq](?![\w'’-])[ .;]*)+")
+ACCOMPAGNEMENT = re.compile(r"\W*accompagnement des (?:couplets|refrains?)\W*", re.I)
 
 
 def relever(feuilles, ocr=False, titre=""):
@@ -205,6 +208,7 @@ def utiles(lignes, h, largeur, hauteur, titre):
             or (grands and n < grands[0])  # surtitre
             or (n - 1 in grands and len(ligne) <= 6 and not re.match(r"\d|.*[.!?;,]$", texte) and not chantee(ligne, h))
             or CREDIT.search(texte)
+            or ACCOMPAGNEMENT.fullmatch(texte)
             or re.match(r"[^a-zà-ÿ]{6,} \d{1,3}( \w{1,3})?$", texte)  # « JOIE SUR TERRE 4 », titre d'un recueil
             or REPERE.fullmatch(re.sub(r"^\W+|( \w)+$", "", texte))
             or all(ACCORD.fullmatch(m.t) or REPERE.fullmatch(m.t) or not LETTRE.search(NOTES.sub("", m.t)) for m in ligne)
@@ -338,6 +342,7 @@ def composer(pages, titre=""):
                 else:
                     suite.append(list(recoller(t)))
     clore()
+    paragraphes = ["\n".join(filter(None, (" ".join(DECHETS.sub("", l).split()) for l in p.split("\n")))) for p in paragraphes]
     return "\n\n".join(p for p in paragraphes if MOT.search(p))
 
 

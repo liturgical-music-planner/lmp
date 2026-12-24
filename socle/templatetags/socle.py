@@ -28,10 +28,18 @@ def _lien_externe(rendu, jetons, i, options, env):
 
 MARKDOWN.add_render_rule("link_open", _lien_externe)
 
+# Paroles : gras et italique seulement. « 1. », « - » ou « # » restent tels qu'imprimés ; ni lien, ni image, ni HTML.
+PAROLES = MarkdownIt("zero", {"breaks": True}).enable(["emphasis", "newline", "escape"])
+
 
 @register.filter
 def markdown(texte):
     return mark_safe(MARKDOWN.render(texte or ""))
+
+
+@register.filter
+def paroles(texte):
+    return mark_safe(PAROLES.render(texte or ""))
 
 
 @register.simple_tag

@@ -644,6 +644,7 @@ summary { cursor: pointer; color: var(--doux); font-size: .875rem; padding-block
 .occupation .puce small { display: block; inline-size: fit-content; }
 @media (min-width: 64rem) { .occupation { grid-template-columns: repeat(7, 1fr); } .occupation section { min-block-size: 12rem; } }
 .texte p + p { margin-block-start: .8rem; }
+.paroles p + p { margin-block-start: .5rem; }
 .legale { max-inline-size: 70ch; }
 
 /* Composition d'un orgue : une colonne par clavier, les hauteurs alignées à droite. */

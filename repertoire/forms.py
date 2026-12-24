@@ -82,7 +82,7 @@ class ChantForm(forms.ModelForm):
         if bref:
             del self.fields["paroles"], self.fields["note"]
         if not bref:
-            self.fields["paroles"].help_text = _("Relevées dans le PDF, à relire. Depuis la fiche du chant, « Relever les paroles » recommence.")
+            self.fields["paroles"].help_text = _("Relevées dans le PDF, à relire. Depuis la fiche du chant, « Relever les paroles » recommence.") + " " + _("Mise en forme possible : **gras** et *italique*.")
         attributs = self.fields["auteur"].widget.attrs
         self.fields["auteur"].widget = Suggestions("personnes", personnes())
         self.fields["auteur"].widget.attrs |= attributs

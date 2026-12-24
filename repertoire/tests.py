@@ -555,6 +555,34 @@ class ParolesTests(RepertoireBase):
     def lire_paroles(self, fichier, **options):
         return relever(lambda: PdfReader(fichier).pages, **options)
 
+    def nettoyees(self, *lignes):
+        """Lignes de texte hors portée, telles que le relevé les rend."""
+        mots = [Mot(50 + 60 * n, 50 + 15 * y, 100 + 60 * n, 60 + 15 * y, t, 100) for y, ligne in enumerate(lignes) for n, t in enumerate(ligne.split())]
+        return composer([(600, 800, mots)])
+
+    def test_dechet_ndl(self):
+        self.assertEqual(self.nettoyees("Ndl Zing met ons mee", "NDL De morgen is daar"), "Zing met ons mee\nDe morgen is daar")
+
+    def test_dechet_clef(self):
+        self.assertEqual(self.nettoyees("Le jardin &c vermeil", "du matin calme &c"), "Le jardin vermeil\ndu matin calme")
+
+    def test_dechet_h_point(self):
+        for dechet in ("h . ; h .", "h. ; h.", "h .;h .", "h . ;", "h ."):
+            with self.subTest(dechet):
+                self.assertEqual(self.nettoyees(f"Le jardin vermeil, {dechet}", "du matin calme"), "Le jardin vermeil,\ndu matin calme")
+
+    def test_dechet_notation(self):
+        for dechet in ("q q q h", "h q h", "q", "∑ ∑", "q q h ."):
+            with self.subTest(dechet):
+                self.assertEqual(self.nettoyees(f"Le jardin {dechet} vermeil {dechet}", "du matin calme"), "Le jardin vermeil\ndu matin calme")
+
+    def test_dechet_accompagnement(self):
+        self.assertEqual(self.nettoyees("Le jardin vermeil du matin", "ACCOMPAGNEMENT DES COUPLETS ,"), "Le jardin vermeil du matin")
+
+    def test_mots_proches_des_dechets_conserves(self):
+        texte = "Ah. Oh . le chant qui monte, h qui sait\nsans accompagnement des orgues"
+        self.assertEqual(self.nettoyees(*texte.split("\n")), texte)
+
     def test_voix_a_droite(self):
         """Une ligne décrochée à droite ne compte pas pour un couplet : les couplets se suivent d'une portée à l'autre."""
         def ligne(y, x, texte):
@@ -1720,6 +1748,37 @@ class FeuilleChantsTests(ProgrammeBase):
             lu = PdfReader(BytesIO(b"".join(reponse.streaming_content)))
             self.assertEqual([(round(p.mediabox.width), round(p.mediabox.height)) for p in lu.pages], attendu, reglage)
             self.assertIn("Ave Maria", "".join(p.extract_text() for p in lu.pages))
+
+    def pages_de_la_feuille(self):
+        reponse = self.lire("programme_pdf", self.office.pk, mode="sheet")
+        return [p.extract_text() for p in PdfReader(BytesIO(b"".join(reponse.streaming_content))).pages]
+
+    def test_paroles_apres_la_couverture(self):
+        Chant.objects.filter(pk=self.ave.pk).update(paroles="**Refrain** : *ave* \\*\nseconde ligne\n\n" + "mot " * 80)
+        self.composer((self.entree, self.ave, "", ""), (self.envoi, self.ave, "", ""), publier="1")
+        self.entrer(self.maitre)
+        Instance.objects.update(feuille_chants="a4")
+        couverture, texte = self.pages_de_la_feuille()
+        self.assertNotIn("Refrain", couverture)
+        self.assertEqual((texte.count("Ave Maria"), texte.count("Refrain"), texte.count("mot")), (1, 1, 80))
+        self.assertIn("Refrain : ave *\nseconde ligne", "\n".join(" ".join(x.split()) for x in texte.splitlines()))
+        self.assertEqual(texte.count("*"), 1)  # seul l'astérisque échappé s'imprime
+        Instance.objects.update(feuille_paroles=False)
+        self.assertEqual(len(self.pages_de_la_feuille()), 1)
+
+    def test_livret_avec_paroles(self):
+        Chant.objects.filter(pk=self.ave.pk).update(paroles="\n\n".join(f"couplet{n}\n" + "la\n" * 8 + f"fin{n}" for n in range(12)))
+        self.composer((self.entree, self.ave, "", ""), publier="1")
+        self.entrer(self.maitre)
+        Instance.objects.update(feuille_chants="a5")
+        pages = self.pages_de_la_feuille()
+        self.assertGreater(len(pages), 2)
+        for n in range(12):  # aucun couplet coupé entre deux pages
+            self.assertTrue(any(f"couplet{n}\n" in p and f"fin{n}" in p for p in pages), n)
+        Instance.objects.update(feuille_chants="livret")
+        faces = self.pages_de_la_feuille()
+        self.assertEqual(len(faces), (len(pages) + 3) // 4 * 2)
+        self.assertIn("couplet0", faces[1])  # la deuxième page est au verso de la couverture, à gauche
 
 
 class LecturesTests(ProgrammeBase):

@@ -388,11 +388,11 @@ class RepertoireForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["taille_pdf", "partitions_protegees", "feuille_chants", "prevenir_brouillon"]
+        fields = ["taille_pdf", "partitions_protegees", "feuille_chants", "feuille_paroles", "prevenir_brouillon"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for nom in ("partitions_protegees", "prevenir_brouillon"):
+        for nom in ("partitions_protegees", "feuille_paroles", "prevenir_brouillon"):
             self.fields[nom].label_suffix = ""
         self.initial["garde"] = [e for e in GARDE if e not in self.instance.garde_sans]
 

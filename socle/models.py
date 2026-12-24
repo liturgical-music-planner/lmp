@@ -426,6 +426,7 @@ class Instance(models.Model):
         A5 = "a5", _("A5 portrait")
 
     feuille_chants = models.CharField(_("format de la feuille de chants"), max_length=10, choices=FeuilleChants, default=FeuilleChants.LIVRET)
+    feuille_paroles = models.BooleanField(_("imprimer les paroles sur la feuille de chants"), default=True)
     prevenir_brouillon = models.BooleanField(
         _("prévenir l'équipe quand un programme publié repasse en brouillon"),
         default=True,

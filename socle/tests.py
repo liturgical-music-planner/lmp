@@ -5207,6 +5207,15 @@ class IdentiteVisuelleTests(TestCase):
         self.assertIn('target="_blank" rel="noopener noreferrer"', markdown("[a](https://exemple.org)"))
         self.assertNotIn("target=", markdown("[a](/cookies/)"))
 
+    def test_paroles_en_markdown_sans_lien_ni_bloc(self):
+        from socle.templatetags.socle import paroles
+
+        self.assertEqual(paroles("1. **Gras** et *doux*\nsuite\n\n- fin"), "<p>1. <strong>Gras</strong> et <em>doux</em><br>\nsuite</p>\n<p>- fin</p>\n")
+        rendu = paroles("# a [b](https://exemple.org) ![c](d.png) <https://exemple.org> <script>")
+        self.assertTrue(rendu.startswith("<p># a [b]"))
+        for balise in ("<a", "<img", "<h1", "<script"):
+            self.assertNotIn(balise, rendu)
+
 
 class AdressesDestructrices(Base):
     """Toute route qui détruit : une simple visite (lien, image, préchargement) ne change rien, un envoi sans jeton CSRF est refusé."""
