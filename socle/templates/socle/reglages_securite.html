@@ -1,0 +1,6 @@
+{% extends "socle/reglages.html" %}{% load i18n %}
+{% block rubrique %}
+<section class="carte champs"><h2>{% translate "Connexion" %}</h2>
+<div>{{ form.double_auth.as_field_group }}</div>
+</section>
+{% endblock %}

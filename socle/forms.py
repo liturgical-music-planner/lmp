@@ -307,8 +307,35 @@ CONSERVATION = ["journal_debug", "journal_info", "journal_warning", "journal_cri
 
 
 class GeneralForm(forms.ModelForm):
+    """Langue et calendrier (l'ancienne page « Général », dont les autres réglages ont leur page)."""
+
     fuseau = forms.ChoiceField(label=gettext_lazy("Fuseau horaire"), help_text=Instance._meta.get_field("fuseau").help_text)
     langue_unique = forms.ChoiceField(label=gettext_lazy("Langue des offices"), help_text=Instance._meta.get_field("langue_unique").help_text)
+
+    class Meta:
+        model = Instance
+        fields = ["langue", "fuseau", "debut_semaine", "langues_offices", "langue_unique", "zone_aelf", "aelf_auto"]
+        widgets = {"debut_semaine": PastilleUnique}
+
+    def __init__(self, *args, **kwargs):
+        from planning.models import LANGUES  # module chargé à la demande
+
+        super().__init__(*args, **kwargs)
+        for case in ("langues_offices", "aelf_auto"):
+            self.fields[case].label_suffix = ""
+        self.fields["langue_unique"].choices = LANGUES.items()
+        self.fields["fuseau"].choices = [(nom, nom) for nom in fuseaux()]
+
+    def save(self):
+        if "langues_offices" in self.changed_data and self.instance.langues_offices:
+            from planning.models import TypeOffice
+
+            # Celle d'avant ce formulaire : les offices existants l'ont reçue, et n'affichent rien s'ils ont celle de leur type.
+            TypeOffice.objects.filter(langues="").update(langues=self.initial["langue_unique"])
+        return super().save()
+
+
+class PersonnesForm(forms.ModelForm):
     confirmations = forms.MultipleChoiceField(
         label=gettext_lazy("Demander confirmation avant de"),
         choices=ACTIONS.items(),
@@ -319,40 +346,57 @@ class GeneralForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["tri_personnes", "debut_semaine", "ecrire_champ", "ecrire_copie", "copie_debug", "langue", "fuseau", "langues_offices", "langue_unique", "zone_aelf", "aelf_auto", "verifier_version", "canal_versions", "double_auth", "journal_niveau", *CONSERVATION]
-        widgets = {n: PastilleUnique for n in ("tri_personnes", "debut_semaine", "ecrire_champ", "canal_versions", "double_auth", "journal_niveau")}
-        help_texts = {**{c: gettext_lazy("En jours ; 0 : ne jamais effacer.") for c in CONSERVATION}, "copie_debug": gettext_lazy("Débogage : reçoit en copie cachée les e-mails d'orgue (jamais ceux de compte : codes, liens, mot de passe). Vide : aucune.")}
+        fields = ["tri_personnes", "ecrire_champ", "ecrire_copie"]
+        widgets = {n: PastilleUnique for n in ("tri_personnes", "ecrire_champ")}
 
     def __init__(self, *args, **kwargs):
-        from planning.models import LANGUES  # module chargé à la demande
-
         super().__init__(*args, **kwargs)
-        for case in ("langues_offices", "aelf_auto", "verifier_version"):
-            self.fields[case].label_suffix = ""
-        self.fields["langue_unique"].choices = LANGUES.items()
-        self.fields["canal_versions"].choices = Instance._meta.get_field("canal_versions").choices  # sans le choix vide
-        self.initial["canal_versions"] = self.instance.canal_versions or versions.canal_installe()
         # Les deux ordres de tri : l'affichage des noms, lui, est toujours « Prénom Nom ».
         self.fields["tri_personnes"].choices = [
             (Instance.Tri.NOM, gettext_lazy("Par nom")),
             (Instance.Tri.PRENOM, gettext_lazy("Par prénom")),
         ]
-        self.fields["fuseau"].choices = [(nom, nom) for nom in fuseaux()]
         self.initial["confirmations"] = [a for a in ACTIONS if a not in self.instance.sans_confirmation]
+
+    def save(self):
+        self.instance.sans_confirmation = [a for a in ACTIONS if a not in self.cleaned_data["confirmations"]]
+        return super().save()
+
+
+class SecuriteForm(forms.ModelForm):
+    class Meta:
+        model = Instance
+        fields = ["double_auth"]
+        widgets = {"double_auth": PastilleUnique}
+
+
+class JournalForm(forms.ModelForm):
+    class Meta:
+        model = Instance
+        fields = ["journal_niveau", *CONSERVATION, "copie_debug"]
+        widgets = {"journal_niveau": PastilleUnique}
+        help_texts = {**{c: gettext_lazy("En jours ; 0 : ne jamais effacer.") for c in CONSERVATION}, "copie_debug": gettext_lazy("Débogage : reçoit en copie cachée les e-mails d'orgue (jamais ceux de compte : codes, liens, mot de passe). Vide : aucune.")}
+
+
+class VersionsForm(forms.ModelForm):
+    class Meta:
+        model = Instance
+        fields = ["verifier_version", "canal_versions"]
+        widgets = {"canal_versions": PastilleUnique}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["verifier_version"].label_suffix = ""
+        self.fields["canal_versions"].choices = Instance._meta.get_field("canal_versions").choices  # sans le choix vide
+        self.initial["canal_versions"] = self.instance.canal_versions or versions.canal_installe()
 
     def clean_canal_versions(self):
         # Pas touché : resté vide, il continue de suivre la version installée.
         return self.cleaned_data["canal_versions"] if "canal_versions" in self.changed_data else self.instance.canal_versions
 
     def save(self):
-        self.instance.sans_confirmation = [a for a in ACTIONS if a not in self.cleaned_data["confirmations"]]
         if "canal_versions" in self.changed_data:
             VersionPubliee.objects.all().delete()  # lue pour l'autre canal : la prochaine recherche n'attend pas demain
-        if "langues_offices" in self.changed_data and self.instance.langues_offices:
-            from planning.models import TypeOffice
-
-            # Celle d'avant ce formulaire : les offices existants l'ont reçue, et n'affichent rien s'ils ont celle de leur type.
-            TypeOffice.objects.filter(langues="").update(langues=self.initial["langue_unique"])
         return super().save()
 
 
@@ -654,12 +698,30 @@ class DonneesForm(forms.ModelForm):
 # Rubriques des réglages : titre, droit, formulaire.
 RUBRIQUES = {
     "identite": (gettext_lazy("Identité"), "socle.regler_identite", IdentiteForm),
-    "general": (gettext_lazy("Général"), "socle.modifier_instance", GeneralForm),
+    "general": (gettext_lazy("Langue et calendrier"), "socle.modifier_instance", GeneralForm),
+    "personnes": (gettext_lazy("Personnes et confirmations"), "socle.modifier_instance", PersonnesForm),
     "planning": (gettext_lazy("Planning"), "socle.regler_planning", PlanningForm),
     "repertoire": (gettext_lazy("Répertoire"), "socle.regler_repertoire", RepertoireForm),
     "orgues": (gettext_lazy("Orgues"), "socle.regler_orgues", OrguesForm),
     "emails": (gettext_lazy("E-mails"), "socle.modifier_instance", EmailsForm),
     "donnees": (gettext_lazy("Données personnelles"), "socle.modifier_instance", DonneesForm),
+    "securite": (gettext_lazy("Sécurité"), "socle.modifier_instance", SecuriteForm),
+    "journal": (gettext_lazy("Journal et débogage"), "socle.modifier_instance", JournalForm),
+    "versions": (gettext_lazy("Nouvelles versions"), "socle.modifier_instance", VersionsForm),
+}
+
+DESCRIPTIONS = {
+    "identite": gettext_lazy("Nom, logo, icône, menu, page de connexion et couleur."),
+    "general": gettext_lazy("Langue, fuseau horaire, début de semaine, langues des offices, lectures AELF."),
+    "personnes": gettext_lazy("Tri des noms, e-mails à plusieurs, confirmations avant d'agir."),
+    "planning": gettext_lazy("Affectations, charge, urgences, rappels et extérieurs."),
+    "repertoire": gettext_lazy("Partitions, programmes, PDF et pages de garde."),
+    "orgues": gettext_lazy("Réservations, contact et entretien des orgues."),
+    "emails": gettext_lazy("Mise en page, pied de page et textes des e-mails."),
+    "donnees": gettext_lazy("Durées de conservation, mentions légales, cookies et accords."),
+    "securite": gettext_lazy("Double authentification."),
+    "journal": gettext_lazy("Niveau et conservation du journal, copie de débogage des e-mails."),
+    "versions": gettext_lazy("Recherche de mises à jour et canal suivi."),
 }
 
 

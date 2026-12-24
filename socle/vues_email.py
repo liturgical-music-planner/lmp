@@ -11,6 +11,7 @@ from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.mail.message import sanitize_address
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.cache import never_cache
@@ -20,7 +21,7 @@ from .droits import journaliser
 from .emails import EmailBackend
 from .forms import ServeurEmailForm
 from .models import ReglageEmail
-from .views import ESSAIS_EMAIL_DUREE, ESSAIS_EMAIL_MAX, onglets_reglages
+from .views import ESSAIS_EMAIL_DUREE, ESSAIS_EMAIL_MAX
 from .vues_double_auth import MotDePasseForm
 
 DELAI = 10  # secondes : la page attend la réponse du serveur
@@ -115,5 +116,4 @@ def serveur(request):
             form.enregistrer()
             messages.success(request, _("Réglages enregistrés.") if form.reglage.hote else _("Serveur retiré : aucun e-mail ne part."))
             return redirect("reglages_serveur_email")
-    onglets = onglets_reglages(request.user, "serveur_email")
-    return render(request, "socle/serveur_email.html", {"form": form, "confirmation": confirmation, "onglets": onglets})
+    return render(request, "socle/serveur_email.html", {"form": form, "confirmation": confirmation, "retour": reverse("reglages")})

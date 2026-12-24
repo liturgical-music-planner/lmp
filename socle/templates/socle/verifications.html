@@ -1,8 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n %}
 {% block titre %}{% translate "Vue d'ensemble" %}{% endblock %}
-{% block h1 %}{% translate "Réglages" %}{% endblock %}
+{% block h1 %}{% translate "Vue d'ensemble" %}{% endblock %}
 {% block contenu %}
-<nav class="onglets" aria-label="{% translate 'Rubriques' %}">{% for nom, titre, ici in onglets %}<a href="{% url nom %}"{% if ici %} aria-current="page"{% endif %}>{{ titre }}</a>{% endfor %}</nav>
 <div class="blocs">
 <section class="carte champs"><h2>{% translate "Avertissements de sécurité et de configuration" %}</h2>
 {% for r in resultats %}<div class="message{% if r.gravite == 'erreur' %} error{% elif r.gravite == 'avertissement' %} warning{% endif %}">

@@ -27,7 +27,7 @@ from . import sauvegarde, versions
 from .droits import journaliser
 from .emails import envoyer_compte, mail_configure
 from .models import EmplacementSauvegarde, Instance, ReglageEmail, ReglageSauvegarde, Utilisateur
-from .views import ESSAIS_EMAIL_DUREE, ESSAIS_EMAIL_MAX, onglets_reglages
+from .views import ESSAIS_EMAIL_DUREE, ESSAIS_EMAIL_MAX
 
 DOCUMENTATION = f"https://docs.liturgicalmusicplanner.org/{settings.VERSION}/verifications"  # une page par clé : docs/verifications/ ; vide : aucun lien
 ERREUR, AVERTISSEMENT, INFO = "erreur", "avertissement", "info"
@@ -89,12 +89,12 @@ def _courriels(request):
     if os.environ.get("SMTP_MDP") and not settings.DEMO and ReglageEmail.objects.exists():
         yield _r("smtp-env", AVERTISSEMENT, _("Mot de passe d'e-mails encore dans le fichier .env"), _("Les variables SMTP_* ont été reprises dans les Réglages et ne servent plus. Retirez-les du fichier .env, puis lancez docker compose up -d."), "reglages_serveur_email")
     if Instance.objects.get().copie_debug:
-        yield _r("copie-debug", AVERTISSEMENT, _("Copie de débogage des e-mails active"), _("Une adresse reçoit en copie cachée les e-mails d'orgue. Videz le réglage une fois le problème résolu."), "reglages_general")
+        yield _r("copie-debug", AVERTISSEMENT, _("Copie de débogage des e-mails active"), _("Une adresse reçoit en copie cachée les e-mails d'orgue. Videz le réglage une fois le problème résolu."), "reglages_journal")
 
 
 def _comptes(request):
     if Instance.objects.get().double_auth == "personne":
-        yield _r("double-auth-facultative", AVERTISSEMENT, _("Double authentification non obligatoire"), _("Exigez-la au moins des administrateurs."), "reglages_general")
+        yield _r("double-auth-facultative", AVERTISSEMENT, _("Double authentification non obligatoire"), _("Exigez-la au moins des administrateurs."), "reglages_securite")
     admins = Utilisateur.objects.filter(is_superuser=True, is_active=True)
     sans = admins.exclude(second_facteur__secret__gt="").count()
     if sans:
@@ -165,8 +165,7 @@ def administrateur(vue):
 @never_cache
 @administrateur
 def page(request):
-    onglets = onglets_reglages(request.user, "verifications")
-    return render(request, "socle/verifications.html", {"onglets": onglets, "resultats": controler(request), "version": versions.etat()})
+    return render(request, "socle/verifications.html", {"retour": reverse("reglages"), "resultats": controler(request), "version": versions.etat()})
 
 
 @require_POST

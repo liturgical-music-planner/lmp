@@ -12,7 +12,7 @@ from . import vues_sauvegarde as svg
 from .forms import RUBRIQUES
 
 # Rubriques des réglages dont l'adresse (en anglais) diffère de la clé interne.
-SLUGS = {"identite": "branding", "repertoire": "songs", "orgues": "organs", "donnees": "data"}
+SLUGS = {"identite": "branding", "repertoire": "songs", "orgues": "organs", "donnees": "data", "personnes": "people", "securite": "security", "journal": "logging"}
 
 # Même chose pour les modèles d'e-mail.
 EMAILS = {f"orgue_{fr}": f"organ-{en}" for fr, en in (("recue", "received"), ("acceptee", "accepted"), ("reduite", "shortened"), ("deplacee", "moved"), ("annulee", "cancelled"), ("refusee", "refused"))}

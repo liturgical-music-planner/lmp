@@ -503,6 +503,14 @@ document.querySelectorAll("[data-annuaire]").forEach(f => {
   types.forEach(c => c.addEventListener("change", () => { tous.checked = !types.some(t => t.checked); f.requestSubmit(); }));
 });
 
+// Réglage trouvé par la recherche : déplie ce qui le cache et y place le clavier.
+const vise = location.hash.startsWith("#id_") && document.getElementById(location.hash.slice(1));
+if (vise) {
+  for (let d = vise.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+  (vise.matches("input, select, textarea") ? vise : vise.querySelector("input"))?.focus();
+  vise.scrollIntoView({ block: "center" });
+}
+
 // data-imprimer : ouvre la boîte d'impression. data-menu : réduit ou agrandit le menu (état gardé dans un cookie).
 document.addEventListener("click", e => {
   if (e.target.closest("[data-imprimer]")) print();

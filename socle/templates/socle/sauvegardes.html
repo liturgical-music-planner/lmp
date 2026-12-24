@@ -1,8 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n socle %}
 {% block titre %}{% translate "Sauvegardes" %}{% endblock %}
-{% block h1 %}{% translate "Réglages" %}{% endblock %}
+{% block h1 %}{% translate "Sauvegardes" %}{% endblock %}
 {% block contenu %}
-<nav class="onglets" aria-label="{% translate 'Rubriques' %}">{% for nom, titre, ici in onglets %}<a href="{% url nom %}"{% if ici %} aria-current="page"{% endif %}>{{ titre }}</a>{% endfor %}</nav>
 <div class="blocs">
 {% if en_cours %}<p class="message" role="status">{% translate "Une sauvegarde est en cours : actualisez la page dans un instant." %}</p>{% endif %}
 {% if suspension %}<section class="carte champs"><h2>{% translate "Envois suspendus" %}</h2>

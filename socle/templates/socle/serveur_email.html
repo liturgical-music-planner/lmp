@@ -1,10 +1,8 @@
 {% extends "socle/base.html" %}{% load i18n %}
 {% block titre %}{% translate "Serveur d'e-mails" %}{% endblock %}
-{% block h1 %}{% translate "Réglages" %}{% endblock %}
+{% block h1 %}{% translate "Serveur d'e-mails" %}{% endblock %}
 {% block contenu %}
-<nav class="onglets" aria-label="{% translate 'Rubriques' %}">{% for nom, titre, ici in onglets %}<a href="{% url nom %}"{% if ici %} aria-current="page"{% endif %}>{{ titre }}</a>{% endfor %}</nav>
 <form class="carte champs" method="post">{% csrf_token %}
-<h2>{% translate "Serveur d'e-mails" %}</h2>
 <p class="doux">{% translate "Liens d'accès, mots de passe oubliés et avis partent par ce serveur. Les essais utilisent la saisie en cours, sans l'enregistrer : un mot de passe tapé doit être ressaisi pour l'enregistrer ensuite." %}</p>
 {% if form.reglage.illisible %}<p class="message error" role="status">{% translate "Le mot de passe enregistré est illisible : ressaisissez-le." %}</p>{% endif %}
 {{ form.as_div }}

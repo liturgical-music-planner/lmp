@@ -118,7 +118,7 @@ class ProtocoleTests(AvecMcp):
                 self.assertEqual(self.client.get("/mcp").status_code, 405 if visible else 404)
                 self.assertEqual(self.client.get(reverse("reglages_experimental")).status_code, attendu)
                 self.assertEqual(self.client.get(reverse("ressource_mcp")).status_code, attendu)
-                self.assertEqual("Fonctionnalités expérimentales" in self.client.get(reverse("reglages_general")).content.decode(), visible)
+                self.assertEqual("Fonctionnalités expérimentales" in self.client.get(reverse("reglages")).content.decode(), visible)
 
     def test_eteint_par_defaut(self):
         champs = {n: Instance._meta.get_field(n).default for n in ("mcp", "mcp_ecriture")}
@@ -680,7 +680,7 @@ class ReglagesTests(AvecMcp):
     def test_administrateurs_seuls(self):
         ana = self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
         self.assertEqual(self.client.post(reverse("reglages_experimental"), {"mcp": "on"}).status_code, 403)
-        self.assertNotContains(self.client.get(reverse("reglages_general")), "Fonctionnalités expérimentales")
+        self.assertNotContains(self.client.get(reverse("reglages")), "Fonctionnalités expérimentales")
         ana.is_superuser = True
         ana.save()
         page = self.client.get(reverse("reglages_experimental"))

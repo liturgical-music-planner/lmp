@@ -1,7 +1,7 @@
 {% load i18n socle %}<section class="carte champs"><h2>{% translate "Version de l'application" %}</h2>
 <p>{% translate "Version installée :" %} <strong>{{ version.actuelle|default:"?" }}</strong></p>
-{% if not version.active %}<p>{% translate "La recherche de nouvelles versions est désactivée." %} <a href="{% url 'reglages_general' %}">{% translate "Réglages généraux" %}</a></p>
-{% else %}<p>{% translate "Canal suivi :" %} <strong>{{ version.canal }}</strong> · <a href="{% url 'reglages_general' %}">{% translate "Changer" %}</a></p>
+{% if not version.active %}<p>{% translate "La recherche de nouvelles versions est désactivée." %} <a href="{% url 'reglages_versions' %}">{% translate "Réglages des versions" %}</a></p>
+{% else %}<p>{% translate "Canal suivi :" %} <strong>{{ version.canal }}</strong> · <a href="{% url 'reglages_versions' %}">{% translate "Changer" %}</a></p>
 {% if version.disponible %}<p class="message"><strong>{% translate "Version disponible :" %} {{ version.disponible }}</strong></p>
 {% if version.suivi.nouveautes %}<details><summary>{% translate "Nouveautés" %}</summary><div class="legale">{{ version.suivi.nouveautes|markdown }}</div></details>{% endif %}
 <p>{% lien_externe version.page _("Page de cette version") %}</p>

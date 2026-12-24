@@ -24,7 +24,6 @@ from .chiffrement import chiffrer
 from .droits import journaliser
 from .models import EmplacementSauvegarde, Journal, ReglageSauvegarde
 from .templatetags.socle import lien_externe
-from .views import onglets_reglages
 from .vues_double_auth import MotDePasseForm
 
 ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # sans i, l, o, 0, 1 : la phrase se recopie à la main
@@ -392,7 +391,9 @@ def administrateur(vue):
 
 
 def page(request, gabarit, **contexte):
-    contexte |= {"onglets": onglets_reglages(request.user, "sauvegardes"), "documentation": DOCUMENTATION}
+    contexte["documentation"] = DOCUMENTATION
+    if gabarit != "sauvegardes_etape":  # les étapes ont « Annuler », et `retour` y porte l'adresse à déclarer chez Google
+        contexte["retour"] = reverse("reglages" if gabarit == "sauvegardes" else "reglages_sauvegardes")
     return render(request, f"socle/{gabarit}.html", contexte)
 
 

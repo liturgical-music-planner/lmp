@@ -1,10 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n %}
-{% block titre %}{% translate "Réglages" %}{% endblock %}
-{% block h1 %}{% translate "Réglages" %}{% endblock %}
+{% block titre %}{{ titre }}{% endblock %}
 {% block contenu %}
-{% if instance.copie_debug %}<p class="message warning" role="status">{% translate "Débogage : les e-mails d'orgue sont aussi envoyés en copie cachée à une adresse (Réglages, Général)." %}</p>{% endif %}
-{% if onglets|length > 1 %}<nav class="onglets" aria-label="{% translate 'Rubriques' %}">{% for nom, titre, ici in onglets %}<a href="{% url nom %}"{% if ici %} aria-current="page"{% endif %}>{{ titre }}</a>{% endfor %}</nav>{% endif %}
-{% if rappel_donnees %}<p class="message" role="status">{% translate "Données personnelles : aucun effacement automatique n'est activé. Vérifiez les durées de conservation, en particulier celle des anciens offices (24 mois proposés)." %} <a href="{% url 'reglages_donnees' %}">{% translate "Voir les durées" %}</a></p>{% endif %}
+{% include "socle/_reglages_alertes.html" %}
 <form class="blocs" method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.non_field_errors }}
 {% block rubrique %}{% endblock %}
 <div class="actions"><button class="b plein">{% translate "Enregistrer" %}</button></div>

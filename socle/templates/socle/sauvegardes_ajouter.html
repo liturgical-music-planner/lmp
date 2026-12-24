@@ -1,8 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n %}
 {% block titre %}{% translate "Sauvegardes" %}{% endblock %}
-{% block h1 %}{% translate "Réglages" %}{% endblock %}
+{% block h1 %}{% translate "Sauvegardes" %}{% endblock %}
 {% block contenu %}
-<nav class="onglets" aria-label="{% translate 'Rubriques' %}">{% for nom, titre, ici in onglets %}<a href="{% url nom %}"{% if ici %} aria-current="page"{% endif %}>{{ titre }}</a>{% endfor %}</nav>
 <h2>{% if numero %}{% blocktranslate %}Étape {{ numero }} sur 3 :{% endblocktranslate %} {% endif %}{% translate "Où déposer les sauvegardes ?" %}</h2>
 {% if numero %}<p>{% translate "Vous choisissez un emplacement, l'application vérifie qu'elle peut y écrire, puis vous définissez la phrase secrète qui protège les sauvegardes. Prévoyez un endroit hors du serveur où la noter." %}</p>{% endif %}
 <ul class="fiches">{% for mode, nom, texte in modes %}<li><div class="t"><strong>{{ nom }}</strong><span>{{ texte }}</span></div>

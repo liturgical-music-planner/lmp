@@ -1,8 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n socle %}
 {% block titre %}{% translate "Sauvegardes" %}{% endblock %}
-{% block h1 %}{% translate "Réglages" %}{% endblock %}
+{% block h1 %}{% translate "Sauvegardes" %}{% endblock %}
 {% block contenu %}
-<nav class="onglets" aria-label="{% translate 'Rubriques' %}">{% for nom, titre, ici in onglets %}<a href="{% url nom %}"{% if ici %} aria-current="page"{% endif %}>{{ titre }}</a>{% endfor %}</nav>
 <form class="carte champs" method="post">{% csrf_token %}
 <h2>{% if numero %}{% blocktranslate %}Étape {{ numero }} sur 3 :{% endblocktranslate %} {% endif %}{{ titre_etape }}</h2>
 {% if texte %}<p>{{ texte }}</p>

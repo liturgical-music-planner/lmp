@@ -649,6 +649,14 @@ summary { cursor: pointer; color: var(--doux); font-size: .875rem; padding-block
 
 /* Composition d'un orgue : une colonne par clavier, les hauteurs alignées à droite. */
 .composition { margin-block: 1rem; }
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: 1rem; margin-block-start: 1rem; }
+.themes .carte { display: block; block-size: 100%; color: var(--encre); }
+.themes .carte:hover { border-color: var(--lien); }
+.recherche-reglages { margin-block-end: 1rem; }
+.recherche-reglages input { flex: 1 1 14rem; max-inline-size: 30rem; }
+.resultats li { padding-block: .35rem; }
+.champs > div { scroll-margin-block: 6rem; }
+.champs > div:has(:target) { outline: 2px solid var(--lien); outline-offset: 4px; border-radius: .4rem; }
 details.carte { padding-block: .4rem; }
 details.carte[open] { padding-block-end: 1rem; }
 details.carte > summary { color: var(--encre); }

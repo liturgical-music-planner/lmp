@@ -1,0 +1,2 @@
+{% load i18n %}{% if instance.copie_debug %}<p class="message warning" role="status">{% translate "Débogage : les e-mails d'orgue sont aussi envoyés en copie cachée à une adresse (Réglages, Journal et débogage)." %}</p>{% endif %}
+{% if rappel_donnees %}<p class="message" role="status">{% translate "Données personnelles : aucun effacement automatique n'est activé. Vérifiez les durées de conservation, en particulier celle des anciens offices (24 mois proposés)." %} <a href="{% url 'reglages_donnees' %}">{% translate "Voir les durées" %}</a></p>{% endif %}

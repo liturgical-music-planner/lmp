@@ -24,14 +24,14 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from .double_auth import ChangementForm, ChoixForm
-from .annuaire import fiches as annuaire_fiches, rechercher
+from .annuaire import fiches as annuaire_fiches, rechercher, sans
 from .droits import catalogue, code, dernier_administrateur, ecarts, journaliser, par_categorie, peut_gerer
 from .emails import MODELES, apercu, composer, envoyer_compte, envoyer_message, exemple, mail_configure
 from . import debit, depart, donnees, export, versions
-from .forms import RUBRIQUES, DroitsForm, EmailsForm, ImageForm, ModeleForm, NomPrenomForm, OubliForm, ProfilForm, UtilisateurForm, effacer_logo
+from .forms import DESCRIPTIONS, RUBRIQUES, DroitsForm, EmailsForm, ImageForm, ModeleForm, NomPrenomForm, OubliForm, ProfilForm, ServeurEmailForm, UtilisateurForm, effacer_logo
 from .liens import chemin_acces, generateur
 from .langues import langue_de, plus_tard
-from .models import ImageMediatheque, Instance, Journal, Lieu, SecondFacteur, Utilisateur, trier
+from .models import ImageMediatheque, Instance, Journal, Lieu, ReglageEmail, SecondFacteur, Utilisateur, trier
 
 
 def droit(nom):
@@ -491,23 +491,75 @@ def journal(request):
 # Réglages
 
 
-def onglets_reglages(utilisateur, ici):
-    onglets = [(f"reglages_{cle}", titre, cle == ici) for cle, (titre, droit, _f) in RUBRIQUES.items() if utilisateur.has_perm(droit)]
+def cartes_reglages(utilisateur):
+    """[(nom d'adresse, titre, description)] des pages de réglages permises."""
+    cartes = [(f"reglages_{cle}", titre, DESCRIPTIONS[cle]) for cle, (titre, droit, _f) in RUBRIQUES.items() if utilisateur.has_perm(droit)]
     if utilisateur.is_superuser:
-        onglets.insert(0, ("reglages_verifications", _("Vue d'ensemble"), ici == "verifications"))
-        onglets.append(("reglages_serveur_email", _("Serveur d'e-mails"), ici == "serveur_email"))
-        onglets.append(("reglages_sauvegardes", _("Sauvegardes"), ici == "sauvegardes"))
+        cartes.insert(0, ("reglages_verifications", _("Vue d'ensemble"), _("Avertissements de sécurité, versions et essai des envois.")))
+        cartes.append(("reglages_serveur_email", _("Serveur d'e-mails"), _("Hôte, expéditeur, essai de connexion et d'envoi.")))
+        cartes.append(("reglages_sauvegardes", _("Sauvegardes"), _("Emplacements, fréquence, phrase secrète et restauration.")))
         if versions.experimental():
-            onglets.append(("reglages_experimental", _("Fonctionnalités expérimentales"), ici == "experimental"))
-    return onglets
+            cartes.append(("reglages_experimental", _("Fonctionnalités expérimentales"), _("Connecteur pour assistants (MCP).")))
+    return cartes
+
+
+def _formulaire(rubrique, utilisateur, *args):
+    form = RUBRIQUES[rubrique][2](*args, instance=Instance.objects.get())
+    _sans_html(form, utilisateur)
+    return form
+
+
+def _libelles(form):
+    """(champ, libellé) : les libellés répétés d'un e-mail ou d'un lien sont précisés."""
+    for nom, champ in form.fields.items():
+        genre, _sep, cle = nom.partition("_")
+        if genre in ("sujet", "texte", "envoi", "confirmation") and cle in MODELES:
+            yield nom, f"{MODELES[cle][0]} : {champ.label}"
+        elif genre == "etat":
+            yield nom, f"{_('Couleur selon la demande')} : {champ.label}"
+        elif genre == "lien":
+            rang, _sep, partie = cle.partition("_")
+            yield nom, f"{_('Lien du pied de page')} {int(rang) + 1} : {champ.label}"
+        else:
+            yield nom, str(champ.label)
+
+
+def chercher_reglages(utilisateur, q):
+    """[(libellé, page, adresse)] : les pages et les champs permis dont le libellé contient chaque mot de la recherche."""
+    mots = sans(q).split()
+    if not mots:
+        return []
+    trouves = []
+    for nom, titre, description in cartes_reglages(utilisateur):
+        url, cle = reverse(nom), nom.removeprefix("reglages_")
+        if all(m in sans(f"{titre} {description}") for m in mots):
+            trouves.append((titre, "", url))
+        if cle in RUBRIQUES:
+            champs = _libelles(_formulaire(cle, utilisateur))
+        elif cle == "serveur_email":
+            champs = _libelles(ServeurEmailForm(reglage=ReglageEmail.objects.first() or ReglageEmail()))
+        else:
+            continue
+        trouves += [(libelle, titre, f"{url}#id_{champ}") for champ, libelle in champs if all(m in sans(f"{libelle} {titre}") for m in mots)]
+    return trouves
+
+
+def _rappel_donnees(utilisateur, instance):
+    # Rappel au nouvel administrateur, tant qu'il n'a rien activé ni réglé.
+    return utilisateur.has_perm("socle.modifier_instance") and not instance.apercu_valide_le and not instance.durees_donnees
 
 
 def reglages(request, rubrique=None):
-    """Un droit par rubrique ; sans rubrique demandée, le premier onglet permis."""
-    if not rubrique and request.user.is_superuser:
-        return redirect("reglages_verifications")
+    """Un droit par rubrique ; sans rubrique demandée, l'accueil des réglages."""
     permises = {cle: titre for cle, (titre, droit, _f) in RUBRIQUES.items() if request.user.has_perm(droit)}
-    rubrique = rubrique or next(iter(permises), None)
+    if not rubrique:
+        if not permises and not request.user.is_superuser:
+            raise PermissionDenied
+        q = request.GET.get("q", "").strip()[:100]
+        return render(request, "socle/reglages_accueil.html", {
+            "cartes": cartes_reglages(request.user), "q": q, "trouves": chercher_reglages(request.user, q),
+            "rappel_donnees": _rappel_donnees(request.user, Instance.objects.get()),
+        })
     if rubrique not in permises:
         raise PermissionDenied
     form = RUBRIQUES[rubrique][2](request.POST or None, request.FILES or None, instance=Instance.objects.get())
@@ -530,11 +582,9 @@ def reglages(request, rubrique=None):
             for texte in versions.avis(canal):
                 messages.warning(request, texte)
         return redirect(f"reglages_{rubrique}")
-    onglets = onglets_reglages(request.user, rubrique)
     extra = {"apercu": donnees.apercu(form.instance), "a_valider": donnees.a_valider(form.instance)} if rubrique == "donnees" else {}
-    # Rappel au nouvel administrateur, tant qu'il n'a rien activé ni réglé.
-    rappel = request.user.has_perm("socle.modifier_instance") and not form.instance.apercu_valide_le and not form.instance.durees_donnees
-    return render(request, f"socle/reglages_{rubrique}.html", {"form": form, "onglets": onglets, "rappel_donnees": rappel} | extra)
+    contexte = {"form": form, "titre": permises[rubrique], "retour": reverse("reglages"), "rappel_donnees": _rappel_donnees(request.user, form.instance)}
+    return render(request, f"socle/reglages_{rubrique}.html", contexte | extra)
 
 
 @require_POST

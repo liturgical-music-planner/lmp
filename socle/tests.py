@@ -68,6 +68,7 @@ from .emails import ETATS, MODELES, apercu, composer, envoyer, envoyer_compte, l
 from django.core.mail.backends import smtp
 
 from .forms import RUBRIQUES, ProfilForm, ServeurEmailForm, UtilisateurForm
+from .views import chercher_reglages
 from . import double_auth as da
 from .double_auth import ChoixForm
 from .droits import catalogue, dernier_administrateur, droits, peut_gerer, titulaires
@@ -521,7 +522,7 @@ class PagesTests(Base):
     def test_ordre_des_personnes_sans_exemple(self):
         call_command("create_admin", "chef@exemple.org", "--first-name=Chef", "--last-name=Test", stdout=mock.Mock())
         self.entrer(Utilisateur.objects.get(email="chef@exemple.org"))
-        page = self.client.get(reverse("reglages_general"))
+        page = self.client.get(reverse("reglages_personnes"))
         self.assertContains(page, "Par prénom")
         self.assertNotContains(page, "Anne Petit")
 
@@ -600,6 +601,38 @@ class ReglagesTests(Base):
                 with self.subTest(f"{cle}.{nom}"):
                     self.assertContains(page, f'name="{nom}"')
 
+    def test_accueil_et_recherche(self):
+        call_command("create_admin", "chef@exemple.org", "--first-name=Chef", "--last-name=Test", stdout=mock.Mock())
+        self.entrer(Utilisateur.objects.get(email="chef@exemple.org"))
+        page = self.client.get(reverse("reglages"))
+        for cle in RUBRIQUES:
+            self.assertContains(page, reverse(f"reglages_{cle}"))
+        self.assertContains(page, reverse("reglages_sauvegardes"))
+        # Sans accents ni majuscules, et chaque résultat mène à une ancre présente sur sa page.
+        self.assertContains(self.client.get(reverse("reglages"), {"q": "FUSEAU horaire"}), reverse("reglages_general") + "#id_fuseau")
+        self.assertContains(self.client.get(reverse("reglages"), {"q": "securite"}), reverse("reglages_securite"))
+        self.assertContains(self.client.get(reverse("reglages"), {"q": "zzz"}), "Aucun réglage trouvé")
+        adresses = {u for lettre in "aeiou" for _l, _p, u in chercher_reglages(Utilisateur.objects.get(email="chef@exemple.org"), lettre) if "#" in u}
+        pages = {}
+        for adresse in adresses:
+            url, ancre = adresse.split("#")
+            pages[url] = pages.get(url) or self.client.get(url).content.decode()
+            with self.subTest(adresse):
+                self.assertIn(f'id="{ancre}"', pages[url])
+
+    def test_recherche_limitee_aux_droits(self):
+        ana = self.compte("ana@exemple.org", "regler_identite")
+        self.assertEqual(chercher_reglages(ana, "fuseau"), [])
+        self.assertEqual(chercher_reglages(ana, "expéditeur"), [])
+        self.assertTrue(chercher_reglages(ana, "logo"))
+        self.assertTrue(all(u.startswith(reverse("reglages_identite")) for _l, _p, u in chercher_reglages(ana, "o")))
+
+    def test_une_page_n_efface_pas_les_autres(self):
+        Instance.objects.update(sans_confirmation=["retirer_logo"], copie_debug="d@exemple.org", journal_info=9, fuseau="America/Toronto")
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        self.client.post(reverse("reglages_general"), {"langue": "fr", "debut_semaine": 6, "langue_unique": "FR", "zone_aelf": "france"})
+        self.assertEqual(Instance.objects.values_list("debut_semaine", "sans_confirmation", "copie_debug", "journal_info", "fuseau").get(), (6, ["retirer_logo"], "d@exemple.org", 9, "America/Toronto"))
+
     def test_un_droit_par_rubrique(self):
         self.entrer(self.compte("ana@exemple.org", "regler_identite"))
         page = self.client.get(reverse("accueil"))
@@ -628,7 +661,7 @@ class ReglagesTests(Base):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance", "gerer_lieux"))
         lieu = Lieu.objects.create(nom="Chapelle")
         self.assertContains(self.client.get(reverse("lieux")), "data-fenetre")
-        self.client.post(reverse("reglages_general"), {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "langue_unique": "FR", "zone_aelf": "france", "langue": "fr", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": ["retirer_logo"]})
+        self.client.post(reverse("reglages_personnes"), {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "langue_unique": "FR", "zone_aelf": "france", "langue": "fr", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": ["retirer_logo"]})
         self.assertNotIn("retirer_logo", Instance.objects.get().sans_confirmation)
         page = self.client.get(reverse("lieux"))
         self.assertNotContains(page, "data-fenetre")
@@ -2124,14 +2157,14 @@ class DurcissementTests(Base):
     def test_reglage_d_obligation_reserve_aux_administrateurs(self):
         champs = {"tri_personnes": "prenom", "debut_semaine": 6, "ecrire_champ": "to", "langue_unique": "FR", "zone_aelf": "france", "langue": "fr", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "confirmations": []}
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
-        page = self.client.get(reverse("reglages_general"))
+        page = self.client.get(reverse("reglages_securite"))
         self.assertContains(page, "Seul un administrateur peut changer ce réglage")
-        self.client.post(reverse("reglages_general"), champs | {"double_auth": "tous"})
+        self.client.post(reverse("reglages_securite"), champs | {"double_auth": "tous"})
         self.assertEqual(Instance.objects.get().double_auth, "personne")
         admin = self.compte("chef@exemple.org")
         Utilisateur.objects.filter(pk=admin.pk).update(is_superuser=True)
         self.entrer(admin)
-        self.client.post(reverse("reglages_general"), champs | {"double_auth": "tous", "fuseau": "Europe/Paris"})
+        self.client.post(reverse("reglages_securite"), champs | {"double_auth": "tous", "fuseau": "Europe/Paris"})
         self.assertEqual(Instance.objects.get().double_auth, "tous")
 
 
@@ -2173,16 +2206,16 @@ class LotF2Tests(Base):
     def test_copie_de_debogage_reservee_a_son_droit(self):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
         champs = {"tri_personnes": "nom", "debut_semaine": 0, "ecrire_champ": "to", "langue_unique": "FR", "zone_aelf": "france", "langue": "fr", "double_auth": "personne", "journal_niveau": 20, "journal_debug": 1, "journal_info": 2, "journal_warning": 3, "journal_critical": 0, "copie_debug": "debug@exemple.org"}
-        self.client.post(reverse("reglages_general"), champs)
+        self.client.post(reverse("reglages_journal"), champs)
         self.assertEqual(Instance.objects.get().copie_debug, "")
         self.entrer(self.compte("bob@exemple.org", "modifier_instance", "regler_copie_debug"))
-        self.client.post(reverse("reglages_general"), champs)
+        self.client.post(reverse("reglages_journal"), champs)
         self.assertEqual(Instance.objects.get().copie_debug, "debug@exemple.org")
         self.assertTrue(Journal.objects.filter(action="Copie de débogage modifiée", detail="debug@exemple.org").exists())
-        page = self.client.get(reverse("reglages_general"))
+        page = self.client.get(reverse("reglages_journal"))
         self.assertContains(page, "copie cachée")  # bandeau visible
         self.assertContains(page, "Copie de débogage des e-mails d")
-        self.assertContains(page, "Copie des messages « Écrire à »")
+        self.assertContains(self.client.get(reverse("reglages_personnes")), "Copie des messages « Écrire à »")
 
     @avec_mail()
     def test_actions_d_email(self):
@@ -4745,11 +4778,10 @@ class VerificationsTests(Base):
     def cles(self, **entetes):
         return {r["cle"] for r in self.client.get(reverse("reglages_verifications"), **entetes).context["resultats"]}
 
-    def test_premier_onglet_des_administrateurs(self):
+    def test_premiere_carte_des_administrateurs(self):
         self.entrer(self.admin)
-        page = self.client.get(reverse("reglages"), follow=True)
-        self.assertRedirects(page, reverse("reglages_verifications"))
-        self.assertEqual(page.context["onglets"][0][0], "reglages_verifications")
+        page = self.client.get(reverse("reglages"))
+        self.assertEqual(page.context["cartes"][0][0], "reglages_verifications")
 
     def test_reserve_aux_administrateurs(self):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
@@ -5582,7 +5614,7 @@ class VersionsTests(Base):
 
     def test_changer_de_canal(self):
         self.page()
-        url = reverse("reglages_general")
+        url = reverse("reglages_versions")
 
         def regler(**champs):
             form = self.client.get(url).context["form"]
@@ -5683,7 +5715,7 @@ class VersionsTests(Base):
 
     def test_reglage_reserve_aux_administrateurs(self):
         self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
-        form = self.client.get(reverse("reglages_general")).context["form"]
+        form = self.client.get(reverse("reglages_versions")).context["form"]
         self.assertTrue(form.fields["verifier_version"].disabled)
         self.assertTrue(form.fields["canal_versions"].disabled)
         self.assertTrue(form.initial["verifier_version"])
