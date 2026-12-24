@@ -80,7 +80,7 @@ Réglages : un accueil rangé par thèmes, avec une recherche, et des pages cour
 
 Recueils personnalisés : un choix de chants et de partitions déjà au répertoire, dans l'ordre voulu, avec sommaire, page de garde modifiable et PDF simple ou prêt pour impression.
 
-PDF : en-tête des programmes modifiable, et programmes d'une période (un an au plus) réunis en un seul PDF.
+PDF : en-tête des programmes compact (date, lieu et langues sur une ligne) et modifiable, programmes d'une période (un an au plus) réunis en un seul PDF. Seul un programme publié et non vide, d'un office publié, s'exporte.
 
 Répertoire : champ facultatif « Messe » pour distinguer les chants de même titre ; liste des chants groupée (messe, moment, temps liturgique, recueil ou langue) ; recueils avec catégorie, tri et groupe.
 

@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 14:36+0100\n"
+"POT-Creation-Date: 2026-12-24 15:43+0100\n"
 "Language-Team: it\n"
 "Language: it\n"
 "MIME-Version: 1.0\n"
@@ -4303,6 +4303,7 @@ msgid "En résumé"
 msgstr "In sintesi"
 
 #: planning/models.py planning/templates/planning/lectures.html
+#: repertoire/templates/repertoire/chant.html
 msgid "Messe"
 msgstr "Messa"
 
@@ -10224,12 +10225,12 @@ msgstr "Ciò che non è spuntato scompare dall'intestazione e dall'indice."
 #, python-brace-format
 msgid ""
 "Une ligne par ligne du PDF. Variables : {logo}, {equipe}, {titre}, "
-"{celebration}, {date}, {lieu}, {livret} (recueils cités). Une ligne dont une "
-"variable est vide disparaît. Vide : l'en-tête d'origine."
+"{celebration}, {date}, {lieu}, {langues}, {livret} (recueils cités). Une "
+"ligne dont une variable est vide disparaît. Vide : l'en-tête d'origine."
 msgstr ""
 "Una riga per ogni riga del PDF. Variabili: {logo}, {equipe}, {titre}, "
-"{celebration}, {date}, {lieu}, {livret} (raccolte citate). Una riga con una "
-"variabile vuota scompare. Vuoto: l'intestazione originale."
+"{celebration}, {date}, {lieu}, {langues}, {livret} (raccolte citate). Una "
+"riga con una variabile vuota scompare. Vuoto: l'intestazione originale."
 
 #: socle/forms.py
 #, python-brace-format

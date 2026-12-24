@@ -14,6 +14,7 @@
 {% if miennes %}<ul class="fiches nues">{% for p in miennes %}{% include "repertoire/_partition.html" %}{% endfor %}</ul>{% endif %}</section>
 </div><div class="col">
 <section class="carte"><h2>{% translate "Fiche" %}</h2><dl class="infos">
+{% if chant.messe %}<dt>{% translate "Messe" %}</dt><dd>{{ chant.messe }}</dd>{% endif %}
 {% for role, nom in chant.credits %}<dt>{{ role }}</dt><dd>{{ nom }}</dd>
 {% endfor %}{% if chant.cote %}<dt>{% translate "Cote" %}</dt><dd>{{ chant.cote }}</dd>{% endif %}
 {% if chant.langue %}<dt>{% translate "Langue" %}</dt><dd>{{ chant.langues_affichees }}</dd>{% endif %}

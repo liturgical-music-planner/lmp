@@ -5934,3 +5934,19 @@ class AssistantConfigurationTests(Base):
         parcours()
         self.appliquer()
         self.assertEqual(comptes(), avant)
+
+
+class FeuilleDeStyleTests(SimpleTestCase):
+    def test_pas_de_classe_redeclaree(self):
+        """Une classe réutilisée pour autre chose change tous les écrans : un seul `display` par `.nom` hors @media."""
+        css = re.sub(r"/\*.*?\*/", "", (Path(__file__).parent / "static/socle/style.css").read_text(), flags=re.S)
+        profondeur, selecteur, vues = 0, "", []
+        for morceau in re.split(r"([{}])", css):
+            if morceau in ("{", "}"):
+                profondeur += 1 if morceau == "{" else -1
+            elif profondeur == 0:
+                selecteur = morceau.split(";")[-1].strip()
+            elif profondeur == 1 and not selecteur.startswith("@") and re.search(r"(^|;)\s*display\s*:", morceau):
+                vues += [s.strip() for s in selecteur.split(",") if re.fullmatch(r"\s*\.[\w-]+\s*", s)]
+        self.assertIn(".actions", vues)  # la lecture de la feuille fonctionne
+        self.assertEqual(sorted({s for s in vues if vues.count(s) > 1}), [])

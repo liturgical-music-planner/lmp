@@ -799,7 +799,7 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .assistant .champs > .actions { justify-content: space-between; margin-block-start: .6rem; }
 .assistant .champs > .actions > :only-child { margin-inline-start: auto; }
 .assistant .champs > .actions > .plein { order: 1; }
-.choix { display: grid; gap: .8rem; }
-.choix .carte { display: grid; gap: .2rem; }
-.choix .carte:hover { border-color: var(--lien); }
-.choix span { color: var(--doux); }
+.assistant .choix { display: grid; gap: .8rem; }
+.assistant .choix .carte { display: grid; gap: .2rem; }
+.assistant .choix .carte:hover { border-color: var(--lien); }
+.assistant .choix span { color: var(--doux); }

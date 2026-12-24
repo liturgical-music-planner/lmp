@@ -318,7 +318,9 @@ def entete(pdf, instance, acces, lignes, echelle=1):
     office, sans = acces.office, instance.garde_sans
     modele = instance.entete_programme or entete_origine()
     valeurs = {
-        "titre": str(office),
+        # Les langues vont dans le sous-titre ; un modèle qui ne les place pas les garde avec le titre.
+        "titre": office.titre or office.type.nom if "{langues}" in modele else str(office),
+        "langues": office.noms_langues(),
         "date": date_format(localtime(office.debut), "l j F Y, H:i").capitalize(),
         "livret": ", ".join(dict.fromkeys(r.recueil.nom for x in lignes if x.chant for r in x.chant.reference_set.all())),
         "lieu": "" if "lieu" in sans else str(office.lieu or ""),
@@ -328,12 +330,15 @@ def entete(pdf, instance, acces, lignes, echelle=1):
         demain = jour.fromordinal(jour.toordinal() + 1)
         jours = calendrier(jour, demain)
         possibles = choix(jours[jour], jours[demain])
-        valeurs["celebration"] = possibles.get(office.celebration, possibles[""]).nom
+        nom = possibles.get(office.celebration, possibles[""]).nom
+        # Un jour sans nom propre s'appelle « Jeudi 24 décembre » : la date le dit déjà, comme un titre qui le reprend.
+        repete = valeurs["date"].casefold().startswith(nom.casefold()) or nom.casefold() in valeurs["titre"].casefold()
+        valeurs["celebration"] = "" if repete else nom
     if "logo" in sans:
         valeurs["logo"] = False
     if "organisation" in sans:
         valeurs["equipe"] = ""
-    pdf.entete(instance, modele, valeurs, echelle)
+    pdf.entete(instance, modele, valeurs, 0.8 * echelle)  # compact
 
 
 def page_de_garde(acces, lignes, debuts, avant, e=1):
@@ -344,7 +349,7 @@ def page_de_garde(acces, lignes, debuts, avant, e=1):
     entete(pdf, instance, acces, lignes)
     if montre("personne") and acces.fonctions:
         pdf.ecrire(f"{acces.titulaire}, {', '.join(str(f) for f in acces.fonctions)}", 11, gris=GRIS, align="C")
-    pdf.ln(7)
+    pdf.ln(4)
 
     for n, x in enumerate(lignes):
         debut = debuts and debuts[n]

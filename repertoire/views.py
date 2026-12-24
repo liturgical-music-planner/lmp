@@ -1002,7 +1002,8 @@ def programme_depublier(request, acces):
 def programme_pdf(request, acces):
     """Toutes les partitions de la personne pour cet office, en un seul fichier ; ou le programme fait hors de l'application."""
     mode = request.GET.get("mode")
-    if not (acces.visible if acces.pdf or mode in ("cover", "sheet") else acces.telechargeable):  # programme seul : pas besoin de droit sur les partitions
+    droit = acces.visible if acces.pdf or mode in ("cover", "sheet") else acces.telechargeable  # programme seul : pas besoin de droit sur les partitions
+    if not (droit and acces.exportable):
         raise Http404
     nom = f"{localdate(acces.office.debut)} {acces.office}"
     if acces.pdf:
@@ -1034,7 +1035,7 @@ def programmes_periode(request):
             form.add_error("au", _("Un an au plus."))
         else:
             offices = Office.objects.visibles(request.user).filter(annule=False, debut__date__range=(du, au))
-            liste = [a for o in offices.select_related("type", "lieu").order_by("debut", "pk") if (a := Acces(o, request.user)).visible]
+            liste = [a for o in offices.select_related("type", "lieu").order_by("debut", "pk") if (a := Acces(o, request.user)).visible and a.exportable]
             if sum(taille(a.pdf.fichier) for a in liste if a.pdf) > PERIODE_MAX:  # tout est assemblé en mémoire
                 form.add_error(None, _("Choisissez une période plus courte."))
             elif sortie := programmes(liste):

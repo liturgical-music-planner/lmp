@@ -438,7 +438,7 @@ class RepertoireForm(forms.ModelForm):
         widgets = {"entete_programme": forms.Textarea(attrs={"rows": 9}), "couverture_recueil": forms.Textarea(attrs={"rows": 18})}
         help_texts = {
             "entete_programme": gettext_lazy(
-                "Une ligne par ligne du PDF. Variables : {logo}, {equipe}, {titre}, {celebration}, {date}, {lieu}, {livret} "
+                "Une ligne par ligne du PDF. Variables : {logo}, {equipe}, {titre}, {celebration}, {date}, {lieu}, {langues}, {livret} "
                 "(recueils cités). Une ligne dont une variable est vide disparaît. Vide : l'en-tête d'origine."
             ),
             "couverture_recueil": gettext_lazy(

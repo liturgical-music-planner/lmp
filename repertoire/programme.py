@@ -61,6 +61,12 @@ class Acces:
         return self.diffuse or bool(self.programme and self.compose)
 
     @property
+    def exportable(self):
+        """Rien ne s'exporte d'un office non publié, d'un brouillon ou d'un programme sans chant."""
+        saisi = self.programme and self.programme.publie and self.programme.ligne_set.exclude(chant=None).exists()
+        return bool(self.office.publie and (self.pdf or saisi))
+
+    @property
     def telechargeable(self):
         """Les partitions : à qui est attendu, à qui compose, à qui voit tout le répertoire."""
         voit = not self.jeton and self.titulaire.has_perm("repertoire.voir_partitions")

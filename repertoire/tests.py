@@ -13,7 +13,8 @@ from django.test import override_settings
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.timezone import localdate, now
+from django.utils.formats import date_format
+from django.utils.timezone import localdate, localtime, now
 from fpdf import FPDF
 from PIL import Image, ImageDraw, ImageFont
 from pypdf import PdfReader, PdfWriter, Transformation
@@ -2041,7 +2042,8 @@ class EnteteEtPeriodeTests(ProgrammeBase):
         page = self.texte(b"".join(self.lire("programme_pdf", self.office.pk, mode="cover").streaming_content))[0]
         lu = PdfReader(BytesIO(b"".join(self.lire("programme_pdf", self.office.pk, mode="cover").streaming_content)))
         self.assertEqual(len(lu.pages[0].images), 1)
-        for attendu in ("Équipe // Paroisse Test", "Programme des chants", "Messe"):
+        self.assertNotIn("Paroisse Test", page)  # l'équipe n'est plus dans l'en-tête d'origine
+        for attendu in ("Programme des chants", "Messe"):
             self.assertIn(attendu, page)
         self.entrer(self.compte("t@exemple.org", "regler_repertoire"))
         self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", entete_programme="{inconnue}")
@@ -2056,6 +2058,38 @@ class EnteteEtPeriodeTests(ProgrammeBase):
             self.assertIn("Messe", page)
             self.assertNotIn("Programme des chants", page)
             self.assertNotIn("Au ", page)  # pas de lieu : la ligne disparaît
+        Instance.objects.update(garde_sans=[])
+        page = self.texte(b"".join(self.lire("programme_pdf", self.office.pk, mode="cover").streaming_content))[0]
+        self.assertIn("Chants de Équipe // Paroisse Test", page)  # un modèle personnalisé garde l'équipe
+
+    def test_en_tete_compact_sans_repetition(self):
+        Instance.objects.update(nom="Paroisse Test", service="Équipe", langues_offices=True)
+        Office.objects.filter(pk=self.office.pk).update(langues="FR IT")
+        self.composer((self.entree, self.ave, "", ""), publier="1")
+        jour = mock.Mock(nom=date_format(localtime(self.office.debut), "l j F").capitalize())
+        with mock.patch("repertoire.livret.choix", return_value={"": jour}):
+            page = self.texte(b"".join(self.lire("programme_pdf", self.office.pk, mode="cover").streaming_content))[0]
+        self.assertNotIn("Paroisse Test", page)
+        self.assertNotIn("(FR, IT)", page)
+        self.assertIn("Italien", page)
+        self.assertEqual(page.count(jour.nom), 1)
+
+    def test_rien_a_exporter_sans_programme_publie_et_saisi(self):
+        adresse = reverse("programme_pdf", args=[self.office.pk])
+        self.entrer(self.maitre)
+        for lignes, publier, office_publie in (
+            ([(self.entree, self.ave, "", "")], {}, True),  # brouillon
+            ([(self.entree, "", "", "à choisir")], {"publier": "1"}, True),  # aucun chant
+            ([(self.entree, self.ave, "", "")], {"publier": "1"}, False),  # office non publié
+        ):
+            Programme.objects.all().delete()
+            Office.objects.filter(pk=self.office.pk).update(publie=office_publie)
+            self.composer(*lignes, **publier)
+            self.assertNotContains(self.lire("office", self.office.pk), adresse)
+            for mode in ("", "cover", "sheet", "booklet"):
+                self.assertEqual(self.lire("programme_pdf", self.office.pk, mode=mode).status_code, 404)
+            dates = {"from": localdate(), "to": localdate() + timedelta(days=10)}
+            self.assertContains(self.envoyer("programmes_periode", **dates), "Aucun programme")
 
     def test_periode_trop_lourde(self):
         self.entrer(self.maitre)
@@ -2077,7 +2111,7 @@ class EnteteEtPeriodeTests(ProgrammeBase):
         self.assertEqual(len(pages), 1)  # ni l'office non publié, ni le brouillon, ni celui où bob n'est pas attendu
         self.entrer(self.maitre)
         pages = self.texte(b"".join(self.envoyer("programmes_periode", **dates).streaming_content))
-        self.assertEqual(len(pages), 4)  # tout ce que le maître ouvre un à un
+        self.assertEqual(len(pages), 2)  # même pour le maître : ni office non publié, ni brouillon
         vide = {"from": localdate() + timedelta(days=30), "to": localdate() + timedelta(days=31)}
         self.assertContains(self.envoyer("programmes_periode", **vide), "Aucun programme")
         self.client.logout()
