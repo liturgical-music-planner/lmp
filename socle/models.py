@@ -442,6 +442,8 @@ class Instance(models.Model):
     )
     # Éléments retirés de la page de garde (`forms.GARDE`) : un élément ajouté plus tard s'affichera donc.
     garde_sans = models.JSONField(default=list)
+    # Vide : l'en-tête d'origine (voir `socle.feuille`).
+    entete_programme = models.TextField(_("en-tête des programmes"), blank=True, max_length=1000)
     orgue_direct = models.BooleanField(
         _("utilisateurs : réserver un orgue sans validation"),
         default=True,

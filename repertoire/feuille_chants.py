@@ -3,15 +3,13 @@
 import re
 from io import BytesIO
 
-from django.utils.formats import date_format
-from django.utils.timezone import localtime
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 
 from socle.feuille import GRIS
 from socle.models import Instance
 from socle.templatetags.socle import PAROLES
 
-from .livret import feuille, lignes_du_programme, references, sur_une_page
+from .livret import entete, feuille, lignes_du_programme, references, sur_une_page
 
 
 def contenu(acces, format):
@@ -21,11 +19,10 @@ def contenu(acces, format):
 def dessiner(acces, format, e):
     instance, office = Instance.objects.get(), acces.office
     pdf = feuille(str(office), format, 12 if format == "A5" else 18, e)
-    pdf.logo(instance)
-    pdf.ecrire(str(office), 18, "B")
-    pdf.ecrire(date_format(localtime(office.debut), "l j F Y, H:i").capitalize(), 11, gris=GRIS)
+    lignes = lignes_du_programme(acces)
+    entete(pdf, instance, acces, lignes, 0.8)
     pdf.ln(4)
-    for x in lignes_du_programme(acces):
+    for x in lignes:
         if not (x.chant or x.texte):  # partition reprise d'un autre moment : rien à chanter de plus ici
             continue
         pdf.ecrire(x.nom_moment, 9, gris=GRIS)

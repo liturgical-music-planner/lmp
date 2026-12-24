@@ -22,6 +22,7 @@ from django.utils.translation import ngettext
 from django.views.decorators.cache import cache_control, never_cache
 from django.views.decorators.http import require_GET, require_POST
 
+from planning.forms import PublicationForm
 from planning.models import Office, TypeOffice
 from planning.noms import simple
 from socle.droits import journaliser, titulaires
@@ -36,10 +37,11 @@ from .langues import afficher
 from .paroles import FILE, relever
 from .models import Chant, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps, indispensables, relayer
 from .feuille_chants import feuille_chants
-from .livret import livret
+from .livret import livret, programmes
 from .pdf import assembler, controler, feuille, pages
 from .pdf import pages as pages_de
 from .programme import (
+    Acces,
     LIBRE,
     avec_acces,
     contexte_lectures,
@@ -933,6 +935,23 @@ def programme_pdf(request, acces):
     if mode == "sheet":
         return servir(lambda: feuille_chants(acces), f"{nom} (chants)", "download" in request.GET)
     return servir(lambda: livret(acces, {"booklet": "livret", "cover": "garde"}.get(mode, "simple")), nom, "download" in request.GET)
+
+
+@never_cache
+def programmes_periode(request):
+    """Les programmes d'une période en un seul PDF : ceux que la personne peut ouvrir un à un."""
+    form = PublicationForm(request.POST or None, initial={"du": request.GET.get("from"), "au": request.GET.get("to")})
+    if form.is_valid():
+        du, au = form.cleaned_data["du"], form.cleaned_data["au"]
+        if (au - du).days > 366:  # shortcut: PDF fabriqué pendant la requête ; au-delà d'un an, il faudrait une tâche de fond
+            form.add_error("au", _("Un an au plus."))
+        else:
+            offices = Office.objects.visibles(request.user).filter(annule=False, debut__date__range=(du, au))
+            liste = [a for o in offices.select_related("type", "lieu").order_by("debut", "pk") if (a := Acces(o, request.user)).visible]
+            if sortie := programmes(liste):
+                return servir(lambda: sortie, f"{du} - {au}", True)
+            form.add_error(None, _("Aucun programme à imprimer sur cette période."))
+    return formulaire(request, form, _("Programmes d'une période en PDF"), "planning", bouton=_("Télécharger"))
 
 
 def noter_pdf(acces, action):

@@ -10,7 +10,7 @@ from fpdf import FPDF
 from pypdf import PdfReader, PdfWriter, Transformation
 
 from planning.liturgie import calendrier, choix
-from socle.feuille import GRIS, POLICES, Feuille
+from socle.feuille import GRIS, POLICES, Feuille, entete_origine
 from socle.models import Instance, Utilisateur
 
 from .models import Partition, relier
@@ -65,6 +65,28 @@ def feuilles(partition):
     except Exception:  # pypdf laisse passer des erreurs de toutes sortes
         logging.getLogger(__name__).exception("Partition %s illisible", partition.pk)
         return []
+
+
+def programmes(liste):
+    """Un seul PDF : le programme seul de chaque office (ou celui fait hors de l'application), l'un après l'autre.
+
+    Vide (None) si aucun n'est lisible.
+    """
+    ecrit, sortie = PdfWriter(), BytesIO()
+    for acces in liste:
+        try:
+            if acces.pdf:
+                with acces.pdf.fichier.open() as fichier:
+                    ecrit.append(BytesIO(fichier.read()))
+            else:
+                ecrit.append(livret(acces, "garde"))
+        except Exception:  # un fichier perdu ou abîmé ne prive pas des autres programmes
+            logging.getLogger(__name__).exception("Programme de l'office %s illisible", acces.office.pk)
+    if not ecrit.pages:
+        return None
+    ecrit.write(sortie)
+    sortie.seek(0)
+    return sortie
 
 
 def lignes_du_programme(acces):
@@ -200,28 +222,37 @@ def sur_une_page(dessiner):
     return PdfReader(sortie)
 
 
+def entete(pdf, instance, acces, lignes, echelle=1):
+    """En-tête d'un programme : le modèle de l'instance, sans ce qu'elle a retiré de la page de garde."""
+    office, sans = acces.office, instance.garde_sans
+    modele = instance.entete_programme or entete_origine()
+    valeurs = {
+        "titre": str(office),
+        "date": date_format(localtime(office.debut), "l j F Y, H:i").capitalize(),
+        "livret": ", ".join(dict.fromkeys(r.recueil.nom for x in lignes if x.chant for r in x.chant.reference_set.all())),
+        "lieu": "" if "lieu" in sans else str(office.lieu or ""),
+    }
+    if "{celebration}" in modele and "celebration" not in sans:
+        jour = localdate(office.debut)
+        demain = jour.fromordinal(jour.toordinal() + 1)
+        jours = calendrier(jour, demain)
+        possibles = choix(jours[jour], jours[demain])
+        valeurs["celebration"] = possibles.get(office.celebration, possibles[""]).nom
+    if "logo" in sans:
+        valeurs["logo"] = False
+    if "organisation" in sans:
+        valeurs["equipe"] = ""
+    pdf.entete(instance, modele, valeurs, echelle)
+
+
 def page_de_garde(acces, lignes, debuts, avant, e=1):
     """`avant` : nombre de pages de la garde elle-même. `debuts` : première page de chaque partition (None : pas de partition) ; None pour un programme seul."""
     instance, office = Instance.objects.get(), acces.office
     montre = lambda element: element not in instance.garde_sans  # noqa: E731
     pdf = feuille(str(office), "A4", 18, e)
-    if montre("logo"):
-        pdf.logo(instance)
-    if montre("organisation"):
-        pdf.ecrire(instance.intitule, 11, gris=GRIS)
-    pdf.ecrire(str(office), 24, "B")
-    debut = localtime(office.debut)
-    pdf.ecrire(date_format(debut, "l j F Y, H:i").capitalize(), 13)
-    if montre("lieu") and office.lieu:
-        pdf.ecrire(str(office.lieu), 11, gris=GRIS)
-    if montre("celebration"):
-        jour = localdate(office.debut)
-        demain = jour.fromordinal(jour.toordinal() + 1)
-        jours = calendrier(jour, demain)
-        possibles = choix(jours[jour], jours[demain])
-        pdf.ecrire(possibles.get(office.celebration, possibles[""]).nom, 11, gris=GRIS)
+    entete(pdf, instance, acces, lignes)
     if montre("personne") and acces.fonctions:
-        pdf.ecrire(f"{acces.titulaire}, {', '.join(str(f) for f in acces.fonctions)}", 11, gris=GRIS)
+        pdf.ecrire(f"{acces.titulaire}, {', '.join(str(f) for f in acces.fonctions)}", 11, gris=GRIS, align="C")
     pdf.ln(7)
 
     for n, x in enumerate(lignes):

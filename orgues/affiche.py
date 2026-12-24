@@ -14,10 +14,9 @@ COTE = 125  # mm
 def affiche(orgue, adresse):
     instance = Instance.objects.get()
     pdf = Feuille(orgue.nom)
-    pdf.logo(instance)
-    pdf.ecrire(instance.intitule, 11, gris=GRIS)
-    pdf.ecrire(orgue.nom, 30, "B")
-    pdf.ecrire(str(orgue.lieu), 14, gris=GRIS)
+    pdf.entete(instance, "{logo}\n{equipe}", {})
+    pdf.ecrire(orgue.nom, 30, "B", align="C")
+    pdf.ecrire(str(orgue.lieu), 14, gris=GRIS, align="C")
     pdf.ln(7)
     pdf.set_draw_color(215)
     pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())

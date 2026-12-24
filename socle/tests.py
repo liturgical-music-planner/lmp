@@ -429,7 +429,7 @@ class PagesTests(Base):
     PERSONNELLES |= {"partition", "partition_modifier", "partition_supprimer", "partition_proposer"}
     # Réponse 404 hors de l'assistant d'installation qui vient de créer le compte.
     PERSONNELLES |= {"installation_organisation", "installation_email", "installation_calendrier", "installation_fin"}
-    PERSONNELLES |= {"chant", "chant_partition"} | {f"programme_{n}" for n in ("composer", "ligne", "chercher", "publier", "depublier", "pdf", "lectures", "fichier", "retirer")}
+    PERSONNELLES |= {"chant", "chant_partition", "programmes_periode"} | {f"programme_{n}" for n in ("composer", "ligne", "chercher", "publier", "depublier", "pdf", "lectures", "fichier", "retirer")}
 
     def adresses(self, pk):
         for route in urlpatterns:

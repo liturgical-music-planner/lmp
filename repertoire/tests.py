@@ -1914,3 +1914,50 @@ class SaisonTests(Base):
         }
         self.assertEqual({j: saison(date.fromisoformat(j)) for j in attendus}, attendus)
         self.assertEqual(set(attendus.values()), set(Temps.Saison.values))
+
+
+class EnteteEtPeriodeTests(ProgrammeBase):
+    def texte(self, contenu):
+        return [p.extract_text() for p in PdfReader(BytesIO(contenu)).pages]
+
+    def test_modele_d_en_tete(self):
+        Instance.objects.update(nom="Paroisse Test", service="Équipe")
+        image = BytesIO()
+        Image.new("RGB", (60, 20), "red").save(image, "PNG")
+        Instance.objects.get().logo.save("logo.png", SimpleUploadedFile("logo.png", image.getvalue()))
+        self.composer((self.entree, self.ave, "", ""), publier="1")
+        page = self.texte(b"".join(self.lire("programme_pdf", self.office.pk, mode="cover").streaming_content))[0]
+        lu = PdfReader(BytesIO(b"".join(self.lire("programme_pdf", self.office.pk, mode="cover").streaming_content)))
+        self.assertEqual(len(lu.pages[0].images), 1)
+        for attendu in ("Équipe // Paroisse Test", "Programme des chants", "Messe"):
+            self.assertIn(attendu, page)
+        self.entrer(self.compte("t@exemple.org", "regler_repertoire"))
+        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", entete_programme="{inconnue}")
+        self.assertEqual(Instance.objects.get().entete_programme, "")
+        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", entete_programme="Chants de {equipe}\r\nAu {lieu}\r\n{titre}")
+        self.assertTrue(Instance.objects.get().entete_programme)
+        self.entrer(self.maitre)
+        for mode in ("cover", "sheet"):
+            page = self.texte(b"".join(self.lire("programme_pdf", self.office.pk, mode=mode).streaming_content))[0]
+            self.assertIn("Messe", page)
+            self.assertNotIn("Programme des chants", page)
+            self.assertNotIn("Au ", page)  # pas de lieu : la ligne disparaît
+
+    def test_periode_en_un_pdf(self):
+        cache = self.creer_office(3, publie=False)
+        brouillon, second = self.creer_office(4), self.creer_office(5)
+        for office in (self.office, cache, second):
+            self.composer((self.entree, self.ave, "", ""), office=office, publier="1")
+        self.composer((self.envoi, self.salve, "", ""), office=brouillon)
+        dates = {"from": localdate(), "to": localdate() + timedelta(days=10)}
+        self.entrer(self.bob)
+        reponse = self.envoyer("programmes_periode", **dates)
+        pages = self.texte(b"".join(reponse.streaming_content))
+        self.assertEqual(len(pages), 1)  # ni l'office non publié, ni le brouillon, ni celui où bob n'est pas attendu
+        self.entrer(self.maitre)
+        pages = self.texte(b"".join(self.envoyer("programmes_periode", **dates).streaming_content))
+        self.assertEqual(len(pages), 4)  # tout ce que le maître ouvre un à un
+        vide = {"from": localdate() + timedelta(days=30), "to": localdate() + timedelta(days=31)}
+        self.assertContains(self.envoyer("programmes_periode", **vide), "Aucun programme")
+        self.client.logout()
+        self.assertEqual(self.client.post(reverse("programmes_periode"), dates).status_code, 302)

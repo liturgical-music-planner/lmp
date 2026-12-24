@@ -16,6 +16,7 @@ PROGRAMME = [
 urlpatterns = [
     *PROGRAMME,
     path("", views.chants, name="chants"),
+    path("services/programs/", views.programmes_periode, name="programmes_periode"),
     path("export/", views.exporter, name="repertoire_exporter"),
     path("import/", views.importer, name="repertoire_importer"),
     path("import/<int:pk>/", views.importer_verifier, name="import"),

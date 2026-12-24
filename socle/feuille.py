@@ -1,12 +1,26 @@
-"""Page A4 imprimable, aux couleurs de l'instance : page de garde d'un programme, affiche d'un orgue."""
+"""Habillage commun des PDF de l'application : programme, feuille de chants, affiche d'un orgue."""
 
+import re
 from io import BytesIO
 from pathlib import Path
 
+from django.utils.translation import gettext as _
 from fpdf import FPDF
+
+from .emails import VARIABLE
 
 POLICES = Path(__file__).parent / "polices"
 GRIS = 95
+# Variables des modèles d'en-tête modifiables par l'instance (`Instance.entete_programme`).
+VARIABLES = ("logo", "equipe", "titre", "celebration", "date", "lieu", "livret")
+
+
+def entete_origine():
+    return "\n".join(("{logo}", "{equipe}", _("Programme des chants"), "{titre}", "{celebration}", "{date}", "{lieu}"))
+
+
+def variables_inconnues(modele):
+    return sorted(set(VARIABLE.findall(modele)) - set(VARIABLES))
 
 
 class Feuille(FPDF):
@@ -27,5 +41,25 @@ class Feuille(FPDF):
     def logo(self, instance):
         if instance.logo and instance.logo.storage.exists(instance.logo.name):
             with instance.logo.open() as logo:
-                self.image(BytesIO(logo.read()), w=60, h=22, keep_aspect_ratio=True)
+                self.image(BytesIO(logo.read()), x="C", w=60, h=22, keep_aspect_ratio=True)
             self.ln(4)
+
+    def entete(self, instance, modele, valeurs, echelle=1):
+        """`modele` : une ligne par ligne d'en-tête ; une ligne dont une variable est vide disparaît.
+
+        `valeurs` remplace au besoin l'équipe de l'instance ; `logo` à False le retire.
+        """
+        valeurs = {"logo": True, "equipe": instance.intitule} | valeurs
+        for ligne in modele.strip().split("\n"):
+            ligne = ligne.strip()
+            if not ligne:
+                self.ln(3)
+                continue
+            if "{logo}" in ligne and valeurs["logo"]:
+                self.logo(instance)
+            ligne = ligne.replace("{logo}", "").strip()
+            noms = VARIABLE.findall(ligne)
+            if not ligne or not all(valeurs.get(n) for n in noms):
+                continue
+            taille, style, gris = (22, "B", 0) if "titre" in noms else (11, "", GRIS) if noms else (14, "B", 0)
+            self.ecrire(VARIABLE.sub(lambda m: str(valeurs.get(m[1], m[0])), ligne), taille * echelle, style, gris, align="C")

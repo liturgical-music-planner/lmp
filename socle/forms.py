@@ -27,6 +27,8 @@ from .droits import catalogue, code, dernier_administrateur, droits, journaliser
 from .emails import CHOIX, CONFIRMABLES, ETATS, GROUPES, HTML_MAX, LIENS_MAX, MODELES, ORANGE, ORIGINE, PIED_MAX, ROUGE, VERT, action, actuel, envoyer_compte, lien_valide, mail_configure, permises, reglages, variables_inconnues, verifier_html
 from .fuseau import valides as fuseaux
 from .langues import langue_de, langue_instance
+from .feuille import entete_origine
+from .feuille import variables_inconnues as entete_inconnues
 from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Niveau, Notification, ReglageEmail, Semaine, Utilisateur, VersionPubliee
 
 
@@ -383,18 +385,32 @@ class RepertoireForm(forms.ModelForm):
         choices=GARDE.items(),
         required=False,
         widget=Pastilles,
-        help_text=gettext_lazy("Le nom de l'office, la date et le sommaire y sont toujours."),
+        help_text=gettext_lazy("Ce qui n'est pas coché disparaît de l'en-tête et du sommaire."),
     )
 
     class Meta:
         model = Instance
-        fields = ["taille_pdf", "partitions_protegees", "feuille_chants", "feuille_paroles", "prevenir_brouillon"]
+        fields = ["taille_pdf", "partitions_protegees", "feuille_chants", "feuille_paroles", "prevenir_brouillon", "entete_programme"]
+        widgets = {"entete_programme": forms.Textarea(attrs={"rows": 9})}
+        help_texts = {
+            "entete_programme": gettext_lazy(
+                "Une ligne par ligne du PDF. Variables : {logo}, {equipe}, {titre}, {celebration}, {date}, {lieu}, {livret} "
+                "(recueils cités). Une ligne dont une variable est vide disparaît. Vide : l'en-tête d'origine."
+            )
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for nom in ("partitions_protegees", "feuille_paroles", "prevenir_brouillon"):
             self.fields[nom].label_suffix = ""
         self.initial["garde"] = [e for e in GARDE if e not in self.instance.garde_sans]
+        self.initial["entete_programme"] = self.instance.entete_programme or entete_origine()
+
+    def clean_entete_programme(self):
+        modele = self.cleaned_data["entete_programme"].replace("\r\n", "\n").strip()
+        if inconnues := entete_inconnues(modele):
+            raise ValidationError(_("Variable inconnue ou non permise ici : %s.") % ", ".join("{%s}" % n for n in inconnues))
+        return "" if modele == entete_origine() else modele
 
     def save(self):
         self.instance.garde_sans = [e for e in GARDE if e not in self.cleaned_data["garde"]]
