@@ -37,7 +37,7 @@ from planning.noms import simple
 from .langues import LANGUES, PAR_NOM
 from . import importation
 from .livret import feuille, sur_une_page
-from .models import Chant, Depot, Etiquette, Import, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps
+from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps
 from .paroles import Mot, composer, ocr_possible, relever
 from .views import RELEVES
 from .programme import jour_liturgique
@@ -1710,6 +1710,51 @@ class LivretTests(LivretBase):
         self.assertNotIn("bob Test", self.recu(self.bob).pages[0].extract_text())
 
 
+class RecueilPersonnalisePdfTests(LivretBase):
+    def recueil(self, *lignes):
+        objet = RecueilPersonnalise.objects.create(titre="Veillée", sous_titre="Livret du chœur", lieu="Chapelle")
+        for ordre, (chant, partitions) in enumerate(lignes, 1):
+            ChantRecueil.objects.create(recueil=objet, ordre=ordre, chant=chant).partitions.set(partitions)
+        return objet
+
+    def ouvrir(self, objet, **GET):
+        reponse = self.lire("recueil_perso_pdf", objet.pk, **GET)
+        self.assertEqual(reponse.status_code, 200)
+        return PdfReader(BytesIO(b"".join(reponse.streaming_content)))
+
+    def test_contenu_et_numeros(self):
+        alto = self.partition(self.ave, 302, libelle="Alto", fonctions=[self.orgue])
+        commune = self.partition(self.ave, 301, libelle="Chœur")  # la principale : en tête
+        double = self.partition(self.salve, 303, pages=2)
+        perso = self.partition(self.salve, 304, proprietaire=self.compte("autre@exemple.org"), etat="personnelle")
+        objet = self.recueil((self.ave, [alto, commune]), (self.salve, [double, perso]))
+        self.entrer(self.maitre)
+        lu = self.ouvrir(objet)
+        self.assertEqual(self.largeurs(lu), [595, 595, 301, 302, 303, 303])
+        for texte in ("Veillée", "Livret du chœur", "Chapelle"):
+            self.assertIn(texte, lu.pages[0].extract_text())
+        self.assertIn("1 3Ave Maria 2 5Salve Regina", " ".join(lu.pages[1].extract_text().split()))  # rang, page, titre
+        self.assertEqual([(o.title, lu.get_destination_page_number(o)) for o in lu.outline], [("Ave Maria", 2), ("Salve Regina", 4)])
+        livret = self.ouvrir(objet, mode="booklet")  # page blanche avant la partition de deux pages
+        self.assertEqual(self.largeurs(livret), [595, 595, 301, 302, 303, 303, 303])
+        self.assertEqual(livret.get_destination_page_number(livret.outline[1]), 5)
+
+    def test_modele_fichier_perdu_et_droits(self):
+        perdue = self.partition(self.ave, 301)
+        perdue.fichier.storage.delete(perdue.fichier.name)
+        objet = self.recueil((self.ave, [perdue]))
+        Instance.objects.update(couverture_recueil="Cahier « {titre} »")
+        self.entrer(self.maitre)
+        with self.assertLogs("repertoire.livret", "ERROR"):
+            lu = self.ouvrir(objet)
+        self.assertIn("Cahier « Veillée »", lu.pages[0].extract_text())
+        self.assertIn("Partition illisible", lu.pages[1].extract_text())
+        self.client.logout()
+        self.assertEqual(self.lire("recueil_perso_pdf", objet.pk).status_code, 302)
+        self.entrer(self.compte("sans@exemple.org"))
+        self.assertEqual(self.lire("recueil_perso_pdf", objet.pk).status_code, 403)
+
+
 class PartitionPartageeTests(LivretBase):
     """L'acclamation reprend la partition du psaume."""
 
@@ -1987,6 +2032,8 @@ class EnteteEtPeriodeTests(ProgrammeBase):
         self.entrer(self.compte("t@exemple.org", "regler_repertoire"))
         self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", entete_programme="{inconnue}")
         self.assertEqual(Instance.objects.get().entete_programme, "")
+        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", couverture_recueil="{celebration}")
+        self.assertEqual(Instance.objects.get().couverture_recueil, "")
         self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", entete_programme="Chants de {equipe}\r\nAu {lieu}\r\n{titre}")
         self.assertTrue(Instance.objects.get().entete_programme)
         self.entrer(self.maitre)

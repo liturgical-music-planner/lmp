@@ -59,7 +59,7 @@ from config.urls import urlpatterns as modules
 from orgues.models import Entretien, Facteur, Orgue, Reservation, Signalement, Usage
 from planning.acces import creer
 from planning.models import Autorisation, Lien, Absence, Celebration, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
-from repertoire.models import Chant, Import, Moment, Partition, Programme, Recueil, Reference, Temps
+from repertoire.models import Chant, Import, Moment, Partition, Programme, Recueil, RecueilPersonnalise, Reference, Temps
 from oauth2_provider.models import AccessToken, Application, Grant, RefreshToken
 
 from .apps import MAITRE, NOUVEAUX, TECHNIQUE, installer, separer_reglages
@@ -464,6 +464,7 @@ class PagesTests(Base):
         pks["partition"] = Partition.objects.create(chant_id=pks["chant"], pages=1, fichier="absent.pdf").pk
         pks["import"] = Import.objects.create(nom="repertoire.zip", fait_le=timezone.now()).pk
         pks["recueil"] = Recueil.objects.create(nom="Chants notés", sigle="CN").pk
+        pks["recueil_perso"] = RecueilPersonnalise.objects.create(titre="Veillée").pk
         pks["reference"] = Reference.objects.create(recueil_id=pks["recueil"], chant_id=pks["chant"], numero="1").pk
         pks["office"] = Office.objects.create(type_id=pks["type"], debut=timezone.now(), fin=timezone.now() + timedelta(hours=1)).pk
         orgue = pks["orgue"] = Orgue.objects.create(nom="Grand orgue", lieu_id=pks["lieu"]).pk
@@ -476,9 +477,10 @@ class PagesTests(Base):
         EmplacementSauvegarde.objects.create(mode="local")
         for route in urlpatterns:
             ignorees = {"deconnexion", "utilisateur_activer", "utilisateur_lien", "password_reset_confirm", "connexion", "signaler_lien", "signalement_supprimer", "verification", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom", "double_auth_retirer", "reserver_orgue_lien", "annuler_orgue_lien", "demander_orgue"}
-            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester", "reglages_verifications_actualiser"} or route.name.startswith(("poste_", "programme_", "installation", "assistants")) or route.name in self.PUBLIQUES | {"reglages_experimental"}:  # ce dernier : absent d'une version stable
+            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "recueil_perso_ligne", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester", "reglages_verifications_actualiser"} or route.name.startswith(("poste_", "programme_", "installation", "assistants")) or route.name in self.PUBLIQUES | {"reglages_experimental"}:  # ce dernier : absent d'une version stable
                 continue
-            args = [pks.get(route.name.split("_")[0], compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else []
+            cle = "recueil_perso" if route.name.startswith("recueil_perso") else route.name.split("_")[0]
+            args = [pks.get(cle, compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else []
             with self.subTest(route.name):
                 # « Réglages » renvoie un administrateur sur son premier onglet, une connexion sans demande en cours au formulaire.
                 self.assertEqual(self.client.get(reverse(route.name, args=args), follow=route.name in ("reglages", "reglages_sauvegardes_connexion", "reglages_sauvegardes_google")).status_code, 200)
@@ -5280,6 +5282,7 @@ class AdressesDestructrices(Base):
             "chant": chant,
             "partition": Partition.objects.create(chant=chant, pages=1, fichier="x.pdf", proprietaire=admin, etat="personnelle"),
             "recueil": recueil,
+            **dict.fromkeys(("recueil_perso", "recueil_perso_pdf", "recueil_perso_modifier", "recueil_perso_supprimer"), RecueilPersonnalise.objects.create(titre="Vigile")),
             "import": Import.objects.create(nom="repertoire.zip", contenu={"chants": {str(chant.pk): ""}}, fait_le=timezone.now()),
             "reference": Reference.objects.create(recueil=recueil, numero="12", chant=chant),
             "moment": Moment.objects.create(nom="Entrée de test"),

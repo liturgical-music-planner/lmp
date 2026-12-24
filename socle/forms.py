@@ -27,7 +27,7 @@ from .droits import catalogue, code, dernier_administrateur, droits, journaliser
 from .emails import CHOIX, CONFIRMABLES, ETATS, GROUPES, HTML_MAX, LIENS_MAX, MODELES, ORANGE, ORIGINE, PIED_MAX, ROUGE, VERT, action, actuel, envoyer_compte, lien_valide, mail_configure, permises, reglages, variables_inconnues, verifier_html
 from .fuseau import valides as fuseaux
 from .langues import langue_de, langue_instance
-from .feuille import entete_origine
+from .feuille import VARIABLES, VARIABLES_COUVERTURE, couverture_origine, entete_origine
 from .feuille import variables_inconnues as entete_inconnues
 from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Niveau, Notification, ReglageEmail, Semaine, Utilisateur, VersionPubliee
 
@@ -390,13 +390,17 @@ class RepertoireForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["taille_pdf", "partitions_protegees", "feuille_chants", "feuille_paroles", "prevenir_brouillon", "entete_programme"]
-        widgets = {"entete_programme": forms.Textarea(attrs={"rows": 9})}
+        fields = ["taille_pdf", "partitions_protegees", "feuille_chants", "feuille_paroles", "prevenir_brouillon", "entete_programme", "couverture_recueil"]
+        widgets = {"entete_programme": forms.Textarea(attrs={"rows": 9}), "couverture_recueil": forms.Textarea(attrs={"rows": 18})}
         help_texts = {
             "entete_programme": gettext_lazy(
                 "Une ligne par ligne du PDF. Variables : {logo}, {equipe}, {titre}, {celebration}, {date}, {lieu}, {livret} "
                 "(recueils cités). Une ligne dont une variable est vide disparaît. Vide : l'en-tête d'origine."
-            )
+            ),
+            "couverture_recueil": gettext_lazy(
+                "Une ligne par ligne du PDF. Variables : {logo}, {equipe}, {titre}, {lieu}, {date}, {livret} "
+                "(sous-titre du recueil, le nom du livret). Une ligne dont une variable est vide disparaît. Vide : la page d'origine."
+            ),
         }
 
     def __init__(self, *args, **kwargs):
@@ -405,12 +409,19 @@ class RepertoireForm(forms.ModelForm):
             self.fields[nom].label_suffix = ""
         self.initial["garde"] = [e for e in GARDE if e not in self.instance.garde_sans]
         self.initial["entete_programme"] = self.instance.entete_programme or entete_origine()
+        self.initial["couverture_recueil"] = self.instance.couverture_recueil or couverture_origine()
 
     def clean_entete_programme(self):
-        modele = self.cleaned_data["entete_programme"].replace("\r\n", "\n").strip()
-        if inconnues := entete_inconnues(modele):
+        return self._modele("entete_programme", entete_origine(), VARIABLES)
+
+    def clean_couverture_recueil(self):
+        return self._modele("couverture_recueil", couverture_origine(), VARIABLES_COUVERTURE)
+
+    def _modele(self, nom, origine, permises):
+        modele = self.cleaned_data[nom].replace("\r\n", "\n").strip()
+        if inconnues := entete_inconnues(modele, permises):
             raise ValidationError(_("Variable inconnue ou non permise ici : %s.") % ", ".join("{%s}" % n for n in inconnues))
-        return "" if modele == entete_origine() else modele
+        return "" if modele == origine else modele
 
     def save(self):
         self.instance.garde_sans = [e for e in GARDE if e not in self.cleaned_data["garde"]]

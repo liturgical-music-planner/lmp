@@ -1,7 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n socle %}
 {% block titre %}{{ recueil }}{% endblock %}
 {% block h1 %}{{ recueil }}{% endblock %}
-{% block actions %}{% if perms.repertoire.gerer_repertoire %}<a class="b oui" href="{% url 'recueil_perso_modifier' recueil.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'recueil_perso_supprimer' recueil.pk as adresse %}{% bouton_supprimer adresse demander=True %}{% endif %}{% endblock %}
+{% block actions %}{% if lignes %}<a class="b plein" href="{% url 'recueil_perso_pdf' recueil.pk %}" target="_blank" rel="noopener" data-lecteur="{{ recueil }}">{% translate "Partitions (PDF)" %}</a><a class="b" href="{% url 'recueil_perso_pdf' recueil.pk %}?mode=booklet" target="_blank" rel="noopener" title="{% translate "Doubles pages face à face ; des pages blanches peuvent être ajoutées." %}">{% translate "Optimisé pour impression en livret" %}</a>{% endif %}{% if perms.repertoire.gerer_repertoire %}<a class="b oui" href="{% url 'recueil_perso_modifier' recueil.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'recueil_perso_supprimer' recueil.pk as adresse %}{% bouton_supprimer adresse demander=True %}{% endif %}{% endblock %}
 {% block contenu %}
 {% if recueil.sous_titre %}<p>{{ recueil.sous_titre }}</p>{% endif %}
 {% if recueil.lieu or recueil.date %}<p class="doux">{{ recueil.lieu }}{% if recueil.lieu and recueil.date %} · {% endif %}{{ recueil.date|date:"j F Y" }}</p>{% endif %}

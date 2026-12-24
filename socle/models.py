@@ -444,6 +444,8 @@ class Instance(models.Model):
     garde_sans = models.JSONField(default=list)
     # Vide : l'en-tête d'origine (voir `socle.feuille`).
     entete_programme = models.TextField(_("en-tête des programmes"), blank=True, max_length=1000)
+    # Vide : la page de garde d'origine.
+    couverture_recueil = models.TextField(_("page de garde des recueils personnalisés"), blank=True, max_length=1000)
     orgue_direct = models.BooleanField(
         _("utilisateurs : réserver un orgue sans validation"),
         default=True,

@@ -37,7 +37,7 @@ from .langues import afficher
 from .paroles import FILE, relever
 from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps, indispensables, relayer
 from .feuille_chants import feuille_chants
-from .livret import livret, programmes
+from .livret import livret, programmes, recueil_personnalise
 from .pdf import assembler, controler, feuille, pages
 from .pdf import pages as pages_de
 from .programme import (
@@ -540,6 +540,14 @@ def recueil_perso(request, pk):
     objet = get_object_or_404(RecueilPersonnalise, pk=pk)
     retenir(request)
     return render(request, "repertoire/recueil_perso.html", {"recueil": objet, "lignes": objet.lignes(), "retour": reverse("recueils")})
+
+
+@never_cache
+@droit("repertoire.voir_partitions")
+def recueil_perso_pdf(request, pk):
+    objet = get_object_or_404(RecueilPersonnalise, pk=pk)
+    mode = "livret" if request.GET.get("mode") == "booklet" else "simple"
+    return servir(lambda: recueil_personnalise(objet, request.user, mode), objet.titre, "download" in request.GET)
 
 
 def ligne_perso(chant, choisies=None):

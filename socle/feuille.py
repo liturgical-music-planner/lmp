@@ -19,8 +19,16 @@ def entete_origine():
     return "\n".join(("{logo}", "{equipe}", _("Programme des chants"), "{titre}", "{celebration}", "{date}", "{lieu}"))
 
 
-def variables_inconnues(modele):
-    return sorted(set(VARIABLE.findall(modele)) - set(VARIABLES))
+# Page de garde des recueils personnalisés (`Instance.couverture_recueil`).
+VARIABLES_COUVERTURE = ("logo", "equipe", "titre", "lieu", "date", "livret")
+
+
+def couverture_origine():
+    return "\n".join(("{logo}", "{equipe}", "", "", "", "", "{titre}", "", "", "", "", "{lieu}", "{date}", "", "", "", "", "{livret}"))
+
+
+def variables_inconnues(modele, permises=VARIABLES):
+    return sorted(set(VARIABLE.findall(modele)) - set(permises))
 
 
 class Feuille(FPDF):

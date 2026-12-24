@@ -46,6 +46,7 @@ urlpatterns = [
     path("books/custom/search/", views.recueil_perso_chercher, name="recueil_perso_chercher"),
     path("books/custom/line/", views.recueil_perso_ligne, name="recueil_perso_ligne"),
     path("books/custom/<int:pk>/", views.recueil_perso, name="recueil_perso"),
+    path("books/custom/<int:pk>/pdf/", views.recueil_perso_pdf, name="recueil_perso_pdf"),
     path("books/custom/<int:pk>/edit/", views.recueil_perso_editer, name="recueil_perso_modifier"),
     path("books/custom/<int:pk>/delete/", views.recueil_perso_supprimer, name="recueil_perso_supprimer"),
     path("references/<int:pk>/", views.reference_modifier, name="reference_modifier"),
