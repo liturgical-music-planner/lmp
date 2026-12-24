@@ -347,8 +347,6 @@ def page_de_garde(acces, lignes, debuts, avant, e=1):
     montre = lambda element: element not in instance.garde_sans  # noqa: E731
     pdf = feuille(str(office), "A4", 18, e)
     entete(pdf, instance, acces, lignes)
-    if montre("personne") and acces.fonctions:
-        pdf.ecrire(f"{acces.titulaire}, {', '.join(str(f) for f in acces.fonctions)}", 11, gris=GRIS, align="C")
     pdf.ln(4)
 
     for n, x in enumerate(lignes):

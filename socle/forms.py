@@ -418,7 +418,6 @@ GARDE = {
     "organisation": gettext_lazy("Nom de l'organisation"),
     "lieu": gettext_lazy("Lieu"),
     "celebration": gettext_lazy("Célébration du jour"),
-    "personne": gettext_lazy("Nom et fonction de la personne"),
     "auteurs": gettext_lazy("Auteurs et cote des chants"),
 }
 

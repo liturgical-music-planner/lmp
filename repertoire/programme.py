@@ -61,10 +61,14 @@ class Acces:
         return self.diffuse or bool(self.programme and self.compose)
 
     @property
+    def pret(self):
+        """Un PDF envoyé, ou un programme publié avec au moins un chant : il ne manque au plus que la publication de l'office."""
+        return bool(self.pdf or self.programme and self.programme.publie and self.programme.ligne_set.exclude(chant=None).exists())
+
+    @property
     def exportable(self):
         """Rien ne s'exporte d'un office non publié, d'un brouillon ou d'un programme sans chant."""
-        saisi = self.programme and self.programme.publie and self.programme.ligne_set.exclude(chant=None).exists()
-        return bool(self.office.publie and (self.pdf or saisi))
+        return self.office.publie and self.pret
 
     @property
     def telechargeable(self):

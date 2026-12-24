@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 15:43+0100\n"
+"POT-Creation-Date: 2026-12-24 19:16+0100\n"
 "Language-Team: es\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
@@ -8410,6 +8410,13 @@ msgid "Feuille de chants"
 msgstr "Hoja de cantos"
 
 #: repertoire/templates/repertoire/_programme.html
+msgid ""
+"Publiez l'office : sans cela, son programme ne peut être ni ouvert ni "
+"exporté."
+msgstr ""
+"Publique el oficio: sin ello, su programa no puede abrirse ni exportarse."
+
+#: repertoire/templates/repertoire/_programme.html
 msgid "Programme fait ailleurs"
 msgstr "Programa hecho en otro sitio"
 
@@ -8956,6 +8963,14 @@ msgstr "¿Sustituir el programa tipo por el del tipo elegido?"
 #: repertoire/templates/repertoire/programme_type.html
 msgid "Type d’office"
 msgstr "Tipo de celebración"
+
+#: repertoire/templates/repertoire/programmes_periode.html
+msgid ""
+"Ces offices de la période ne sont pas dans le PDF (office non publié, ou "
+"sans programme publié avec des chants) :"
+msgstr ""
+"Estos oficios del período no están en el PDF (oficio no publicado, o sin "
+"programa publicado con cantos):"
 
 #: repertoire/templates/repertoire/recueil.html
 msgid "Ouvrir le PDF"
@@ -10245,10 +10260,6 @@ msgstr "Nombre de la organización"
 #: socle/forms.py
 msgid "Célébration du jour"
 msgstr "Celebración del día"
-
-#: socle/forms.py
-msgid "Nom et fonction de la personne"
-msgstr "Nombre y función de la persona"
 
 #: socle/forms.py
 msgid "Auteurs et cote des chants"

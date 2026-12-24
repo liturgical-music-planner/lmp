@@ -24,9 +24,10 @@ from pypdf.generic import NameObject, RectangleObject, StreamObject, TextStringO
 from planning.liturgie import saison
 from planning.acces import creer
 from planning.tests import contenu_complet
-from planning.models import Celebration, Exterieur, Fonction, Lien, Office, TypeOffice
+from planning.models import Celebration, Exterieur, Fonction, Lien, Lieu, Office, TypeOffice
 from socle.apps import MAITRE
 from socle.droits import droits
+from socle.forms import GARDE
 from socle.models import Instance, Journal, Notification
 from socle.tests import Base
 
@@ -1608,8 +1609,9 @@ class LivretTests(LivretBase):
         bob = self.recu(self.bob)
         self.assertEqual(self.largeurs(bob), [595, 302, 303])  # organiste : celle de sa fonction
         garde = bob.pages[0].extract_text()
-        for texte in ("Ave Maria", "cœur – c. 1", "Messe", "bob Test, Organiste", "Entrée"):
+        for texte in ("Ave Maria", "cœur – c. 1", "Messe", "Entrée"):
             self.assertIn(texte, garde)
+        self.assertNotIn("bob Test", garde)
         self.assertEqual([o.title for o in bob.outline], ["Entrée – Ave Maria", "Envoi – Salve Regina"])
 
     def test_modes_du_pdf(self):
@@ -1711,7 +1713,7 @@ class LivretTests(LivretBase):
         self.entrer(self.compte("t@exemple.org", "regler_repertoire"))
         self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", garde=["lieu"])
         instance = Instance.objects.get()
-        self.assertEqual((instance.taille_pdf, "lieu" in instance.garde_sans, "personne" in instance.garde_sans), (50, False, True))
+        self.assertEqual((instance.taille_pdf, "lieu" in instance.garde_sans, "auteurs" in instance.garde_sans), (50, False, True))
         self.assertEqual(instance.feuille_chants, "a4")
         self.assertNotIn("bob Test", self.recu(self.bob).pages[0].extract_text())
 
@@ -2042,8 +2044,7 @@ class EnteteEtPeriodeTests(ProgrammeBase):
         page = self.texte(b"".join(self.lire("programme_pdf", self.office.pk, mode="cover").streaming_content))[0]
         lu = PdfReader(BytesIO(b"".join(self.lire("programme_pdf", self.office.pk, mode="cover").streaming_content)))
         self.assertEqual(len(lu.pages[0].images), 1)
-        self.assertNotIn("Paroisse Test", page)  # l'équipe n'est plus dans l'en-tête d'origine
-        for attendu in ("Programme des chants", "Messe"):
+        for attendu in ("Équipe // Paroisse Test", "Programme des chants", "Messe"):
             self.assertIn(attendu, page)
         self.entrer(self.compte("t@exemple.org", "regler_repertoire"))
         self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", entete_programme="{inconnue}")
@@ -2069,10 +2070,55 @@ class EnteteEtPeriodeTests(ProgrammeBase):
         jour = mock.Mock(nom=date_format(localtime(self.office.debut), "l j F").capitalize())
         with mock.patch("repertoire.livret.choix", return_value={"": jour}):
             page = self.texte(b"".join(self.lire("programme_pdf", self.office.pk, mode="cover").streaming_content))[0]
-        self.assertNotIn("Paroisse Test", page)
+        self.assertIn("Paroisse Test", page)
+        self.assertNotIn("bob Test", page)
         self.assertNotIn("(FR, IT)", page)
         self.assertIn("Italien", page)
         self.assertEqual(page.count(jour.nom), 1)
+
+    def test_chaque_case_de_la_garde_agit(self):
+        Instance.objects.update(nom="Paroisse Test", service="Équipe")
+        image = BytesIO()
+        Image.new("RGB", (60, 20), "red").save(image, "PNG")
+        Instance.objects.get().logo.save("logo.png", SimpleUploadedFile("logo.png", image.getvalue()))
+        Office.objects.filter(pk=self.office.pk).update(lieu=Lieu.objects.create(nom="Chapelle Haute"))
+        Chant.objects.filter(pk=self.ave.pk).update(cote="COTE42")
+        self.composer((self.entree, self.ave, "", ""), publier="1")
+
+        def garde():
+            contenu = b"".join(self.lire("programme_pdf", self.office.pk, mode="cover").streaming_content)
+            page = PdfReader(BytesIO(contenu)).pages[0]
+            return page.extract_text(), len(page.images)
+
+        temoins = {"organisation": "Paroisse Test", "lieu": "Chapelle Haute", "celebration": "Fête Témoin", "auteurs": "COTE42"}
+        with mock.patch("repertoire.livret.choix", return_value={"": mock.Mock(nom="Fête Témoin")}):
+            page, images = garde()
+            self.assertEqual(images, 1)
+            for texte in temoins.values():
+                self.assertIn(texte, page)
+            self.assertEqual(set(GARDE), {"logo", *temoins})
+            for case in GARDE:
+                Instance.objects.update(garde_sans=[case])
+                page, images = garde()
+                self.assertEqual(images, int(case != "logo"), case)
+                for autre, texte in temoins.items():
+                    self.assertEqual(texte in page, autre != case, case)
+
+    def test_rappel_de_publier_l_office(self):
+        rappel = "Publiez l'office"
+        Office.objects.filter(pk=self.office.pk).update(publie=False)
+        self.entrer(self.maitre)
+        self.assertNotContains(self.lire("office", self.office.pk), rappel)  # rien de prêt
+        for preparer in (
+            lambda: self.composer((self.entree, self.ave, "", ""), publier="1"),
+            lambda: ProgrammePdf.objects.create(office=self.office, fichier=pdf(), pages=1),
+        ):
+            Programme.objects.all().delete()
+            preparer()
+            self.assertContains(self.lire("office", self.office.pk), rappel)
+            self.assertEqual(self.lire("programme_pdf", self.office.pk).status_code, 404)
+        Office.objects.filter(pk=self.office.pk).update(publie=True)
+        self.assertNotContains(self.lire("office", self.office.pk), rappel)
 
     def test_rien_a_exporter_sans_programme_publie_et_saisi(self):
         adresse = reverse("programme_pdf", args=[self.office.pk])
@@ -2106,11 +2152,13 @@ class EnteteEtPeriodeTests(ProgrammeBase):
         self.composer((self.envoi, self.salve, "", ""), office=brouillon)
         dates = {"from": localdate(), "to": localdate() + timedelta(days=10)}
         self.entrer(self.bob)
-        reponse = self.envoyer("programmes_periode", **dates)
+        reponse = self.envoyer("programmes_periode", **dates)  # rien à signaler à bob : ses offices seuls, tous repris
         pages = self.texte(b"".join(reponse.streaming_content))
         self.assertEqual(len(pages), 1)  # ni l'office non publié, ni le brouillon, ni celui où bob n'est pas attendu
         self.entrer(self.maitre)
-        pages = self.texte(b"".join(self.envoyer("programmes_periode", **dates).streaming_content))
+        prevenu = self.envoyer("programmes_periode", omis="périmé", **dates)
+        self.assertEqual(set(prevenu.context["omis"]), {cache, brouillon})
+        pages = self.texte(b"".join(self.envoyer("programmes_periode", omis=prevenu.context["cle"], **dates).streaming_content))
         self.assertEqual(len(pages), 2)  # même pour le maître : ni office non publié, ni brouillon
         vide = {"from": localdate() + timedelta(days=30), "to": localdate() + timedelta(days=31)}
         self.assertContains(self.envoyer("programmes_periode", **vide), "Aucun programme")

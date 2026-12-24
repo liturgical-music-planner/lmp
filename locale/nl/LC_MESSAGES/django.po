@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 15:43+0100\n"
+"POT-Creation-Date: 2026-12-24 19:16+0100\n"
 "Language-Team: nl\n"
 "Language: nl\n"
 "MIME-Version: 1.0\n"
@@ -8385,6 +8385,14 @@ msgid "Feuille de chants"
 msgstr "Zangblad"
 
 #: repertoire/templates/repertoire/_programme.html
+msgid ""
+"Publiez l'office : sans cela, son programme ne peut être ni ouvert ni "
+"exporté."
+msgstr ""
+"Publiceer de viering: zonder dat kan het programma ervan niet geopend of "
+"geëxporteerd worden."
+
+#: repertoire/templates/repertoire/_programme.html
 msgid "Programme fait ailleurs"
 msgstr "Elders gemaakt programma"
 
@@ -8929,6 +8937,14 @@ msgstr "Het standaardprogramma vervangen door dat van het gekozen type?"
 #: repertoire/templates/repertoire/programme_type.html
 msgid "Type d’office"
 msgstr "Soort viering"
+
+#: repertoire/templates/repertoire/programmes_periode.html
+msgid ""
+"Ces offices de la période ne sont pas dans le PDF (office non publié, ou "
+"sans programme publié avec des chants) :"
+msgstr ""
+"Deze vieringen van de periode staan niet in de pdf (viering niet "
+"gepubliceerd, of zonder gepubliceerd programma met zangen):"
 
 #: repertoire/templates/repertoire/recueil.html
 msgid "Ouvrir le PDF"
@@ -10212,10 +10228,6 @@ msgstr "Naam van de organisatie"
 #: socle/forms.py
 msgid "Célébration du jour"
 msgstr "Liturgische viering van de dag"
-
-#: socle/forms.py
-msgid "Nom et fonction de la personne"
-msgstr "Naam en functie van de persoon"
 
 #: socle/forms.py
 msgid "Auteurs et cote des chants"

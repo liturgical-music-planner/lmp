@@ -1029,20 +1029,31 @@ def taille(fichier):
 def programmes_periode(request):
     """Les programmes d'une période en un seul PDF : ceux que la personne peut ouvrir un à un."""
     form = PublicationForm(request.POST or None, initial={"du": request.GET.get("from"), "au": request.GET.get("to")})
+    omis, cle = [], ""
     if form.is_valid():
         du, au = form.cleaned_data["du"], form.cleaned_data["au"]
         if (au - du).days > 366:  # shortcut: PDF fabriqué pendant la requête ; au-delà d'un an, il faudrait une tâche de fond
             form.add_error("au", _("Un an au plus."))
         else:
             offices = Office.objects.visibles(request.user).filter(annule=False, debut__date__range=(du, au))
-            liste = [a for o in offices.select_related("type", "lieu").order_by("debut", "pk") if (a := Acces(o, request.user)).visible and a.exportable]
+            liste = []
+            for o in offices.select_related("type", "lieu").order_by("debut", "pk"):
+                a = Acces(o, request.user)
+                if a.visible and a.exportable:
+                    liste.append(a)
+                else:
+                    omis.append(o)
+            cle = ",".join(str(o.pk) for o in omis)
             if sum(taille(a.pdf.fichier) for a in liste if a.pdf) > PERIODE_MAX:  # tout est assemblé en mémoire
                 form.add_error(None, _("Choisissez une période plus courte."))
+            elif liste and omis and request.POST.get("omis") != cle:
+                pass  # prévenir d'abord ; la confirmation ne vaut que pour cette liste d'offices
             elif sortie := programmes(liste):
                 return servir(lambda: sortie, f"{du} - {au}", True)
             else:
                 form.add_error(None, _("Aucun programme à imprimer sur cette période."))
-    return formulaire(request, form, _("Programmes d'une période en PDF"), "planning", bouton=_("Télécharger"))
+    contexte = {"form": form, "titre": _("Programmes d'une période en PDF"), "retour": reverse("planning"), "bouton": _("Télécharger"), "omis": omis, "cle": cle}
+    return render(request, "repertoire/programmes_periode.html", contexte)
 
 
 def noter_pdf(acces, action):

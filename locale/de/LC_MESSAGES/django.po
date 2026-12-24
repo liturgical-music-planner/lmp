@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 15:43+0100\n"
+"POT-Creation-Date: 2026-12-24 19:16+0100\n"
 "Language-Team: de\n"
 "Language: de\n"
 "MIME-Version: 1.0\n"
@@ -8408,6 +8408,14 @@ msgid "Feuille de chants"
 msgstr "Liedblatt"
 
 #: repertoire/templates/repertoire/_programme.html
+msgid ""
+"Publiez l'office : sans cela, son programme ne peut être ni ouvert ni "
+"exporté."
+msgstr ""
+"Veröffentlichen Sie den Gottesdienst: Ohne das kann sein Programm weder "
+"geöffnet noch exportiert werden."
+
+#: repertoire/templates/repertoire/_programme.html
 msgid "Programme fait ailleurs"
 msgstr "Anderswo erstelltes Programm"
 
@@ -8953,6 +8961,14 @@ msgstr "Das Standardprogramm durch das der gewählten Art ersetzen?"
 #: repertoire/templates/repertoire/programme_type.html
 msgid "Type d’office"
 msgstr "Gottesdienstart"
+
+#: repertoire/templates/repertoire/programmes_periode.html
+msgid ""
+"Ces offices de la période ne sont pas dans le PDF (office non publié, ou "
+"sans programme publié avec des chants) :"
+msgstr ""
+"Diese Gottesdienste des Zeitraums sind nicht im PDF (nicht veröffentlichter "
+"Gottesdienst oder ohne veröffentlichtes Programm mit Liedern):"
 
 #: repertoire/templates/repertoire/recueil.html
 msgid "Ouvrir le PDF"
@@ -10256,10 +10272,6 @@ msgstr "Name der Organisation"
 #: socle/forms.py
 msgid "Célébration du jour"
 msgstr "Feier des Tages"
-
-#: socle/forms.py
-msgid "Nom et fonction de la personne"
-msgstr "Name und Dienst der Person"
 
 #: socle/forms.py
 msgid "Auteurs et cote des chants"

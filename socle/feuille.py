@@ -16,7 +16,7 @@ VARIABLES = ("logo", "equipe", "titre", "celebration", "date", "lieu", "langues"
 
 
 def entete_origine():
-    return "\n".join(("{logo}", _("Programme des chants"), "{titre}", "{celebration}", "{date} · {lieu} · {langues}"))
+    return "\n".join(("{logo}", "{equipe}", _("Programme des chants"), "{titre}", "{celebration}", "{date} · {lieu} · {langues}"))
 
 
 # Page de garde des recueils personnalisés (`Instance.couverture_recueil`).
@@ -46,11 +46,11 @@ class Feuille(FPDF):
         self.set_text_color(gris)
         self.multi_cell(0, taille * 0.3528 * hauteur, texte, align=align, new_x="LMARGIN", new_y="NEXT")
 
-    def logo(self, instance, echelle=1):
+    def logo(self, instance):
         if instance.logo and instance.logo.storage.exists(instance.logo.name):
             with instance.logo.open() as logo:
-                self.image(BytesIO(logo.read()), x="C", w=60 * echelle, h=22 * echelle, keep_aspect_ratio=True)
-            self.ln(4 * echelle)
+                self.image(BytesIO(logo.read()), x="C", w=60, h=22, keep_aspect_ratio=True)
+            self.ln(4)
 
     def entete(self, instance, modele, valeurs, echelle=1):
         """`modele` : une ligne par ligne d'en-tête ; une ligne dont une variable est vide disparaît.
@@ -65,7 +65,7 @@ class Feuille(FPDF):
                 self.ln(3)
                 continue
             if "{logo}" in ligne and valeurs["logo"]:
-                self.logo(instance, min(echelle, 1))
+                self.logo(instance)
             ligne = ligne.replace("{logo}", "").strip()
             ligne = " · ".join(p for p in ligne.split(" · ") if all(valeurs.get(n) for n in VARIABLE.findall(p)))
             noms = VARIABLE.findall(ligne)

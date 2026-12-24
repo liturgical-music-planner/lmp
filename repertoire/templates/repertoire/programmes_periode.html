@@ -1,0 +1,2 @@
+{% extends "socle/formulaire.html" %}{% load i18n %}
+{% block champs %}{{ block.super }}{% if omis %}<div class="message warning" role="status"><p>{% translate "Ces offices de la période ne sont pas dans le PDF (office non publié, ou sans programme publié avec des chants) :" %}</p><ul>{% for o in omis %}<li>{{ o.resume }}</li>{% endfor %}</ul></div><input type="hidden" name="omis" value="{{ cle }}">{% endif %}{% endblock %}
