@@ -918,6 +918,19 @@ class OAuthTests(AvecMcp):
         self.ana.save()
         self.assertFalse(RefreshToken.objects.exists() or AccessToken.objects.exists())
 
+    def test_eteindre_le_connecteur_retire_tous_les_acces(self):
+        client_id, jetons = self.brancher()
+        Grant.objects.create(user=self.ana, application=Application.objects.get(), code="g", expires=now() + timedelta(hours=1), redirect_uri="https://assistant.example/", scope="read")
+        self.entrer(self.admin("bob@exemple.org"))  # un autre administrateur que celui des accès
+        adresse, eteint = reverse("reglages_experimental"), Journal.objects.filter(action="Connecteur MCP éteint")
+        self.client.post(adresse, {"mcp": "on"})  # l'écriture seule change
+        self.assertEqual((self.acces(), eteint.count()), ([1, 1, 1], 0))
+        self.client.post(adresse, {"csrfmiddlewaretoken": "x"})
+        self.assertEqual((self.acces(), eteint.count()), ([0, 0, 0], 1))
+        self.client.post(adresse, {"mcp": "on"})
+        self.assertEqual(self.appeler(jetons["access_token"], "ping").status_code, 401)
+        self.assertEqual(self.echanger(client_id, None, grant_type="refresh_token", refresh_token=jetons["refresh_token"]).status_code, 400)
+
     def acces(self):
         return [modele.objects.count() for modele in (Grant, RefreshToken, AccessToken)]
 

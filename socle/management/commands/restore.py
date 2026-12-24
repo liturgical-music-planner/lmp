@@ -9,6 +9,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError
 
+from assistants.acces import tout_retirer
 from socle import sauvegarde
 from socle.models import EmplacementSauvegarde, ReglageSauvegarde
 
@@ -107,6 +108,7 @@ class Command(BaseCommand):
                 raise CommandError(f"{e}\nRien n'a changé : la base et les fichiers sont ceux d'avant.{ailleurs}")
         try:
             call_command("migrate", interactive=False, verbosity=0)
+            tout_retirer()  # les sauvegardes d'avant `SANS_DONNEES` contiennent des accès peut-être révoqués depuis
             ReglageSauvegarde.objects.update(en_cours_depuis=None)  # la sauvegarde a été prise verrou posé
             # a_vider est périmé : des sauvegardes plus récentes seraient effacées.
             EmplacementSauvegarde.objects.update(a_vider=False, acces_partage=True)
@@ -121,6 +123,7 @@ class Command(BaseCommand):
         self.stdout.write(
             f"Restauration faite.\nATTENTION : les anonymisations et effacements faits à la main après {date} sont à refaire.\n"
             "Les emplacements et la phrase secrète des sauvegardes sont redevenus ceux de cette date.\n"
+            "Les assistants (connecteur MCP) ont perdu leur accès : chaque administrateur doit autoriser les siens de nouveau.\n"
             "Les envois de sauvegardes sont SUSPENDUS : rien ne sera envoyé ni effacé avant votre accord. Démarrez l'application (docker compose up -d), puis ouvrez Réglages › Sauvegardes :\n"
             "- vraie instance : vérifiez les emplacements, puis cliquez sur « Reprendre les envois » ;\n"
             "- copie d'essai : retirez les emplacements. L'accès de la vraie instance à Nextcloud, à Dropbox ou à Google Drive n'est pas coupé."

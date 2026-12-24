@@ -60,7 +60,7 @@ from orgues.models import Entretien, Facteur, Orgue, Reservation, Signalement, U
 from planning.acces import creer
 from planning.models import Autorisation, Lien, Absence, Celebration, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
 from repertoire.models import Chant, Import, Moment, Partition, Programme, Recueil, Reference, Temps
-from oauth2_provider.models import Application
+from oauth2_provider.models import AccessToken, Application, Grant, RefreshToken
 
 from .apps import MAITRE, NOUVEAUX, TECHNIQUE, installer, separer_reglages
 from .fuseau import activer_fuseau
@@ -2935,6 +2935,37 @@ class SauvegardeTests(TransactionTestCase):
         self.assertEqual((self.medias / "partitions/a.pdf").read_bytes(), gros)
         self.assertEqual(sorted(p.name for p in self.medias.iterdir()), [sauvegarde.SUSPENDUS, "partitions"])
         self.assertIsNone(ReglageSauvegarde.charger().en_cours_depuis)
+
+    def test_acces_des_assistants_jamais_restaures(self):
+        compte = Utilisateur.objects.create(email="chef@exemple.org", is_superuser=True)
+        application = Application.objects.create(name="Assistant", client_type="public", authorization_grant_type="authorization-code")
+        commun = {"user": compte, "application": application}
+        demain = timezone.now() + timedelta(days=1)
+        acces = AccessToken.objects.create(token="a", expires=demain, scope="read", **commun)
+        RefreshToken.objects.create(token="r", access_token=acces, **commun)
+        Grant.objects.create(code="g", expires=demain, redirect_uri="https://assistant.example/", scope="read", **commun)
+        vrai = sauvegarde.postgresql
+
+        def ancien(programme, *arguments, **env):
+            return vrai(programme, *(a for a in arguments if "oauth2_provider" not in a), **env)
+
+        with patch("socle.sauvegarde.postgresql", ancien):
+            ancienne = sauvegarde.nouvelle_phrase(self.PHRASE)
+        copie = self.dossier.parent / ancienne
+        copie.write_bytes((self.dossier / ancienne).read_bytes())
+        actuelle = sauvegarde.nouvelle_phrase(self.PHRASE)
+
+        def restants():
+            return [modele.objects.count() for modele in (Grant, RefreshToken, AccessToken)]
+
+        with patch("socle.management.commands.restore.tout_retirer"):
+            self.restaurer(str(self.dossier / actuelle))
+            self.assertEqual(restants(), [0, 0, 0])  # absents de la sauvegarde
+            self.restaurer(str(copie))
+            self.assertEqual(restants(), [1, 1, 1])  # sauvegarde d'avant : ils y sont
+        self.assertIn("autoriser les siens de nouveau", self.restaurer(str(copie)))
+        self.assertEqual(restants(), [0, 0, 0])
+        self.assertTrue(Application.objects.filter(pk=application.pk).exists())
 
     def test_purge_echec_et_changement_de_phrase(self):
         ancienne = self.dossier / "lmp-20200101-000000.sauvegarde"

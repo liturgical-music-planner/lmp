@@ -68,6 +68,12 @@ def retirer(compte, **filtre):
         modele.objects.filter(user=compte, **filtre).delete()
 
 
+def tout_retirer():
+    """Efface les accès OAuth de tout le monde : connecteur éteint, ou base revenue à une date où des accès révoqués vivaient encore."""
+    for modele in (Grant, RefreshToken, AccessToken):
+        modele.objects.all().delete()
+
+
 def compte_enregistre(sender, instance, raw=False, **kwargs):
     """Désactivé, plus administrateur ou mot de passe changé : ses accès meurent pour de bon, même si le compte les retrouve un jour."""
     # `_password` : posé par `set_password` jusqu'à la fin de `save`, vide quand Django ne fait que renouveler l'empreinte.

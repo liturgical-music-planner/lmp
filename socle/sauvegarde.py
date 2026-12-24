@@ -354,9 +354,13 @@ def _sans_temporaires(membre):
     return None if membre.name.startswith((f"fichiers/{TEMPORAIRE}", f"fichiers/{SUSPENDUS}")) else membre
 
 
+# Une restauration ne doit rouvrir ni une session, ni l'accès d'un assistant révoqué depuis.
+SANS_DONNEES = ("django_session", "oauth2_provider_accesstoken", "oauth2_provider_refreshtoken", "oauth2_provider_grant")
+
+
 def _ecrire(chemin, travail, cle, sel):
     dump = travail / "base.dump"
-    postgresql("pg_dump", "--format=custom", "--exclude-table-data=django_session", f"--file={dump}")
+    postgresql("pg_dump", "--format=custom", *(f"--exclude-table-data={table}" for table in SANS_DONNEES), f"--file={dump}")
     with open(chemin, "wb") as sortie:
         chiffreur = Chiffreur(sortie, cle, sel)
         # dereference : contenu des liens plutôt que liens, refusés à la restauration.

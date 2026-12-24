@@ -12,10 +12,10 @@ from django.views.decorators.http import require_POST
 
 from socle import versions
 from socle.droits import journaliser
-from socle.models import Instance
+from socle.models import Instance, Journal
 from socle.views import onglets_reglages
 
-from .acces import applications, retirer
+from .acces import applications, retirer, tout_retirer
 from .forms import ExperimentalForm
 
 
@@ -26,7 +26,10 @@ def experimental(request):
         raise Http404
     form = ExperimentalForm(request.POST or None, instance=Instance.objects.get())
     if form.is_valid():
-        form.save()
+        instance = form.save()
+        if "mcp" in form.changed_data and not instance.mcp:
+            tout_retirer()
+            journaliser(request.user, gettext_lazy("Connecteur MCP éteint"), instance, gettext_lazy("Accès de tous les assistants retirés"), niveau=Journal.Niveau.WARNING, module="assistants")
         messages.success(request, _("Réglages enregistrés."))
         return redirect("reglages_experimental")
     contexte = {"form": form, "onglets": onglets_reglages(request.user, "experimental"), "point": settings.POINT_MCP}
