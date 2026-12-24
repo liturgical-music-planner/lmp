@@ -62,6 +62,16 @@ Réservations d'orgue saisies par la gestion pour un nom tapé : elles suivent l
 
 Langue de l'application : français, italien, espagnol, anglais, allemand ou néerlandais. L'administrateur la choisit dans l'assistant de premier lancement ou dans Réglages › Général, et chacun peut en changer dans son profil. Les pages sans connexion et les liens privés suivent la langue du navigateur ; notifications et e-mails partent dans celle du destinataire. À l'installation, les données de départ (moments, fonctions, types d'office, modèles de droits, calendrier) sont créées dans la langue choisie ; une instance existante garde ses noms. Les textes d'AELF restent en français. Traductions automatiques, corrections bienvenues.
 
+Réglages : « Tester la connexion » du serveur d'e-mails distingue, sans envoyer de message, la réussite (vert), l'échec d'authentification (orange) et l'échec de connexion (rouge). Un certificat d'autorité peut y être ajouté, pour un serveur interne ; le chiffrement est alors obligatoire et la vérification reste active. La vue d'ensemble a un bouton « Actualiser » pour les avertissements. La version installée propose de choisir le canal suivi (stable, bêta, alpha), qui ne change que les annonces. Durées de conservation : titres courts, détail dans une bulle d'aide. Les renvois à la documentation sont des liens.
+
+Planning et programme : calendrier de base et comparaison avec AELF réunis, avec une barre de progression. Les références des lectures sont enregistrées (jamais les textes) et s'affichent dans le bloc « Lectures ». La langue du type est seulement précochée à la création d'un office. Un groupe peut être créé en modifiant un type. Boutons du programme réorganisés, feuille de chants et programme tenant autant que possible sur une page. Ajout au sommaire d'un recueil pour une célébration : le temps liturgique est rempli tout seul. Les fiches d'office et de recueil s'impriment sans boutons ni formulaires.
+
+Actions en masse : dans la vue mois, « Sélectionner » permet d'affecter quelqu'un à plusieurs offices (séries comprises) ou d'en supprimer plusieurs, après un aperçu. Les absences validées sont exclues.
+
+Répertoire : export filtrable en un fichier zip, réimportable sur une autre instance sans rien écraser ; l'historique des imports permet d'en supprimer un avec son contenu. Paroles relevées depuis les partitions, scans compris (OCR), à relire avant d'enregistrer. L'image de l'application grossit d'environ 130 Mo.
+
+Onglet « Expérimental » (non stable, absent d'une version stable) : connecteur MCP, qui permet à un assistant de lire et de modifier le planning, le répertoire, les orgues et les demandes. Éteint par défaut, réservé aux administrateurs, autorisé par OAuth seulement ; jamais de comptes, de droits ni de secrets. L'éteindre ou changer de mot de passe retire les accès, et une restauration ne les reprend pas.
+
 ## 0.1.0-beta.2
 
 Mode démonstration (`DEMO=1`) : consultation seulement, aucun e-mail envoyé, comptes d'essai affichés à la connexion, données inventées recréées par `manage.py demo`.

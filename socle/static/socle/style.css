@@ -218,6 +218,7 @@ form.blocs + .carte, main > .carte + :is(.carte, .fiches, form) { margin-block-s
 .champs > div.avec-aide > .aide { grid-area: 1 / 1; justify-self: end; }
 .aide > [role=tooltip] { display: none; position: absolute; z-index: 5; inset: calc(var(--cible) - .1rem) 0 auto; padding: .7rem .85rem; border: 1px solid var(--trait); border-radius: .8rem; background: var(--carte); box-shadow: 0 6px 24px #0003; font-size: .875rem; }
 .aide:not(.fermee):is(:hover, :focus-within) > [role=tooltip] { display: block; }
+.aide.dessus > [role=tooltip] { inset: auto 0 calc(100% - .1rem); }
 .helptext { order: 1; font-size: .875rem; color: var(--doux); }
 .champs > div:has(> .apercu) > * { grid-column: 2; }
 .champs > div:has(> [type=checkbox]) { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .6rem; }
@@ -389,6 +390,11 @@ body:not(.replie) .entete-nom :is(img, a > svg) { display: none; }
 .kit ul { columns: 2 14rem; font-size: 1.15rem; line-height: 2; }
 .kit code, .champs code { font-size: 1.05em; overflow-wrap: anywhere; }
 @media print { #copie, #messages, main > .message, .barre, .bas, .outil .actions, .gens, .onglets, .sous { display: none !important; } }
+/* Fiche imprimée : ni boutons ni saisies ; les listes d'affectation restent, écrites comme du texte. */
+@media print {
+  .tete :is(.actions, .retour), main :is(button, .b, input, textarea, .atelier, .bloc-actions, form.carte, form.pied) { display: none !important; }
+  main select { appearance: none; border: 0; background: none; color: inherit; }
+}
 
 @media (min-width: 48rem) {
   :root { --cible: 2.4rem; }

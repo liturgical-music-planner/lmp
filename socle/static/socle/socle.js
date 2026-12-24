@@ -295,6 +295,14 @@ document.addEventListener("keydown", e => {
 
 // Détail d'un champ (.aide), affiché par le style : Échap le ferme jusqu'à ce qu'on quitte l'icône.
 document.addEventListener("keydown", e => { if (e.key === "Escape") tous(".aide:is(:hover, :focus-within)").forEach(a => a.classList.add("fermee")); });
+// En bas d'écran (menu rapide du mobile compris), le détail s'ouvre au-dessus de l'icône.
+["pointerover", "focusin"].forEach(t => document.addEventListener(t, e => {
+  const aide = e.target.closest?.(".aide"), bulle = aide?.querySelector("[role=tooltip]");
+  if (!bulle) return;
+  aide.classList.remove("dessus");
+  const bas = innerHeight - (document.querySelector(".bas")?.offsetHeight || 0);
+  aide.classList.toggle("dessus", bulle.getBoundingClientRect().bottom > bas);
+}));
 ["pointerout", "focusout"].forEach(t => document.addEventListener(t, e => {
   const aide = e.target.closest?.(".aide");
   if (!aide?.contains(e.relatedTarget)) aide?.classList.remove("fermee");

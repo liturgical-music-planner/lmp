@@ -16,7 +16,7 @@ services:
       retries: 20
 
   app:
-    image: ghcr.io/liturgical-music-planner/lmp:0.2.0-alpha.9
+    image: ghcr.io/liturgical-music-planner/lmp:0.2.0-alpha.10
     restart: unless-stopped
     depends_on:
       base:
