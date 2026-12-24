@@ -64,7 +64,7 @@ Docker et Docker Compose sont nécessaires. L'image de l'application est téléc
    docker compose up -d
    ```
 
-3. Ouvrez l'adresse indiquée dans `URL_PUBLIQUE` et suivez l'assistant d'installation : nouvelle instance (compte administrateur, organisation, langue, fuseau horaire) ou restauration d'une sauvegarde. Il demande un jeton : `JETON_INSTALLATION` du fichier `.env` ou, à défaut, celui qu'affiche `docker compose logs app`.
+3. Ouvrez l'adresse indiquée dans `URL_PUBLIQUE` et suivez l'assistant d'installation : nouvelle instance (compte administrateur, organisation, langue, fuseau horaire) ou restauration d'une sauvegarde. Il demande un jeton : `JETON_INSTALLATION` du fichier `.env` ou, à défaut, celui qu'affiche `docker compose logs app`. L'installation propose ensuite l'assistant de configuration, relançable à tout moment depuis les réglages.
 
 Le premier compte peut aussi être créé avec `docker compose exec app python manage.py create_admin votre@email`.
 

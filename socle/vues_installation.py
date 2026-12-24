@@ -378,6 +378,6 @@ def fuseau(request):
 def fin(request):
     del request.session[SESSION]
     return page(request, _("Votre instance est prête."), intro=_("Il reste à la configurer : serveur d'e-mails, sauvegardes, calendrier liturgique, lieux et offices."), choix=[
-        (reverse("reglages"), _("Configurer l'instance"), _("Ouvrir les réglages maintenant.")),
-        (reverse("accueil"), _("Plus tard"), _("Aller à l'accueil. Les réglages restent dans le menu.")),
+        (reverse("assistant"), _("Configurer l'instance"), _("Répondre à quelques questions sur vos habitudes.")),
+        (reverse("accueil"), _("Plus tard"), _("Aller à l'accueil. L'assistant reste dans les réglages.")),
     ])

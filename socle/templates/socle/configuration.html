@@ -1,0 +1,13 @@
+{% extends "socle/assistant.html" %}{% load i18n %}
+{% block titre %}{% translate "Configuration" %} – {{ titre }}{% endblock %}
+{% block champs %}
+{% if erreurs %}<ul class="errorlist">{% for e in erreurs %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+{% if changements %}<ul>{% for c in changements %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+{% if semaines %}{{ form.management_form }}{{ form.non_form_errors }}
+{% for f in form %}<fieldset><legend>{% blocktranslate with n=forloop.counter %}Office {{ n }}{% endblocktranslate %}</legend>{{ f.as_div }}</fieldset>{% endfor %}
+{{ semaines.as_div }}{% else %}{{ form.as_div }}{% endif %}
+{% endblock %}
+{% block sans_formulaire %}
+<p><a class="b" href="{{ lien.0 }}">{{ lien.1 }}</a></p>
+<div class="champs"><div class="actions"><a class="b" href="{{ precedent }}">{% translate "Précédent" %}</a><a class="b plein" href="{{ apres }}">{% translate "Suivant" %}</a></div></div>
+{% endblock %}

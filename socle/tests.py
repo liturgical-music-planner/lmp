@@ -77,6 +77,7 @@ from .entetes import politique_de_contenu
 from .liens import chemin_acces, generateur
 from .journal import demandeur, purger
 from .vues_double_auth import MotDePasseForm
+from .vues_assistant import ECRANS
 from .recapitulatif import MAX_LIGNES, envoyer as recapituler
 from .chiffrement import chiffrer, dechiffrer
 from .models import PALETTE, EmplacementSauvegarde, ImageMediatheque, Instance, Journal, Lieu, Notification, ReglageEmail, ReglageSauvegarde, SecondFacteur, Utilisateur, VersionPubliee, trier
@@ -437,7 +438,7 @@ class PagesTests(Base):
     def adresses(self, pk):
         for route in urlpatterns:
             if route.name not in self.PUBLIQUES:
-                yield route.name, reverse(route.name, args=[pk] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else [])
+                yield route.name, reverse(route.name, args=[pk] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else ["identite"] if "<slug:nom>" in str(route.pattern) else [])
 
     def test_anonyme(self):
         for nom, url in self.adresses(1):
@@ -483,7 +484,7 @@ class PagesTests(Base):
             if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "recueil_perso_ligne", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester", "reglages_verifications_actualiser"} or route.name.startswith(("poste_", "programme_", "installation", "assistants")) or route.name in self.PUBLIQUES | {"reglages_experimental"}:  # ce dernier : absent d'une version stable
                 continue
             cle = "recueil_perso" if route.name.startswith("recueil_perso") else route.name.split("_")[0]
-            args = [pks.get(cle, compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else []
+            args = [pks.get(cle, compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else ["identite"] if "<slug:nom>" in str(route.pattern) else []
             with self.subTest(route.name):
                 # « Réglages » renvoie un administrateur sur son premier onglet, une connexion sans demande en cours au formulaire.
                 self.assertEqual(self.client.get(reverse(route.name, args=args), follow=route.name in ("reglages", "reglages_sauvegardes_connexion", "reglages_sauvegardes_google")).status_code, 200)
@@ -5563,7 +5564,7 @@ class InstallationTests(Base):
             self.assertRedirects(self.client.post(reverse(f"installation_{etape}"), saisie), reverse(f"installation_{suite}"), fetch_redirect_response=False)
         self.assertEqual(Instance.objects.values_list("nom", "langue", "fuseau").get(), ("Chœur", "fr", "America/Toronto"))
         fin = self.client.get(reverse("installation_fin"))
-        self.assertContains(fin, f'class="carte" href="{reverse("reglages")}"')
+        self.assertContains(fin, f'class="carte" href="{reverse("assistant")}"')
         self.assertContains(fin, "Plus tard")
         for nom in ("fin", "organisation", "langue", "fuseau", "jeton", "restauration", "mot_de_passe"):
             self.assertEqual(self.client.get(reverse(f"installation_{nom}")).status_code, 404, nom)
@@ -5802,3 +5803,81 @@ class DemarrageSansCleTests(SimpleTestCase):
         sortie = subprocess.run([sys.executable, "-c", "import config.settings"], cwd=settings.BASE_DIR, env=env, capture_output=True, text=True)
         self.assertEqual(sortie.returncode, 1)
         self.assertIn("Renseignez-la dans le fichier .env", sortie.stderr)
+
+
+class AssistantConfigurationTests(Base):
+    def setUp(self):
+        super().setUp()
+        call_command("create_admin", "chef@exemple.org", "--first-name=Chef", "--last-name=Test", stdout=mock.Mock())
+        self.entrer(Utilisateur.objects.get(email="chef@exemple.org"))
+        self.client.post(reverse("assistant"))
+
+    def repondre(self, ecran, **donnees):
+        reponse = self.client.post(reverse("assistant_ecran", args=[ecran]), donnees)
+        self.assertEqual(reponse.status_code, 302, reponse.context and reponse.context["form"].errors)
+
+    def appliquer(self):
+        self.assertRedirects(self.client.post(reverse("assistant_ecran", args=["recapitulatif"])), reverse("reglages"))
+
+    def test_administrateur_seulement(self):
+        self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
+        for adresse in (reverse("assistant"), reverse("assistant_ecran", args=["identite"])):
+            self.assertEqual(self.client.get(adresse).status_code, 403)
+
+    def test_tous_les_ecrans_s_affichent_et_se_passent(self):
+        for ecran in ECRANS:
+            with self.subTest(ecran):
+                self.assertEqual(self.client.get(reverse("assistant_ecran", args=[ecran])).status_code, 200)
+                if ecran not in ("recapitulatif", "serveur", "sauvegardes"):
+                    self.repondre(ecran, passer="")
+        self.assertContains(self.client.get(reverse("assistant_ecran", args=["recapitulatif"])), "Rien ne change.")
+
+    def test_retour_depuis_le_serveur_d_e_mails(self):
+        self.client.get(reverse("assistant_ecran", args=["serveur"]))
+        self.assertContains(self.client.get(reverse("reglages_serveur_email")), reverse("assistant_ecran", args=["serveur"]))
+
+    def test_rien_avant_appliquer_puis_tout_sans_doublon(self):
+        Lieu.objects.create(nom="Chapelle")
+        nom = Instance.objects.get().nom
+        png = SimpleUploadedFile("l.png", b"\x89PNG\r\n\x1a\n" + b"0" * 20)
+        habitude = {"h-TOTAL_FORMS": "1", "h-INITIAL_FORMS": "0", "h-0-nom": "Messe d'essai", "h-0-jour": "6", "h-0-heure": "10:30", "h-0-lieu": "Église neuve", "semaines": "4"}
+
+        def parcours():
+            self.repondre("identite", nom="Paroisse d'essai", service="")
+            self.repondre("lieux", nouveaux="Église neuve\nchapelle")
+            self.repondre("postes", nouveaux="Sonneur")
+            self.repondre("offices", **habitude)
+            grille = self.client.get(reverse("assistant_ecran", args=["besoins"])).context["form"]
+            saisie = {cle: actuel for cle, (_o, _p, actuel) in grille.cases.items()}
+            saisie.update({cle: 2 for cle, (o, p, _a) in grille.cases.items() if (o, p) == ("Messe d'essai", "Sonneur")})
+            self.repondre("besoins", **saisie)
+
+        parcours()
+        self.repondre("logo", logo=png)
+        self.repondre("contact", dpo_contact="dpo@exemple.org")
+        self.repondre("repertoire", feuille_chants=Instance.objects.get().feuille_chants, partitions_protegees="on")
+        self.repondre("durees", **{n: 7 for n in self.client.get(reverse("assistant_ecran", args=["durees"])).context["form"].fields})
+        recapitulatif = self.client.get(reverse("assistant_ecran", args=["recapitulatif"]))
+        self.assertContains(recapitulatif, "Sonneur")
+        self.assertEqual(Instance.objects.get().nom, nom)
+        self.assertFalse(TypeOffice.objects.filter(nom="Messe d'essai").exists())
+        self.assertEqual(Lieu.objects.count(), 1)
+
+        self.appliquer()
+        instance = Instance.objects.get()
+        self.assertEqual((instance.nom, instance.dpo_contact, bool(instance.logo)), ("Paroisse d'essai", "dpo@exemple.org", True))
+        self.assertEqual(sorted(Lieu.objects.values_list("nom", flat=True)), ["Chapelle", "Église neuve"])
+        offices = Office.objects.filter(type__nom="Messe d'essai")
+        self.assertEqual(offices.count(), 4)
+        self.assertEqual({o.lieu.nom for o in offices}, {"Église neuve"})
+        self.assertFalse(offices.filter(publie=True).exists())
+        self.assertTrue(instance.partitions_protegees)
+        self.assertEqual(set(instance.durees_donnees.values()), {7})
+        self.assertEqual(Poste.objects.filter(office__in=offices, fonction__nom="Sonneur").count(), 8)
+
+        comptes = lambda: [m.objects.count() for m in (Lieu, Fonction, TypeOffice, Office, Poste)]
+        avant = comptes()
+        self.client.post(reverse("assistant"))
+        parcours()
+        self.appliquer()
+        self.assertEqual(comptes(), avant)

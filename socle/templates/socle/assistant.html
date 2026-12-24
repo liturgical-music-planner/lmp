@@ -7,7 +7,7 @@
 {% if total %}<div class="etape"><label for="etape">{% blocktranslate %}Étape {{ rang }} sur {{ total }}{% endblocktranslate %}</label><progress id="etape" value="{{ rang }}" max="{{ total }}"></progress></div>{% endif %}
 <h1 id="question">{{ titre }}</h1>
 {% if intro %}<p>{{ intro }}</p>{% endif %}
-{% if form %}<form class="champs" method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %} aria-labelledby="question">{% csrf_token %}{{ form.as_div }}
-<div class="actions">{% if precedent %}<a class="b" href="{{ precedent }}">{% translate "Précédent" %}</a>{% endif %}<button class="b plein">{% if suivant %}{{ suivant }}{% else %}{% translate "Suivant" %}{% endif %}</button></div></form>
-{% else %}<ul class="choix">{% for adresse, nom, detail in choix %}<li><a class="carte" href="{{ adresse }}"><strong>{{ nom }}</strong><span>{{ detail }}</span></a></li>{% endfor %}</ul>{% endif %}
+{% if form %}<form class="champs" method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %} aria-labelledby="question">{% csrf_token %}{% block champs %}{{ form.as_div }}{% endblock %}
+<div class="actions">{% if precedent %}<a class="b" href="{{ precedent }}">{% translate "Précédent" %}</a>{% endif %}<button class="b plein">{% if suivant %}{{ suivant }}{% else %}{% translate "Suivant" %}{% endif %}</button>{% if ecran and ecran != "recapitulatif" %}<button class="b passer" name="passer" formnovalidate>{% translate "Passer" %}</button>{% endif %}</div></form>
+{% else %}{% block sans_formulaire %}<ul class="choix">{% for adresse, nom, detail in choix %}<li><a class="carte" href="{{ adresse }}"><strong>{{ nom }}</strong><span>{{ detail }}</span></a></li>{% endfor %}</ul>{% endblock %}{% endif %}
 {% endblock %}

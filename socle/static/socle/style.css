@@ -798,6 +798,7 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .assistant .champs > div:not(:has(> fieldset, > [type=checkbox])) > :not(label) { grid-column: 1; }
 .assistant .champs > .actions { justify-content: space-between; margin-block-start: .6rem; }
 .assistant .champs > .actions > :only-child { margin-inline-start: auto; }
+.assistant .champs > .actions > .plein { order: 1; }
 .choix { display: grid; gap: .8rem; }
 .choix .carte { display: grid; gap: .2rem; }
 .choix .carte:hover { border-color: var(--lien); }

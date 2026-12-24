@@ -495,6 +495,7 @@ def cartes_reglages(utilisateur):
     """[(nom d'adresse, titre, description)] des pages de réglages permises."""
     cartes = [(f"reglages_{cle}", titre, DESCRIPTIONS[cle]) for cle, (titre, droit, _f) in RUBRIQUES.items() if utilisateur.has_perm(droit)]
     if utilisateur.is_superuser:
+        cartes.insert(0, ("assistant", _("Assistant de configuration"), _("Régler l'application en répondant à des questions sur vos habitudes.")))
         cartes.insert(0, ("reglages_verifications", _("Vue d'ensemble"), _("Avertissements de sécurité, versions et essai des envois.")))
         cartes.append(("reglages_serveur_email", _("Serveur d'e-mails"), _("Hôte, expéditeur, essai de connexion et d'envoi.")))
         cartes.append(("reglages_sauvegardes", _("Sauvegardes"), _("Emplacements, fréquence, phrase secrète et restauration.")))

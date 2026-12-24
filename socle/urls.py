@@ -5,6 +5,7 @@ from planning.views import accueil
 
 from . import verifications as verif
 from . import views
+from . import vues_assistant as assistant
 from . import vues_double_auth as dbl
 from . import vues_email
 from . import vues_installation as installation
@@ -43,6 +44,8 @@ urlpatterns = [
     path("setup/language/", installation.langue, name="installation_langue"),
     path("setup/timezone/", installation.fuseau, name="installation_fuseau"),
     path("setup/done/", installation.fin, name="installation_fin"),
+    path("settings/assistant/", assistant.accueil, name="assistant"),
+    path("settings/assistant/<slug:nom>/", assistant.ecran, name="assistant_ecran"),
     path("login/verify/", dbl.verification, name="verification"),
     path("logout/", LogoutView.as_view(), name="deconnexion"),
     path("password/reset/", views.MotDePasseOublie.as_view(), name="password_reset"),
