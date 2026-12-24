@@ -5490,6 +5490,11 @@ class InstallationTests(Base):
     installee = False
     MDP_NEUF = "une-phrase-assez-longue-42"
 
+    def test_precedent_depuis_restaurer_reste_en_restauration(self):
+        jeton = reverse("installation_jeton") + "?restore"
+        self.client.post(jeton, {"jeton": settings.JETON_INSTALLATION})
+        self.assertContains(self.client.get(reverse("installation_restauration")), f'href="{jeton}"')
+
     def creer(self, jeton=None, **autres):
         """Répond aux écrans jusqu'à la création du compte ; s'arrête au premier refus."""
         donnees = {"jeton": settings.JETON_INSTALLATION if jeton is None else jeton, "email": "admin@exemple.org", "prenom": "Anne", "nom": "Petit",
@@ -5835,6 +5840,47 @@ class AssistantConfigurationTests(Base):
     def test_retour_depuis_le_serveur_d_e_mails(self):
         self.client.get(reverse("assistant_ecran", args=["serveur"]))
         self.assertContains(self.client.get(reverse("reglages_serveur_email")), reverse("assistant_ecran", args=["serveur"]))
+
+    def test_lignes_d_offices_vides_ignorees(self):
+        lignes = {"h-TOTAL_FORMS": "3", "h-INITIAL_FORMS": "0"}
+        for n in range(3):
+            lignes |= {f"h-{n}-nom": "", f"h-{n}-jour": "0", f"h-{n}-heure": "", f"h-{n}-lieu": ""}
+        self.repondre("offices", **lignes)
+
+    def habitude(self, **autres):
+        return {"h-TOTAL_FORMS": "1", "h-INITIAL_FORMS": "0", "h-0-nom": "Messe d'essai", "h-0-jour": "6", "h-0-heure": "10:30", "h-0-lieu": "", "semaines": "4", **autres}
+
+    def test_offices_deja_la_comparent_le_lieu(self):
+        Lieu.objects.create(nom="Chapelle")
+        Lieu.objects.create(nom="Crypte")
+        for lieu, total in (("Chapelle", 4), ("Crypte", 8), ("Chapelle", 8), ("", 8)):
+            self.client.post(reverse("assistant"))
+            self.repondre("offices", **self.habitude(**{"h-0-lieu": lieu}))
+            self.appliquer()
+            self.assertEqual(Office.objects.filter(type__nom="Messe d'essai").count(), total, lieu)
+
+    def test_lieu_renomme_ou_retire_entre_deux_ecrans(self):
+        lieu = Lieu.objects.create(nom="Chapelle")
+        self.repondre("offices", **self.habitude(**{"h-0-lieu": "Chapelle"}))
+        self.repondre("lieux", **{f"n{lieu.pk}": "Oratoire"})
+        self.assertContains(self.client.get(reverse("assistant_ecran", args=["recapitulatif"])), "Lieu introuvable : Chapelle")
+        self.client.post(reverse("assistant"))
+        self.repondre("offices", **self.habitude(**{"h-0-lieu": "Chapelle"}))
+        self.appliquer()
+        self.client.post(reverse("assistant"))
+        self.repondre("lieux", **{f"n{lieu.pk}": "Oratoire"})
+        self.assertContains(self.client.get(reverse("assistant_ecran", args=["offices"])), '<option value="Oratoire" selected>')
+
+    def test_echange_de_noms_refuse(self):
+        a, b = Lieu.objects.create(nom="Chapelle"), Lieu.objects.create(nom="Crypte")
+        reponse = self.client.post(reverse("assistant_ecran", args=["lieux"]), {f"n{a.pk}": "Crypte", f"n{b.pk}": "Chapelle"})
+        self.assertContains(reponse, "déjà porté par un autre")
+
+    def test_contact_seul_garde_le_rappel_des_durees(self):
+        self.repondre("contact", dpo_contact="dpo@exemple.org")
+        self.appliquer()
+        instance = Instance.objects.get()
+        self.assertEqual((instance.dpo_contact, instance.durees_donnees), ("dpo@exemple.org", {}))
 
     def test_rien_avant_appliquer_puis_tout_sans_doublon(self):
         Lieu.objects.create(nom="Chapelle")

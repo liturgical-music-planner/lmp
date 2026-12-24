@@ -526,13 +526,13 @@ def recueils(request):
     groupes = sorted(groupes.items(), key=lambda g: (not g[0], simple(g[0])))  # sans catégorie en dernier
     if groupe:
         groupes = [(nom or _("Sans catégorie"), membres) for nom, membres in groupes]
-    perso = RecueilPersonnalise.objects.annotate(nombre=Count("chantrecueil"))
+    perso = RecueilPersonnalise.objects.annotate(nombre=Count("chantrecueil")).order_by("titre", "pk")
     return render(request, "repertoire/recueils.html", {"groupes": groupes, "tri": tri, "groupe": groupe, "perso": perso})
 
 
 # Recueils personnalisés : mêmes droits que les recueils
 
-CHANTS_MAX = 500  # par recueil personnalisé
+CHANTS_MAX = 300  # par recueil personnalisé ; Django refuse plus de 1000 champs par envoi
 
 
 @droit("repertoire.voir_partitions")
@@ -1014,6 +1014,16 @@ def programme_pdf(request, acces):
     return servir(lambda: livret(acces, {"booklet": "livret", "cover": "garde"}.get(mode, "simple")), nom, "download" in request.GET)
 
 
+PERIODE_MAX = 200 * 1024 * 1024  # octets de PDF envoyés par période
+
+
+def taille(fichier):
+    try:
+        return fichier.size
+    except OSError:  # fichier perdu : `programmes` le saute
+        return 0
+
+
 @never_cache
 def programmes_periode(request):
     """Les programmes d'une période en un seul PDF : ceux que la personne peut ouvrir un à un."""
@@ -1025,9 +1035,12 @@ def programmes_periode(request):
         else:
             offices = Office.objects.visibles(request.user).filter(annule=False, debut__date__range=(du, au))
             liste = [a for o in offices.select_related("type", "lieu").order_by("debut", "pk") if (a := Acces(o, request.user)).visible]
-            if sortie := programmes(liste):
+            if sum(taille(a.pdf.fichier) for a in liste if a.pdf) > PERIODE_MAX:  # tout est assemblé en mémoire
+                form.add_error(None, _("Choisissez une période plus courte."))
+            elif sortie := programmes(liste):
                 return servir(lambda: sortie, f"{du} - {au}", True)
-            form.add_error(None, _("Aucun programme à imprimer sur cette période."))
+            else:
+                form.add_error(None, _("Aucun programme à imprimer sur cette période."))
     return formulaire(request, form, _("Programmes d'une période en PDF"), "planning", bouton=_("Télécharger"))
 
 

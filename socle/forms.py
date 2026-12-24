@@ -691,7 +691,9 @@ class DonneesForm(forms.ModelForm):
         durees = {c: self.cleaned_data[f"duree_{c}"] for c in donnees.REGLES}
         if durees != {c: donnees.mois(self.instance, c) for c in donnees.REGLES}:
             self.instance.apercu_valide_le = None  # de nouvelles durées demandent un nouvel aperçu
-        self.instance.durees_donnees = durees
+        # L'assistant de configuration n'affiche que certains champs : sans question sur les durées, rien n'est « réglé ».
+        if any(c.startswith("duree_") for c in getattr(self, "affiches", self.fields)):
+            self.instance.durees_donnees = durees
         return super().save(commit)
 
 

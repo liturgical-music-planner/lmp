@@ -204,6 +204,8 @@ def page(request, titre, form=None, intro="", parcours=PARCOURS, **contexte):
         contexte |= {"rang": rang + 1, "total": len(parcours)}
         if nom != "installation_organisation":  # le compte est créé : on n'y revient pas
             contexte["precedent"] = reverse(parcours[rang - 1] if rang else "installation")
+            if nom == "installation_restauration":
+                contexte["precedent"] += "?restore"
     return render(request, "socle/installation.html", {"titre": titre, "form": form, "intro": intro, **contexte})
 
 
@@ -238,7 +240,7 @@ def jeton(request):
         request.session.cycle_key()
         request.session[PREPARATION] = {"heure": time.time()}
         return redirect("installation_restauration" if restaurer else "installation_identite")
-    intro = _("Il prouve que vous avez accès au serveur.")
+    intro = _("Il prouve que vous avez accès au serveur. Ne le partagez jamais.")
     return page(request, _("Quel est le jeton d'installation ?"), form, intro, RESTAURATION if restaurer else PARCOURS)
 
 

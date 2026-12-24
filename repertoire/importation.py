@@ -28,7 +28,7 @@ from socle.journal import demandeur
 from socle.models import Instance
 
 from .export import FORMAT, MANIFESTE_MAX, NOMBRE_MAX, TAILLE_MAX, VERSION
-from .models import Chant, Etiquette, Import, Ligne, Moment, Partition, Recueil, Reference, Temps, chemin, retirer
+from .models import Chant, ChantRecueil, Etiquette, Import, Ligne, Moment, Partition, Recueil, Reference, Temps, chemin, retirer
 from .pdf import assembler, controler, sans_liens
 
 
@@ -383,10 +383,10 @@ def empreintes(pks):
 
 
 def trier(objet):
-    """(chants à supprimer avec cet import, chants à garder : dans un programme, ou modifiés depuis)."""
+    """(chants à supprimer avec cet import, chants à garder : dans un programme ou un recueil personnalisé, ou modifiés depuis)."""
     avant = {int(pk): e for pk, e in objet.contenu.get("chants", {}).items()}
     apres = empreintes(list(avant))
-    utilises = set(Ligne.objects.filter(chant__in=list(avant)).values_list("chant", flat=True))
+    utilises = {pk for m in (Ligne, ChantRecueil) for pk in m.objects.filter(chant__in=list(avant)).values_list("chant", flat=True)}
     intacts = {pk for pk, e in apres.items() if e == avant[pk] and pk not in utilises}
     return Chant.objects.filter(pk__in=intacts), Chant.objects.filter(pk__in=apres.keys() - intacts)
 

@@ -862,6 +862,11 @@ class RecueilPersonnaliseTests(RepertoireBase):
         self.envoyer("recueil_perso_supprimer", recueil.pk)
         self.assertFalse(RecueilPersonnalise.objects.exists())
 
+    def test_import_garde_les_chants_des_recueils(self):
+        self.creer()
+        objet = Import.objects.create(nom="x", contenu={"chants": {str(pk): e for pk, e in importation.empreintes([self.ave.pk]).items()}})
+        self.assertEqual(list(importation.defaire(objet)), [self.ave])
+
     def test_partition_personnelle_jamais_retenue(self):
         Partition.objects.filter(pk=self.orgue.pk).update(etat=Partition.Etat.PERSONNELLE, proprietaire=self.compte("autre@exemple.org"))
         self.assertEqual(self.contenu(self.creer()), [("Salve Regina", []), ("Ave Maria", [])])
@@ -1890,6 +1895,15 @@ class FeuilleChantsTests(ProgrammeBase):
         reponse = self.lire("programme_pdf", self.office.pk, mode="sheet")
         return [p.extract_text() for p in PdfReader(BytesIO(b"".join(reponse.streaming_content))).pages]
 
+    def test_paroles_reservees_a_qui_telecharge(self):
+        Chant.objects.filter(pk=self.ave.pk).update(paroles="Refrain")
+        self.composer((self.entree, self.ave, "", ""), publier="1")
+        Instance.objects.update(feuille_chants="a4")
+        self.entrer(self.compte("sans@exemple.org", "voir_planning"))
+        self.assertEqual(len(self.pages_de_la_feuille()), 1)
+        self.entrer(self.maitre)
+        self.assertEqual(len(self.pages_de_la_feuille()), 2)
+
     def test_paroles_apres_la_couverture(self):
         Chant.objects.filter(pk=self.ave.pk).update(paroles="**Refrain** : *ave* \\*\nseconde ligne\n\n" + "mot " * 80)
         self.composer((self.entree, self.ave, "", ""), (self.envoi, self.ave, "", ""), publier="1")
@@ -2042,6 +2056,13 @@ class EnteteEtPeriodeTests(ProgrammeBase):
             self.assertIn("Messe", page)
             self.assertNotIn("Programme des chants", page)
             self.assertNotIn("Au ", page)  # pas de lieu : la ligne disparaît
+
+    def test_periode_trop_lourde(self):
+        self.entrer(self.maitre)
+        ProgrammePdf.objects.create(office=self.office, fichier=pdf(), pages=1)
+        with mock.patch("repertoire.views.PERIODE_MAX", 10):
+            reponse = self.envoyer("programmes_periode", **{"from": localdate(), "to": localdate() + timedelta(days=10)})
+        self.assertContains(reponse, "Choisissez une période plus courte")
 
     def test_periode_en_un_pdf(self):
         cache = self.creer_office(3, publie=False)

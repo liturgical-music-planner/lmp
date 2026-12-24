@@ -125,7 +125,7 @@ def feuille_chants(acces):
     reglage = instance.feuille_chants
     format = "A5" if reglage == "livret" else reglage.upper()
     pages = list(contenu(acces, format).pages)
-    if instance.feuille_paroles:
+    if instance.feuille_paroles and acces.telechargeable:  # paroles : mêmes droits que les partitions
         pages += paroles(acces, format)
     sortie, ecrit = BytesIO(), PdfWriter()
     if reglage == "livret":

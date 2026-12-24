@@ -144,6 +144,9 @@ class NomsForm(forms.Form):
         pris = [(donnees.get(c) or o.nom).casefold() for c, o in self.existants.items()]
         if len(pris) != len(set(pris)):
             raise ValidationError(_("Deux noms sont identiques."))
+        for cle, objet in self.existants.items():  # échanger deux noms heurterait l'unicité à l'enregistrement
+            if (nom := donnees.get(cle)) and any(nom.casefold() == o.nom.casefold() for o in self.existants.values() if o != objet):
+                self.add_error(cle, _("Ce nom est déjà porté par un autre."))
         ajouts = {}
         for ligne in donnees.get("nouveaux", "").splitlines():
             if nom := ligne.strip():
@@ -165,7 +168,7 @@ def noms_prevus(modele, reponse):
 
 class HabitudeForm(forms.Form):
     nom = forms.CharField(label=gettext_lazy("Quel office ? (messe, vêpres…)"), max_length=100)
-    jour = forms.TypedChoiceField(label=gettext_lazy("Jour"), coerce=int, choices=WEEKDAYS.items())
+    jour = forms.TypedChoiceField(label=gettext_lazy("Jour"), coerce=int, choices=WEEKDAYS.items(), initial=0)  # sans initial, une ligne vide compte comme remplie
     heure = forms.TimeField(label=gettext_lazy("Heure"), widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"))
     lieu = forms.ChoiceField(label=gettext_lazy("Lieu"), required=False)
 
@@ -181,22 +184,23 @@ class SemainesForm(forms.Form):
     )
 
 
-def habitudes_existantes():
-    """Les séries à venir, ramenées à une ligne par (office, jour, heure, lieu)."""
+def habitudes_existantes(renommes):
+    """Les séries à venir, ramenées à une ligne par (office, jour, heure, lieu). `renommes` : {ancien lieu: nouveau nom}."""
     lignes = {}
     for o in Office.objects.filter(debut__gte=now(), serie__isnull=False, annule=False).select_related("type", "lieu"):
         debut = localtime(o.debut)
-        cle = (o.type.nom, debut.weekday(), debut.strftime("%H:%M"), o.lieu.nom if o.lieu else "")
+        cle = (o.type.nom, debut.weekday(), debut.strftime("%H:%M"), renommes.get(o.lieu.nom, o.lieu.nom) if o.lieu else "")
         lignes[cle] = dict(zip(("nom", "jour", "heure", "lieu"), cle))
     return sorted(lignes.values(), key=lambda h: (h["jour"], h["heure"]))
 
 
 def habitudes(reponses, data=None):
     """(jeu de lignes, choix des semaines)."""
-    lieux = list(noms_prevus(Lieu, reponses.get("lieux")))
+    prevus = noms_prevus(Lieu, reponses.get("lieux"))
+    lieux = list(prevus)
     if data is None:
         reponse = reponses.get("offices")
-        initial = reponse["lignes"] if reponse else habitudes_existantes()
+        initial = reponse["lignes"] if reponse else habitudes_existantes({o.nom: n for n, o in prevus.items() if o})
         semaines = SemainesForm(initial=reponse and {"semaines": reponse["semaines"]})
     else:
         initial, semaines = None, SemainesForm(data)
@@ -299,6 +303,9 @@ def plan_offices(reponses):
     types = types_prevus(reponses)
     par_nom = {n.casefold(): n for n in types}
     lignes = []
+    prevus = noms_prevus(Lieu, reponses.get("lieux"))
+    if inconnus := {r["lieu"] for r in rythme if r["lieu"] and r["lieu"] not in prevus}:  # renommé ou retiré depuis la saisie
+        raise ValidationError(_("Lieu introuvable : %s. Revenez à la question sur les offices.") % ", ".join(sorted(inconnus)))
 
     def lieu(nom):
         return Lieu.objects.get(nom=nom) if nom else None
@@ -350,7 +357,9 @@ def creer_offices(ligne, semaines):
     }))
     if not form.is_valid():
         raise ValidationError([" ".join(e) for e in form.errors.values()])
-    form.offices = [o for o in form.offices if not Office.objects.filter(type=o.type, debut=o.debut).exists()]
+    # Sans lieu précisé, tout office à ce moment compte.
+    form.offices = [o for o in form.offices
+                    if not Office.objects.filter(type=o.type, debut=o.debut, **({"lieu": o.lieu} if o.lieu else {})).exists()]
     form.save()
 
 
