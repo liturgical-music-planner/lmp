@@ -311,13 +311,13 @@ document.addEventListener("keydown", e => {
 
 // « Tout cocher » d'un bloc [data-lot] : le bouton décoche quand tout est déjà coché.
 const cases = bouton => tous("[type=checkbox]:not(:disabled)", bouton.closest("[data-lot]"));
-const compter = () => tous("[data-tout]").forEach(bouton => {
+const compter = () => tous("button[data-tout]").forEach(bouton => {
   const c = cases(bouton);
   bouton.hidden = !c.length;
   bouton.textContent = bouton.dataset[c.every(x => x.checked) ? "rien" : "tout"];
 });
 document.addEventListener("click", e => {
-  const bouton = e.target.closest("[data-tout]");
+  const bouton = e.target.closest("button[data-tout]");
   if (!bouton) return;
   const toutes = cases(bouton), coche = !toutes.every(x => x.checked);
   toutes.filter(x => x.checked !== coche).forEach(x => { x.checked = coche; x.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -461,12 +461,9 @@ document.querySelectorAll(".langues").forEach(l => {
   const chercher = l.querySelector("[data-filtre]");
   chercher.addEventListener("input", () => cases.forEach(c => { c.hidden = !sans(c.textContent).includes(sans(chercher.value.trim())); }));
   chercher.addEventListener("keydown", e => { if (e.key === "Enter") e.preventDefault(); });
-  // Aucune cochée : le résumé rappelle en grisé les langues du type (data-defaut, codes séparés par des espaces).
+  // Le résumé ne rappelle que les langues cochées dans la partie repliée : les autres se voient déjà.
   const resumer = () => {
-    const choisies = cases.filter(c => c.querySelector("input").checked).map(c => c.textContent.trim());
-    const defaut = (resume.dataset.defaut || "").split(" ").filter(Boolean).map(code => cases.find(c => c.querySelector("input").value === code)?.textContent.trim() || code);
-    resume.textContent = (choisies.length ? choisies : defaut).join(", ");
-    resume.classList.toggle("doux", !choisies.length);
+    resume.textContent = cases.filter(c => c.closest("details") && c.querySelector("input").checked).map(c => c.textContent.trim()).join(", ");
   };
   l.addEventListener("change", resumer);
   resumer();

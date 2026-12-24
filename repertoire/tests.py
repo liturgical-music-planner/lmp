@@ -1704,7 +1704,7 @@ class FeuilleChantsTests(ProgrammeBase):
     def test_formats_de_la_feuille(self):
         self.composer((self.entree, self.ave, "", "intro"), publier="1")
         self.entrer(self.maitre)
-        for reglage, attendu in (("livret", [(842, 595)] * 2), ("a4", [(595, 842)]), ("a5", [(420, 595)])):
+        for reglage, attendu in (("livret", [(842, 595)]), ("a4", [(595, 842)]), ("a5", [(420, 595)])):
             Instance.objects.update(feuille_chants=reglage)
             reponse = self.lire("programme_pdf", self.office.pk, mode="sheet")
             lu = PdfReader(BytesIO(b"".join(reponse.streaming_content)))

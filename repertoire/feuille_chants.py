@@ -45,6 +45,8 @@ def feuille_chants(acces):
         n = len(pages)
         for k in range(n // 4):  # recto : dernière | première ; verso : deuxième | avant-dernière
             for gauche, droite in ((n - 1 - 2 * k, 2 * k), (2 * k + 1, n - 2 - 2 * k)):
+                if pages[gauche] is None and pages[droite] is None:
+                    continue  # face entièrement blanche : rien à imprimer
                 face = PageObject.create_blank_page(width=842, height=595)
                 for page, decalage in ((pages[gauche], 0), (pages[droite], 421)):
                     if page is not None:

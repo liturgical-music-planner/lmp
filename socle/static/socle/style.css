@@ -92,8 +92,8 @@ main:focus { outline: 0; }
 .outil { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding-block: 1.1rem; }
 .outil :is(h1, h2) { margin-inline-end: auto; }
 .outil .actions:empty { display: none; }
-main > p, main > h2, #liste > h2 { margin-block: 1rem; }
-main > h2, #liste > h2 { margin-block-start: 1.75rem; }
+main > p, main > h2, #liste > h2, #sommaire > h2 { margin-block: 1rem; }
+main > h2, #liste > h2, #sommaire > h2 { margin-block-start: 1.75rem; }
 #liste > h2 + p { margin-block-end: 1rem; }
 .outil + :is(p, h2) { margin-block-start: 0; }
 .actions, .ligne { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
@@ -327,6 +327,7 @@ body:not(.replie) .entete-nom :is(img, a > svg) { display: none; }
 .gens button[aria-pressed=true] { outline: 2px solid var(--encre); outline-offset: 2px; }
 .defile { overflow-x: auto; background: var(--carte); border: 1px solid var(--trait); border-radius: 1rem; box-shadow: var(--ombre); }
 .mois { --pl: 5.1rem; border-collapse: separate; border-spacing: 0; font-size: .875rem; line-height: 1.3; overflow-wrap: normal; }
+.mois .case { position: relative; } /* sinon le texte masqué élargit la page sur téléphone */
 .mois :is(th, td) { block-size: 1.9rem; padding: .14rem .45rem; border: 0; border-block-start: 1px solid var(--trait); font-weight: 400; white-space: nowrap; }
 .mois .g { border-inline-start: 1px solid var(--trait); }
 .mois thead th { background: var(--creux); border-block-start: 0; padding-block: .45rem; color: var(--encre); font-size: .875rem; font-weight: 650; vertical-align: top; }
@@ -387,7 +388,7 @@ body:not(.replie) .entete-nom :is(img, a > svg) { display: none; }
 .nommer input { flex: 1 1 12rem; max-inline-size: 22rem; }
 .kit ul { columns: 2 14rem; font-size: 1.15rem; line-height: 2; }
 .kit code, .champs code { font-size: 1.05em; overflow-wrap: anywhere; }
-@media print { #copie, .barre, .bas, .outil .actions, .gens, .onglets, .sous { display: none !important; } }
+@media print { #copie, #messages, main > .message, .barre, .bas, .outil .actions, .gens, .onglets, .sous { display: none !important; } }
 
 @media (min-width: 48rem) {
   :root { --cible: 2.4rem; }
