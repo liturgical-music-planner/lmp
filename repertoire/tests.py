@@ -787,6 +787,45 @@ class PartitionTests(RepertoireBase):
         self.assertNotIn("X-Suite", reponse)
 
 
+class GroupesTests(RepertoireBase):
+    def groupes(self, nom, **parametres):
+        return [(str(titre), [str(x) for x in membres]) for titre, membres in self.lire(nom, **parametres).context["groupes"]]
+
+    def test_chants_groupes(self):
+        Chant.objects.create(titre="B", langue="Latin, Français", messe="Messe des anges")
+        Chant.objects.create(titre="A", langue="Latin")
+        Chant.objects.create(titre="C")
+        self.assertEqual(self.groupes("chants", group="language"), [("Français", ["B"]), ("Latin", ["A", "B"]), ("Sans langue", ["C"])])
+        self.assertEqual(self.groupes("chants", group="mass"), [("Messe des anges", ["B · Messe des anges"]), ("Sans messe", ["A", "C"])])
+        for groupe in ("moment", "season", "book"):
+            self.assertEqual(len(self.groupes("chants", group=groupe)[0][1]), 3)
+        self.assertContains(self.lire("chants", group="language"), "<h2>Latin</h2>")
+
+    def test_filtre_et_groupe_sur_le_meme_critere(self):
+        chant = Chant.objects.create(titre="A")
+        for champ, parametre, modele in (("moments", "moment", Moment), ("temps", "season", Temps)):
+            premier, second = modele.objects.all()[:2]
+            getattr(chant, champ).set([premier, second])
+            self.assertEqual(self.groupes("chants", group=parametre, **{parametre: second.pk}), [(str(second), ["A"])])
+
+    def test_pagination_des_groupes(self):
+        Chant.objects.bulk_create(Chant(titre=f"Chant {n:02}", langue="Latin, Français") for n in range(30))
+        reponse = self.lire("chants", group="language", page=2)
+        self.assertEqual((reponse.context["total"], reponse.context["page"].paginator.num_pages), (30, 2))
+        self.assertEqual([(t, len(m)) for t, m in reponse.context["groupes"]], [("Latin", 10)])
+
+    def test_recueils_tries_et_groupes(self):
+        Recueil.objects.create(nom="Alpha", sigle="Z")
+        beta = Recueil.objects.create(nom="Bêta", sigle="B", categorie="Carnets")
+        Reference.objects.create(recueil=beta, chant=Chant.objects.create(titre="A"), numero="1")
+        for tri in ("abbreviation", "count"):
+            self.assertEqual(self.groupes("recueils", sort=tri), [("", ["Bêta", "Alpha"])])
+        self.assertEqual(self.groupes("recueils", group="category"), [("Carnets", ["Bêta"]), ("Sans catégorie", ["Alpha"])])
+        self.assertContains(self.lire("recueil_creer"), '<option value="Carnets">')
+        beta.delete()
+        self.assertNotContains(self.lire("recueil_creer"), "Carnets")
+
+
 class RecueilTests(RepertoireBase):
     def setUp(self):
         super().setUp()

@@ -3,6 +3,11 @@
 {% block h1 %}{% translate "Répertoire" %}{% endblock %}
 {% block actions %}{% if perms.repertoire.gerer_repertoire %}<a class="b plein" href="{% url 'recueil_creer' %}">{% translate "Nouveau recueil" %}</a>{% endif %}{% endblock %}
 {% block contenu %}{% include "repertoire/_onglets.html" with ici="recueils" %}
-<ul class="fiches">{% for r in recueils %}<li><a class="rang" href="{% url 'recueil' r.pk %}"><span class="t"><b>{{ r }}</b><span>{{ r.sigle }} · {% blocktranslate count n=r.nombre %}{{ n }} chant{% plural %}{{ n }} chants{% endblocktranslate %}</span></span>{% if r.fichier %}<span class="e">{% translate "Scanné" %}</span>{% endif %}<svg aria-hidden="true"><use href="{% static 'socle/icones.svg' %}#fleche"/></svg></a></li>
-{% empty %}<li class="doux">{% translate "Aucun recueil pour le moment." %}</li>{% endfor %}</ul>
+<form class="ligne" hx-get="{% url 'recueils' %}" hx-trigger="change, submit" hx-target="#liste" hx-select="#liste" hx-swap="outerHTML" hx-replace-url="true" hx-sync="this:replace">
+<select name="sort" aria-label="{% translate 'Ordre' %}"><option value="">{% translate "Par nom" %}</option><option value="abbreviation"{% if tri == "abbreviation" %} selected{% endif %}>{% translate "Par sigle" %}</option><option value="count"{% if tri == "count" %} selected{% endif %}>{% translate "Par nombre de chants" %}</option></select>
+<select name="group" aria-label="{% translate 'Grouper par' %}"><option value="">{% translate "Sans regroupement" %}</option><option value="category"{% if groupe %} selected{% endif %}>{% translate "Grouper par catégorie" %}</option></select>
+<button class="b">{% translate "Afficher" %}</button></form>
+<div id="liste">{% for titre, membres in groupes %}{% if titre %}<h2>{{ titre }}</h2>{% endif %}
+<ul class="fiches">{% for r in membres %}<li><a class="rang" href="{% url 'recueil' r.pk %}"><span class="t"><b>{{ r }}</b><span>{{ r.sigle }} · {% blocktranslate count n=r.nombre %}{{ n }} chant{% plural %}{{ n }} chants{% endblocktranslate %}</span></span>{% if r.fichier %}<span class="e">{% translate "Scanné" %}</span>{% endif %}<svg aria-hidden="true"><use href="{% static 'socle/icones.svg' %}#fleche"/></svg></a></li>{% endfor %}</ul>
+{% empty %}<ul class="fiches"><li class="doux">{% translate "Aucun recueil pour le moment." %}</li></ul>{% endfor %}</div>
 {% endblock %}

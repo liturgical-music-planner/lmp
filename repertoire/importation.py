@@ -38,7 +38,7 @@ ENTIER, RENVOI = (int, type(None)), (str, type(None))
 SCHEMA = {
     "moments": [{"id": str, "nom": str, "etiquettes": [str], "reprend": RENVOI}],
     "temps": [{"id": str, "nom": str, "saison": str}],
-    "recueils": [{"id": str, "nom": str, "sigle": str, "fichier": RENVOI}],
+    "recueils": [{"id": str, "nom": str, "sigle": str, "categorie": str, "fichier": RENVOI}],
     "chants": [
         dict.fromkeys(CHAMPS, str)
         | {
@@ -112,6 +112,9 @@ def lire(archive):
         for c in m["chants"] if isinstance(m.get("chants"), list) else []:
             if isinstance(c, dict):  # « messe » manque aux exports d'avant ce champ
                 c.setdefault("messe", "")
+        for r in m["recueils"] if isinstance(m.get("recueils"), list) else []:
+            if isinstance(r, dict):  # de même « categorie »
+                r.setdefault("categorie", "")
         if m.get("version") != VERSION:
             raise ValidationError(_("Cet export vient d'une version plus récente de l'application : mettez d'abord celle-ci à jour."))
         if not conforme(m, SCHEMA) or len(m["chants"]) > NOMBRE_MAX:
@@ -138,6 +141,11 @@ def lire(archive):
                 if not f.read(1024).lstrip().startswith(b"%PDF-"):
                     raise ValueError
     return m
+
+
+def _empreinte_recueil(r):
+    # « categorie » seulement si remplie : les empreintes des imports d'avant ce champ restent les mêmes.
+    return [r.nom, r.sigle, r.fichier.name] + ([r.categorie] if r.categorie else [])
 
 
 def cle(valeurs):
@@ -306,7 +314,7 @@ def _ajouter(archive, m, ecrits):
             pdf = copies.enter_context(extraire(fiche["fichier"], fiche["nom"])) if fiche["fichier"] else None
             pages, feuilles = controler(pdf) if pdf else 0, None
             if not ici:
-                ici = Recueil(nom=fiche["nom"], sigle=fiche["sigle"], pages=pages)
+                ici = Recueil(nom=fiche["nom"], sigle=fiche["sigle"], categorie=fiche["categorie"], pages=pages)
                 if pdf:
                     ici.fichier = deposer(Recueil, pdf)
                 enregistrer(ici, fiche["nom"])
@@ -351,7 +359,7 @@ def _ajouter(archive, m, ecrits):
                 partition.fonctions.set([f for n in p["fonctions"] if (f := plan["fonctions"].get(simple(n)))])
     return {
         "chants": empreintes(chants),
-        "recueils": {r.pk: [r.nom, r.sigle, r.fichier.name] for r in recueils_crees},
+        "recueils": {r.pk: _empreinte_recueil(r) for r in recueils_crees},
         "moments": {x.pk: x.nom for x, _reprend in moments_crees},
         "temps": {x.pk: x.nom for x in temps_crees},
     }
@@ -394,7 +402,7 @@ def defaire(objet):
         intacts, gardes = trier(objet)
         intacts.delete()
         for r in Recueil.objects.filter(pk__in=list(recueils), reference=None):
-            if [r.nom, r.sigle, r.fichier.name] == recueils[r.pk]:
+            if _empreinte_recueil(r) == recueils[r.pk]:
                 r.delete()
         # Ceux qui en reprennent un autre d'abord : l'autre est alors libre.
         for x in Moment.objects.filter(pk__in=list(moments)).order_by(F("partage").asc(nulls_last=True)):

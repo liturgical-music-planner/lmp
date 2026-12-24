@@ -229,8 +229,15 @@ class ProgrammePdfForm(FichierForm):
 class RecueilForm(FichierForm):
     class Meta:
         model = Recueil
-        fields = ["nom", "sigle", "fichier"]
+        fields = ["nom", "sigle", "categorie", "fichier"]
         widgets = {"fichier": forms.FileInput(attrs={"accept": "application/pdf"})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        attributs = self.fields["categorie"].widget.attrs
+        categories = Recueil.objects.exclude(categorie="").order_by("categorie").values_list("categorie", flat=True).distinct()
+        self.fields["categorie"].widget = Suggestions("categories", categories)
+        self.fields["categorie"].widget.attrs |= attributs
 
     def clean_fichier(self):
         fichier = super().clean_fichier()

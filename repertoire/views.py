@@ -1,5 +1,7 @@
 import re
 import tempfile
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 
 from django.contrib import messages
@@ -21,6 +23,7 @@ from django.views.decorators.cache import cache_control, never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from planning.models import Office, TypeOffice
+from planning.noms import simple
 from socle.droits import journaliser, titulaires
 from socle.langues import plus_tard
 from socle.models import Instance, Journal, Notification
@@ -29,6 +32,7 @@ from socle.views import droit, formulaire, ranger, retenir, supprimer
 
 from . import export, importation
 from .forms import ChantForm, ChantFusionForm, ExportForm, ImportForm, MomentForm, PartitionForm, ProgrammePdfForm, RecueilForm, ReferenceForm, saison_de
+from .langues import afficher
 from .paroles import FILE, relever
 from .models import Chant, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, Reference, Temps, indispensables, relayer
 from .feuille_chants import feuille_chants
@@ -59,6 +63,31 @@ def nombre(texte):
 # Chants
 
 
+GROUPES = {"mass": "messe", "moment": "moments", "season": "temps", "book": "reference__recueil", "language": "langue"}
+
+
+def en_groupes(liste, groupe, seul=None):
+    """[((rang, intertitre), pk)] : les groupes, puis le tri de `liste` ; un chant figure dans chacun des siens, sans valeur en dernier. `seul` : la valeur filtrée, seul groupe montré."""
+    pks = list(liste.values_list("pk", flat=True))
+    valeurs = {}
+    for pk, v in Chant.objects.filter(pk__in=pks).values_list("pk", GROUPES[groupe]):
+        for x in v.split(",") if groupe == "language" else [v]:
+            if (x := x.strip() if isinstance(x, str) else x) and (not seul or x == seul):
+                valeurs.setdefault(pk, set()).add(x)
+    toutes = set().union(*valeurs.values())
+    if modele := {"moment": Moment, "season": Temps, "book": Recueil}.get(groupe):
+        noms = {o.pk: str(o) for o in modele.objects.all() if o.pk in toutes}  # dans leur ordre
+    else:
+        noms = {v: afficher(v) if groupe == "language" else v for v in toutes}
+        noms = dict(sorted(noms.items(), key=lambda n: simple(n[1])))
+    membres = {v: [] for v in [*noms, None]}
+    for pk in pks:
+        for v in valeurs.get(pk, [None]):
+            membres[v].append(pk)
+    sans = {"mass": _("Sans messe"), "moment": _("Sans moment"), "season": _("Sans temps liturgique"), "book": _("Sans recueil"), "language": _("Sans langue")}
+    return [((rang, noms.get(v, sans[groupe])), pk) for rang, v in enumerate(membres) for pk in membres[v]]
+
+
 @droit("repertoire.voir_partitions")
 def chants(request):
     retenir(request)
@@ -86,8 +115,22 @@ def chants(request):
         liste = liste.filter(partition_prete=False)
     adresse = request.GET.copy()
     adresse.pop("page", None)
+    groupe = request.GET.get("group") if request.GET.get("group") in GROUPES else ""
+    complets = liste.prefetch_related("moments", "temps", "reference_set__recueil")
+    if groupe:  # la pagination compte les lignes affichées, répétitions comprises
+        page = Paginator(en_groupes(liste, groupe, {"moment": moment, "season": temps}.get(groupe)), 50).get_page(request.GET.get("page"))
+        fiches = {c.pk: c for c in complets.filter(pk__in=[pk for _g, pk in page])}
+        groupes = [(g[1], [fiches[pk] for _g, pk in lignes]) for g, lignes in groupby(page, key=itemgetter(0))]
+        total = liste.count()
+    else:
+        page = Paginator(complets, 50).get_page(request.GET.get("page"))
+        groupes = [("", page.object_list)] if page.object_list else []
+        total = page.paginator.count
     contexte = {
-        "page": Paginator(liste.prefetch_related("moments", "temps", "reference_set__recueil"), 50).get_page(request.GET.get("page")),
+        "page": page,
+        "groupes": groupes,
+        "groupe": groupe,
+        "total": total,
         "q": q,
         "moment": moment,
         "temps": temps,
@@ -471,8 +514,17 @@ def partition_traiter(request, pk):
 
 @droit("repertoire.voir_partitions")
 def recueils(request):
+    tri = request.GET.get("sort") if request.GET.get("sort") in ("abbreviation", "count") else ""
     liste = Recueil.objects.annotate(nombre=Count("reference"))
-    return render(request, "repertoire/recueils.html", {"recueils": liste})
+    liste = liste.order_by(*{"abbreviation": ["sigle"], "count": ["-nombre", "nom"]}.get(tri, ["nom"]), "pk")
+    groupe = "category" if request.GET.get("group") == "category" else ""
+    groupes = {}
+    for r in liste:
+        groupes.setdefault(r.categorie if groupe else "", []).append(r)
+    groupes = sorted(groupes.items(), key=lambda g: (not g[0], simple(g[0])))  # sans catégorie en dernier
+    if groupe:
+        groupes = [(nom or _("Sans catégorie"), membres) for nom, membres in groupes]
+    return render(request, "repertoire/recueils.html", {"groupes": groupes, "tri": tri, "groupe": groupe})
 
 
 @droit("repertoire.voir_partitions")

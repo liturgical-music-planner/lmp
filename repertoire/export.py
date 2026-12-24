@@ -6,7 +6,7 @@ objets ont un identifiant propre au zip (« m1 », « t1 », « r1 », « c1 »)
     {"format": "lmp-repertoire", "version": 1, "application": "0.2",
      "moments":  [{"id", "nom", "etiquettes": [nom], "reprend": id de moment ou null}],  # dans l'ordre d'affichage
      "temps":    [{"id", "nom", "saison"}],                                             # saison : `Temps.Saison` ou ""
-     "recueils": [{"id", "nom", "sigle", "pages", "fichier": "files/….pdf" ou null}],
+     "recueils": [{"id", "nom", "sigle", "categorie", "pages", "fichier": "files/….pdf" ou null}],
      "chants":   [{"id", "titre", "messe", les `Chant.CREDITS`, "cote", "langue", "paroles", "paroles_relevees", "note", "archive",
                    "moments": [id], "temps": [id],
                    "references": [{"recueil": id, "nature", "numero", "premiere", "derniere"}],  # pages : entiers ou null
@@ -69,7 +69,7 @@ def ecrire(sortie, chants):
 
         def recueil(r):
             if r.pk not in recueils:
-                recueils[r.pk] = {"id": f"r{len(recueils) + 1}", "nom": r.nom, "sigle": r.sigle, "pages": 0, "fichier": None}
+                recueils[r.pk] = {"id": f"r{len(recueils) + 1}", "nom": r.nom, "sigle": r.sigle, "categorie": r.categorie, "pages": 0, "fichier": None}
             return recueils[r.pk]
 
         fiches = []

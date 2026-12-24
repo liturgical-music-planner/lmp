@@ -319,6 +319,7 @@ class Recueil(models.Model):
         _("PDF du recueil entier"), upload_to=chemin, blank=True, help_text=_("Facultatif, si le recueil est scanné.")
     )
     pages = models.PositiveSmallIntegerField(default=0, editable=False)
+    categorie = models.CharField(_("catégorie"), max_length=200, blank=True, help_text=_("Facultatif : sert à grouper les recueils."))
 
     class Meta:
         verbose_name = _("recueil")

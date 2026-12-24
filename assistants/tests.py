@@ -229,7 +229,7 @@ class OutilsTests(AvecMcp):
         ana = self.compte("ana@exemple.org", "voir_partitions")
         chant = Chant.objects.create(titre="Ô filii", compositeur="Anonyme", paroles="Alléluia")
         trouve = self.outil(cle, "chercher_chants", texte="o FILII").json()["result"]
-        self.assertEqual(trouve["structuredContent"]["chants"], [{"id": chant.pk, "titre": "Ô filii", "signature": "Anonyme", "references": []}])
+        self.assertEqual(trouve["structuredContent"]["chants"], [{"id": chant.pk, "titre": "Ô filii", "messe": "", "signature": "Anonyme", "references": []}])
         self.assertEqual(json.loads(trouve["content"][0]["text"]), trouve["structuredContent"])
         self.assertEqual(self.outil(cle, "voir_chant", id=chant.pk).json()["result"]["structuredContent"]["paroles"], "Alléluia")
         self.assertTrue(self.outil(cle, "voir_chant", id=chant.pk + 1).json()["result"]["isError"])
@@ -440,6 +440,8 @@ class RepertoireTests(AvecMcp, RepertoireBase):
     def test_recueil_utilise(self):
         neuf = self.reussi("creer_recueil", nom="Autre", sigle="AU")
         self.refuse_outil("modifier_recueil", "sigle", id=neuf["id"], sigle="CV")
+        self.reussi("modifier_recueil", id=neuf["id"], categorie="Carnets")
+        self.assertEqual(self.reussi("modifier_recueil", id=neuf["id"], nom="Autre carnet")["categorie"], "Carnets")  # gardée
         self.assertEqual(self.reussi("modifier_recueil", id=self.recueil.pk, nom="Vergers")["pages"], 4)
         self.recueil.refresh_from_db()
         self.assertTrue(self.recueil.fichier)
@@ -459,7 +461,7 @@ class RepertoireTests(AvecMcp, RepertoireBase):
 
 class MesseOutilsTests(AvecMcp, RepertoireBase):
     def test_messe_saisie_rendue_et_distinguant_les_homonymes(self):
-        jeton = self.jeton(self.gestionnaire, ecriture=True)
+        jeton = self.jeton(self.admin("chef@exemple.org"), ecriture=True)
         premier = self.outil(jeton, "creer_chant", titre="Kyrie", messe="Messe des anges")
         self.assertIn("Kyrie · Messe des anges", str(premier))
         self.assertIn("Kyrie · Messe du Jubilé", str(self.outil(jeton, "creer_chant", titre="Kyrie", messe="Messe du Jubilé")))

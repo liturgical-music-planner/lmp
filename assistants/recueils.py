@@ -39,10 +39,10 @@ def _decrire(r):
     return {"id": r.pk, "nature": r.nature, "numero": r.numero, "chant": r.chant_id, "titre": str(r.chant), "premiere": r.premiere, "derniere": r.derniere}
 
 
-@outil("Lister les recueils", "Recueils du répertoire : sigle, nombre de pages du PDF (0 : pas de PDF) et de lignes au sommaire.", droit=VOIR)
+@outil("Lister les recueils", "Recueils du répertoire : sigle, catégorie, nombre de pages du PDF (0 : pas de PDF) et de lignes au sommaire.", droit=VOIR)
 def lister_recueils(compte):
     liste = Recueil.objects.annotate(nombre=Count("reference"))
-    return {"recueils": [{"id": r.pk, "nom": r.nom, "sigle": r.sigle, "pages": r.pages, "lignes": r.nombre} for r in liste]}
+    return {"recueils": [{"id": r.pk, "nom": r.nom, "sigle": r.sigle, "categorie": r.categorie, "pages": r.pages, "lignes": r.nombre} for r in liste]}
 
 
 @outil(
@@ -122,14 +122,14 @@ def lire_pages_recueil(compte, recueil, premiere, nombre=PAGES_MAX, images=True)
 
 
 def _enregistrer(recueil, champs):
-    form = RecueilForm({"nom": recueil.nom, "sigle": recueil.sigle} | champs, instance=recueil)
+    form = RecueilForm({"nom": recueil.nom, "sigle": recueil.sigle, "categorie": recueil.categorie} | champs, instance=recueil)
     if not form.is_valid():
         raise erreurs(form)
     r = form.save()
-    return {"id": r.pk, "nom": r.nom, "sigle": r.sigle, "pages": r.pages}
+    return {"id": r.pk, "nom": r.nom, "sigle": r.sigle, "categorie": r.categorie, "pages": r.pages}
 
 
-NOM = {"nom": {"type": "string"}, "sigle": {"type": "string", "maxLength": 20, "description": "Court et unique : il précède le numéro, « ABC 123 »."}}
+NOM = {"nom": {"type": "string"}, "sigle": {"type": "string", "maxLength": 20, "description": "Court et unique : il précède le numéro, « ABC 123 »."}, "categorie": {"type": "string", "maxLength": 200, "description": "Facultative, pour grouper les recueils : reprendre de préférence une catégorie existante (lister_recueils)."}}
 
 
 @outil(
@@ -140,7 +140,7 @@ def creer_recueil(compte, **champs):
     return _enregistrer(Recueil(), champs)
 
 
-@outil("Modifier un recueil", "Change le nom ou le sigle d'un recueil.", droit=GERER, ecrit=True, parametres={"id": ID} | NOM, requis=["id"])
+@outil("Modifier un recueil", "Change le nom, le sigle ou la catégorie d'un recueil.", droit=GERER, ecrit=True, parametres={"id": ID} | NOM, requis=["id"])
 def modifier_recueil(compte, id, **champs):
     return _enregistrer(Recueil.objects.get(pk=id), champs)
 
