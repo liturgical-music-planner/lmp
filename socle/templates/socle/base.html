@@ -8,9 +8,9 @@
 <script src="{% static 'socle/socle.js' %}" defer></script>
 <script src="{% static 'socle/htmx-2.0.11.min.js' %}" defer></script>
 </head>
-<body class="{% if not user.is_authenticated %}visiteur{% elif request.COOKIES.menu == 'replie' %}replie{% endif %}">
+<body class="{% block corps %}{% if not user.is_authenticated %}visiteur{% elif request.COOKIES.menu == 'replie' %}replie{% endif %}{% endblock %}">
 <a class="cache" href="#content">{% translate "Aller au contenu" %}</a>
-<header class="barre{% if instance.menu_colore %} coloree{% endif %}">
+{% block bandeau %}<header class="barre{% if instance.menu_colore %} coloree{% endif %}">
 <div class="maison entete-{% if user.is_authenticated %}{{ instance.entete }}{% if instance.entete_centre %} centre{% endif %}{% else %}{{ instance.entete_visiteur }}{% if instance.centre_visiteur %} centre{% endif %}{% endif %}"><a href="{% url 'accueil' %}">{% if instance.logo %}<img src="{% url 'logo' %}?{{ instance.logo.name }}" alt=""{% if instance.logo_fond %} class="fond"{% endif %}>{% else %}<svg aria-hidden="true"><use href="{{ icones }}#lmp"/></svg>{% endif %}<span>{{ instance.intitule }}</span></a>
 {% if user.is_authenticated %}<button class="plier" aria-controls="menu" aria-expanded="{% if request.COOKIES.menu == 'replie' %}false{% else %}true{% endif %}" aria-label="{% translate 'Menu complet' %}" title="{% translate 'Réduire ou agrandir le menu' %}" data-menu><svg aria-hidden="true"><use href="{{ icones }}#plier"/></svg></button>{% endif %}</div>
 {% if user.is_authenticated %}
@@ -23,24 +23,24 @@
 <form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button class="plier" aria-label="{% translate 'Se déconnecter' %}" title="{% translate 'Se déconnecter' %}"><svg aria-hidden="true"><use href="{{ icones }}#sortie"/></svg></button></form></div>
 </nav>
 {% endif %}
-</header>
+</header>{% endblock %}
 <main id="content" tabindex="-1">
 {% block tete %}<div class="outil">{% if retour %}{% include "socle/_retour.html" %}{% endif %}<h1>{% block h1 %}{{ titre }}{% endblock %}</h1><div class="actions">{% block actions %}{% endblock %}</div></div>{% endblock %}
-{% if request.double_auth_limite %}<p class="message warning" role="status">{% blocktranslate with date=request.double_auth_limite|date:"j F Y" %}La double authentification sera obligatoire à partir du {{ date }}.{% endblocktranslate %} <a href="{% url 'double_auth_activer' %}">{% translate "Activer maintenant" %}</a></p>{% endif %}
+{% block rappels %}{% if request.double_auth_limite %}<p class="message warning" role="status">{% blocktranslate with date=request.double_auth_limite|date:"j F Y" %}La double authentification sera obligatoire à partir du {{ date }}.{% endblocktranslate %} <a href="{% url 'double_auth_activer' %}">{% translate "Activer maintenant" %}</a></p>{% endif %}
 {% if user.is_authenticated %}<p id="nouvelle-notification" class="message success" role="status" aria-live="polite" hidden data-url="{% url 'notifications_nouvelles' %}" data-derniere="{{ derniere_notification }}" data-modele="{% translate 'Nouvelle notification :' %}"></p>{% endif %}
 {% if user.is_superuser and alerte_sauvegarde %}<p class="message warning" role="status">{{ alerte_sauvegarde }} <a href="{% url 'reglages_sauvegardes' %}">{% translate "Voir les sauvegardes" %}</a></p>{% endif %}
-{% if user.is_authenticated and rappel_calendrier %}<form class="message warning actions" method="post" action="{% url 'calendrier_importer' %}">{% csrf_token %}<input type="hidden" name="bandeau" value="1"><span>{% if rappel_calendrier == "base" %}{% translate "Calendrier liturgique : un calendrier de base est à importer ou à vérifier." %}{% else %}{% translate "Calendrier liturgique : AELF donne autre chose pour certains jours." %}{% endif %}</span> <a class="b plein" href="{% url 'calendrier_importer' %}">{% translate "Voir l'aperçu" %}</a> <button class="b" name="action" value="ignorer">{% translate "Ignorer" %}</button></form>{% endif %}
+{% if user.is_authenticated and rappel_calendrier %}<form class="message warning actions" method="post" action="{% url 'calendrier_importer' %}">{% csrf_token %}<input type="hidden" name="bandeau" value="1"><span>{% if rappel_calendrier == "base" %}{% translate "Calendrier liturgique : un calendrier de base est à importer ou à vérifier." %}{% else %}{% translate "Calendrier liturgique : AELF donne autre chose pour certains jours." %}{% endif %}</span> <a class="b plein" href="{% url 'calendrier_importer' %}">{% translate "Voir l'aperçu" %}</a> <button class="b" name="action" value="ignorer">{% translate "Ignorer" %}</button></form>{% endif %}{% endblock %}
 <div id="messages">{% for message in messages %}<p class="message {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}</div>
 {% block contenu %}{% endblock %}
 </main>
-<footer class="pied"><a href="{% url 'page_mentions' %}">{% translate "Mentions légales" %}</a> · <a href="{% url 'page_donnees' %}">{% translate "Données personnelles" %}</a> · <a href="{% url 'page_cookies' %}">{% translate "Cookies" %}</a>{% if LANGUAGE_CODE != "fr" %} · <a href="https://github.com/liturgical-music-planner/lmp" target="_blank" rel="noopener noreferrer">{% translate "Traduction automatique, corrections bienvenues" %}</a>{% endif %}</footer>
+<footer class="pied">{% block pied %}<a href="{% url 'page_mentions' %}">{% translate "Mentions légales" %}</a> · <a href="{% url 'page_donnees' %}">{% translate "Données personnelles" %}</a> · <a href="{% url 'page_cookies' %}">{% translate "Cookies" %}</a>{% if LANGUAGE_CODE != "fr" %} · {% endif %}{% endblock %}{% if LANGUAGE_CODE != "fr" %}<a href="https://github.com/liturgical-music-planner/lmp" target="_blank" rel="noopener noreferrer">{% translate "Traduction automatique, corrections bienvenues" %}</a>{% endif %}</footer>
 <div id="attente" role="status" data-range="{% translate 'Ordre enregistré.' %}" data-texte="{% translate 'Chargement…' %}" data-envoi="{% translate 'Envoi du fichier…' %}" data-examen="{% translate 'Fichier reçu, vérification en cours…' %}" data-trop="{% translate '« NOM » dépasse MAX Mo. L’administrateur peut relever cette limite : Réglages, Répertoire.' %}" data-echec="{% translate 'L’envoi a échoué. Vérifiez la connexion, puis réessayez.' %}"></div>
 <dialog class="fenetre" id="confirmation" aria-labelledby="confirmation-titre" data-oui="{% translate 'Confirmer' %}" data-non="{% translate 'Annuler' %}" data-quitter="{% translate 'Modifications non enregistrées' %}" data-perdre="{% translate 'Si vous quittez cette page maintenant, vos changements seront perdus.' %}" data-rester="{% translate 'Rester sur la page' %}" data-partir="{% translate 'Quitter sans enregistrer' %}" data-enregistrer="{% translate 'Enregistrer' %}" data-prevenir="{% translate 'À prévenir vous-même' %}" data-note="{% translate 'C’est noté' %}"><h2 id="confirmation-titre"></h2><div></div></dialog>
-{% if user.is_authenticated %}
+{% block menu_bas %}{% if user.is_authenticated %}
 <nav class="nav bas" aria-label="{% translate 'Menu rapide' %}">
 {% for e in menu.0.1|slice:":3" %}<a href="{% url e.nom %}"{% if e.ici %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="{{ icones }}#{{ e.nom }}"/></svg>{{ e.titre }}</a>
 {% endfor %}<button popovertarget="menu"><svg aria-hidden="true"><use href="{{ icones }}#menu"/></svg>{% translate "Menu" %}{% if non_lues %}<b class="n al">{{ non_lues }}</b>{% endif %}</button>
 </nav>
-{% endif %}
+{% endif %}{% endblock %}
 </body>
 </html>

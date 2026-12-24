@@ -149,13 +149,14 @@ class InstallationTraduiteTests(Traduit, Base):
         self.traduire("de", {"type d'office\x04Messe": "Heilige Messe"})
         Fonction.objects.filter(nom="Animateur").update(nom="Choix d'ici")
         donnees = {"jeton": settings.JETON_INSTALLATION, "email": "a@exemple.org", "prenom": "A", "nom": "B", "mot_de_passe1": "une-phrase-assez-longue-42", "mot_de_passe2": "une-phrase-assez-longue-42"}
-        self.client.post(reverse("installation"), donnees, headers={"accept-language": "it"})
+        for etape in ("jeton", "identite", "email", "mot_de_passe"):
+            self.client.post(reverse(f"installation_{etape}"), donnees, headers={"accept-language": "it"})
         self.assertEqual(Instance.objects.get().langue, "it")
         self.assertTrue(TypeOffice.objects.filter(nom="Messa").exists())
         self.assertTrue(Moment.objects.filter(nom="Ingresso").exists())
         self.assertEqual(set(Fonction.objects.values_list("nom", flat=True)), {"Choix d'ici", "Organista"})
         self.assertEqual(langues.modele_de_depart("default", "Organiste"), Group.objects.get(name="Organista (modello)"))
-        self.client.post(reverse("installation_organisation"), {"nom": "Ici", "langue": "de", "fuseau": "Europe/Paris"})
+        self.client.post(reverse("installation_langue"), {"langue": "de"})
         self.assertEqual(Instance.objects.get().langue, "de")
         self.assertTrue(TypeOffice.objects.filter(nom="Heilige Messe").exists())
 

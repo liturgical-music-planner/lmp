@@ -66,6 +66,7 @@ MIDDLEWARE = [
     "socle.entetes.pages_d_erreur",
     "socle.entetes.hote_attendu",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "socle.vues_installation.fermee_pendant_restauration",  # avant tout ce qui lit la base
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

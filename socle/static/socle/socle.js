@@ -205,7 +205,7 @@ document.addEventListener("submit", e => {
   suivi.className = "envoi"; texte.setAttribute("role", "status"); suivi.append(texte); place.before(suivi);
   // Inutile d'envoyer des centaines de Mo que le serveur refusera.
   const [champ, trop] = [...form.elements].filter(c => c.dataset.max).flatMap(c => [...c.files].map(f => [c, f])).find(([c, f]) => f.size > c.dataset.max * 1048576) ?? [];
-  if (trop) { suivi.classList.add("error"); texte.textContent = attente.dataset.trop.replace("MAX", champ.dataset.max).replace("NOM", () => trop.name); return; }
+  if (trop) { suivi.classList.add("error"); texte.textContent = (champ.dataset.trop ?? attente.dataset.trop).replace("MAX", champ.dataset.max).replace("NOM", () => trop.name); return; }
   const donnees = new FormData(form, e.submitter), envoi = new XMLHttpRequest(), bloques = [...form.elements].filter(c => !c.disabled);
   const barre = document.createElement("progress"), part = document.createElement("b");
   barre.max = 1; barre.value = 0; barre.setAttribute("aria-label", attente.dataset.envoi);

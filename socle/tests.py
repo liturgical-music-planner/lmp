@@ -47,6 +47,7 @@ from django.template.loader import get_template
 from django.utils.functional import SimpleLazyObject
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from django.db.migrations.recorder import MigrationRecorder
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import get_resolver, reverse
 from django.utils.encoding import force_bytes
@@ -420,7 +421,8 @@ class AnnuaireInstallationTests(TestCase):
 class PagesTests(Base):
     """Toute nouvelle page doit être ajoutée à PUBLIQUES ou PERSONNELLES, ou exiger un droit."""
 
-    PUBLIQUES = {"connexion", "password_reset", "password_reset_confirm", "acces", "acces_proposer", "agenda", "logo", "icone", "demander_orgue", "verification", "page_mentions", "page_donnees", "page_cookies", "installation"}
+    PUBLIQUES = {"connexion", "password_reset", "password_reset_confirm", "acces", "acces_proposer", "agenda", "logo", "icone", "demander_orgue", "verification", "page_mentions", "page_donnees", "page_cookies"}
+    PUBLIQUES |= {f"installation{etape}" for etape in ("", "_jeton", "_restauration", "_identite", "_email", "_mot_de_passe")}  # 404 dès le premier compte
     PUBLIQUES |= {"mcp", "ressource_mcp", "ressource", "serveur_oauth"}  # sans session : un jeton, ou rien de privé (assistants/tests.py)
     PUBLIQUES |= {route.name for route in urlpatterns if route.name.endswith("_lien") and "jeton" in str(route.pattern)}
     PERSONNELLES = {"accueil", "deconnexion", "profil", "identite", "accord", "accord_retirer", "export_profil", "password_change", "notifications", "notifications_nouvelles", "notifications_tout", "notification_ouvrir", "notification_agir"}
@@ -429,7 +431,7 @@ class PagesTests(Base):
     # Réponse 404 sans droit : elles ne disent pas si la partition existe.
     PERSONNELLES |= {"partition", "partition_modifier", "partition_supprimer", "partition_proposer"}
     # Réponse 404 hors de l'assistant d'installation qui vient de créer le compte.
-    PERSONNELLES |= {"installation_organisation", "installation_email", "installation_calendrier", "installation_fin"}
+    PERSONNELLES |= {"installation_organisation", "installation_langue", "installation_fuseau", "installation_fin"}
     PERSONNELLES |= {"chant", "chant_partition", "programmes_periode"} | {f"programme_{n}" for n in ("composer", "ligne", "chercher", "publier", "depublier", "pdf", "lectures", "fichier", "retirer")}
 
     def adresses(self, pk):
@@ -3348,6 +3350,110 @@ class SauvegardeTests(TransactionTestCase):
         self.restaurer(sauvegarde.nouvelle_phrase(self.PHRASE))
         self.assertEqual((self.medias / "b.pdf").read_text(), "a")
 
+    def instance_neuve(self):
+        """Une sauvegarde (un compte, un fichier), puis l'instance vidée comme au premier démarrage. Renvoie son nom et son contenu."""
+        cache.clear()
+        Instance.objects.get_or_create(pk=1)
+        Utilisateur.objects.create(email="chef@exemple.org", prenom="Chef", nom="Test", is_superuser=True)
+        (self.medias / "a.pdf").write_text("sauvegardé")
+        nom = sauvegarde.nouvelle_phrase(self.PHRASE)
+        Utilisateur.objects.all().delete()
+        (self.medias / "a.pdf").unlink()
+        return nom, (self.dossier / nom).read_bytes()
+
+    def envoyer_en_ligne(self, nom, contenu, phrase=PHRASE):
+        self.client.post(reverse("installation_jeton") + "?restore", {"jeton": settings.JETON_INSTALLATION})
+        return self.client.post(reverse("installation_restauration"), {"fichier": SimpleUploadedFile(nom, contenu), "phrase": phrase})
+
+    def verifier_neuve(self):
+        self.assertFalse(Utilisateur.objects.exists())
+        self.assertEqual(list(self.medias.iterdir()), [])
+        self.assertEqual(self.client.get(reverse("installation")).status_code, 200)
+
+    def test_restauration_en_ligne(self):
+        nom, contenu = self.instance_neuve()
+        self.assertRedirects(
+            self.client.post(reverse("installation_jeton") + "?restore", {"jeton": settings.JETON_INSTALLATION}), reverse("installation_restauration"))
+        reponse = self.envoyer_en_ligne(nom, contenu)
+        self.assertRedirects(reponse, reverse("connexion"), fetch_redirect_response=False)
+        self.assertContains(self.client.get(reverse("connexion")), "Sauvegarde restaurée")
+        self.assertEqual(Utilisateur.objects.get().email, "chef@exemple.org")
+        self.assertEqual((self.medias / "a.pdf").read_text(), "sauvegardé")
+        self.assertEqual(sorted(p.name for p in self.medias.iterdir()), [sauvegarde.SUSPENDUS, "a.pdf"])
+        self.assertIsNone(ReglageSauvegarde.charger().en_cours_depuis)
+        journal = str(list(Journal.objects.values()))
+        self.assertIn("Sauvegarde restaurée", journal)
+        self.assertNotIn(self.PHRASE, journal)
+        # Un compte existe : la page est fermée, même avec le jeton.
+        self.assertEqual(self.client.get(reverse("installation_restauration")).status_code, 404)
+        self.assertEqual(self.envoyer_en_ligne(nom, contenu).status_code, 404)
+
+    def test_restauration_en_ligne_refusee_sans_effet(self):
+        nom, contenu = self.instance_neuve()
+        cas = {"mauvaise phrase": (contenu, "pas la bonne phrase", "Phrase secrète incorrecte"), "altéré": (contenu[:-1] + bytes([contenu[-1] ^ 1]), self.PHRASE, "Phrase secrète incorrecte"),
+               "autre fichier": (b"x" * 100, self.PHRASE, "pas une sauvegarde")}
+        for genre, (octets, phrase, message) in cas.items():
+            with self.subTest(genre):
+                reponse = self.envoyer_en_ligne(nom, octets, phrase)
+                self.assertContains(reponse, message)
+                self.assertNotContains(reponse, phrase)
+                self.verifier_neuve()
+        with sauvegarde.restauration_unique():
+            self.assertContains(self.envoyer_en_ligne(nom, contenu), "déjà en cours")
+        (self.medias / "ancien.pdf").write_text("d'une autre instance")
+        self.assertContains(self.envoyer_en_ligne(nom, contenu), "n&#x27;est pas vide")
+        self.assertEqual((self.medias / "ancien.pdf").read_text(), "d'une autre instance")
+        (self.medias / "ancien.pdf").unlink()
+        self.verifier_neuve()
+
+    def test_restauration_en_ligne_refusee_avant_lecture(self):
+        nom, contenu = self.instance_neuve()
+        adresse, envoi = reverse("installation_restauration"), {"fichier": SimpleUploadedFile(nom, contenu), "phrase": self.PHRASE}
+        with patch("socle.sauvegarde.restaurer_instance_neuve") as restaurer:
+            with patch("django.http.request.HttpRequest._load_post_and_files", side_effect=AssertionError("corps lu")):
+                self.assertRedirects(self.client.post(adresse, envoi), reverse("installation"), fetch_redirect_response=False)  # sans jeton
+            for limite in (patch("socle.vues_installation.RESTAURATION_MAX", -1), patch("socle.vues_installation.shutil.disk_usage", return_value=mock.Mock(free=10))):
+                self.client.post(reverse("installation_jeton"), {"jeton": settings.JETON_INSTALLATION})
+                with limite, patch("django.http.request.HttpRequest._load_post_and_files", side_effect=AssertionError("corps lu")):
+                    self.assertContains(self.client.post(adresse, envoi), "Fichier refusé", status_code=413)
+            strict = Client(enforce_csrf_checks=True)
+            strict.cookies = self.client.cookies  # jeton d'installation déjà donné, mais pas de jeton CSRF
+            self.assertEqual(strict.post(adresse, envoi).status_code, 403)
+        restaurer.assert_not_called()
+
+    def test_restauration_en_ligne_compte_cree_entre_temps(self):
+        """La vérification finale est dans la transaction qui remplace la base."""
+        nom, contenu = self.instance_neuve()
+        with patch.object(sauvegarde, "_verifier_version", side_effect=lambda travail: Utilisateur.objects.create(email="autre@exemple.org")):
+            self.assertEqual(self.envoyer_en_ligne(nom, contenu).status_code, 404)
+        self.assertEqual(Utilisateur.objects.get().email, "autre@exemple.org")
+        self.assertEqual(list(self.medias.iterdir()), [])
+
+    def test_restauration_en_ligne_version_plus_recente(self):
+        MigrationRecorder(connection).record_applied("socle", "9999_futur")
+        self.addCleanup(lambda: MigrationRecorder(connection).record_unapplied("socle", "9999_futur"))
+        self.assertContains(self.envoyer_en_ligne(*self.instance_neuve()), "version plus récente")
+        self.verifier_neuve()
+
+    def test_restauration_en_ligne_echouee_redevient_neuve(self):
+        nom, contenu = self.instance_neuve()
+        achever = "socle.management.commands.restore.achever"
+        with patch(achever, side_effect=ValueError("donnée privée")), self.assertLogs("socle.sauvegarde", "ERROR") as journal:
+            self.assertContains(self.envoyer_en_ligne(nom, contenu), "redevenue neuve")
+        self.assertNotIn("donnée privée", str(journal.output))
+        self.verifier_neuve()
+        self.assertTrue(Instance.objects.exists())
+
+        # Même le retour en arrière échoue : plus aucune page, jusqu'à la reprise par la commande.
+        with patch(achever, side_effect=ValueError("panne")), patch.object(sauvegarde, "_revenir_a_neuf", side_effect=OSError("panne")), self.assertLogs("socle.sauvegarde", "ERROR"):
+            self.assertRedirects(self.envoyer_en_ligne(nom, contenu), reverse("installation"), fetch_redirect_response=False)
+        for page in ("accueil", "connexion", "installation"):
+            self.assertContains(self.client.get(reverse(page)), "manage.py restore", status_code=503)
+        [archive] = sauvegarde.archives_gardees()
+        self.restaurer(str(archive))
+        self.assertEqual(self.client.get(reverse("connexion")).status_code, 200)
+        self.assertEqual(Utilisateur.objects.get().email, "chef@exemple.org")
+
     def test_demarrage_oublie_une_sauvegarde_coupee(self):
         ReglageSauvegarde.objects.update(en_cours_depuis=timezone.now())
         call_command("backup", "--startup")
@@ -5384,16 +5490,42 @@ class InstallationTests(Base):
     MDP_NEUF = "une-phrase-assez-longue-42"
 
     def creer(self, jeton=None, **autres):
+        """Répond aux écrans jusqu'à la création du compte ; s'arrête au premier refus."""
         donnees = {"jeton": settings.JETON_INSTALLATION if jeton is None else jeton, "email": "admin@exemple.org", "prenom": "Anne", "nom": "Petit",
                    "mot_de_passe1": self.MDP_NEUF, "mot_de_passe2": self.MDP_NEUF, **autres}
-        return self.client.post(reverse("installation"), donnees)
+        for etape in ("jeton", "identite", "email", "mot_de_passe"):
+            reponse = self.client.post(reverse(f"installation_{etape}"), donnees)
+            if reponse.status_code != 302:
+                break
+        return reponse
 
     def test_toute_page_mene_a_l_assistant_sans_montrer_le_jeton(self):
         for nom in ("accueil", "connexion", "reglages"):
             self.assertRedirects(self.client.get(reverse(nom)), reverse("installation"), fetch_redirect_response=False)
         page = self.client.get(reverse("installation"))
+        self.assertContains(page, "Restaurer une sauvegarde")
+        self.assertNotContains(page, 'class="barre')  # plein écran, sans le bandeau
+        page = self.client.get(reverse("installation_jeton"))
         self.assertContains(page, "Jeton d&#x27;installation")
+        self.assertContains(page, "Étape 1 sur 7")
         self.assertNotContains(page, settings.JETON_INSTALLATION)
+
+    def test_sans_jeton_retour_au_premier_ecran(self):
+        for etape in ("identite", "email", "mot_de_passe", "restauration"):
+            for envoi in (self.client.get, self.client.post):
+                self.assertRedirects(envoi(reverse(f"installation_{etape}")), reverse("installation"), fetch_redirect_response=False)
+        self.client.post(reverse("installation_jeton"), {"jeton": settings.JETON_INSTALLATION})
+        self.assertRedirects(self.client.get(reverse("installation_mot_de_passe")), reverse("installation_identite"))  # rien n'est sauté
+        session = self.client.session
+        session["installation_preparation"] = {"heure": time.time() - 3601}
+        session.save()
+        self.assertRedirects(self.client.get(reverse("installation_identite")), reverse("installation"))
+
+    def test_precedent_garde_les_reponses(self):
+        self.client.post(reverse("installation_jeton"), {"jeton": settings.JETON_INSTALLATION})
+        self.client.post(reverse("installation_identite"), {"prenom": "Anne", "nom": "Petit"})
+        self.assertContains(self.client.get(reverse("installation_email")), f'href="{reverse("installation_identite")}"')
+        self.assertContains(self.client.get(reverse("installation_identite")), 'value="Anne"')
 
     def test_mauvais_jeton_aucun_compte(self):
         reponse = self.creer(jeton="faux")
@@ -5425,76 +5557,18 @@ class InstallationTests(Base):
         self.assertNotEqual(self.client.session.session_key, avant)
         self.assertEqual(self.client.get(reverse("installation")).status_code, 404)
         self.assertEqual(self.creer(email="autre@exemple.org").status_code, 404)
-        reponse = self.client.post(reverse("installation_organisation"), {"nom": "Chœur", "langue": "fr", "fuseau": "America/Toronto"})
-        self.assertRedirects(reponse, reverse("installation_email"), fetch_redirect_response=False)
-        self.assertEqual(Instance.objects.values_list("nom", "fuseau").get(), ("Chœur", "America/Toronto"))
-        self.assertContains(self.client.get(reverse("installation_email")), reverse("installation_calendrier"))
-        reponse = self.client.post(reverse("installation_email"), {"hote": "smtp.exemple.org", "port": 587, "identifiant": "", "mot_de_passe": "", "expediteur": ""})
-        self.assertRedirects(reponse, reverse("installation_calendrier"), fetch_redirect_response=False)
-        self.assertEqual(ReglageEmail.charger().hote, "smtp.exemple.org")
-        self.assertContains(self.client.get(reverse("installation_calendrier")), reverse("installation_fin"))
-        reponse = self.client.post(reverse("installation_calendrier"), {})
-        self.assertRedirects(reponse, reverse("installation_calendrier"), fetch_redirect_response=False)
-        self.assertTrue(Celebration.objects.exists())
-        self.assertContains(self.client.get(reverse("installation_calendrier")), "0 jours lus sur 366")  # la barre, puis « Continuer »
+        self.assertNotIn("installation_preparation", self.client.session)
+        for etape, saisie, suite in (("organisation", {"nom": "Chœur"}, "langue"), ("langue", {"langue": "fr"}, "fuseau"), ("fuseau", {"fuseau": "America/Toronto"}, "fin")):
+            self.assertEqual(self.client.get(reverse(f"installation_{etape}")).status_code, 200)
+            self.assertRedirects(self.client.post(reverse(f"installation_{etape}"), saisie), reverse(f"installation_{suite}"), fetch_redirect_response=False)
+        self.assertEqual(Instance.objects.values_list("nom", "langue", "fuseau").get(), ("Chœur", "fr", "America/Toronto"))
         fin = self.client.get(reverse("installation_fin"))
-        self.assertContains(fin, f'<a class="b plein" href="{reverse("accueil")}">Terminer</a>', html=True)
-        self.assertNotContains(fin, "Pour continuer")
-        for nom in ("installation_fin", "installation_organisation", "installation_email", "installation_calendrier"):
-            self.assertEqual(self.client.get(reverse(nom)).status_code, 404, nom)
+        self.assertContains(fin, f'class="carte" href="{reverse("reglages")}"')
+        self.assertContains(fin, "Plus tard")
+        for nom in ("fin", "organisation", "langue", "fuseau", "jeton", "restauration", "mot_de_passe"):
+            self.assertEqual(self.client.get(reverse(f"installation_{nom}")).status_code, 404, nom)
         self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
         self.assertEqual(Utilisateur.objects.count(), 1)
-
-    def test_essais_du_serveur_d_emails(self):
-        url, secret = reverse("installation_email"), "motdepasse-smtp-tres-secret"
-        saisie = {"hote": "smtp.exemple.org", "port": 2525, "identifiant": "a@exemple.org", "mot_de_passe": secret, "expediteur": "m@exemple.org"}
-        self.creer()
-        with patch.object(smtp.EmailBackend, "open", autospec=True, side_effect=TimeoutError()) as ouvrir, patch.object(smtp.EmailBackend, "close"):
-            page = self.client.post(url, saisie | {"action": "tester"}, follow=True)
-            self.assertRedirects(page, url)
-            self.assertContains(page, "ne répond pas")
-            self.assertContains(page, "videz le champ Serveur puis cliquez sur « Continuer »")
-            for valeur in ("smtp.exemple.org", "2525", "a@exemple.org", "m@exemple.org"):
-                self.assertContains(page, f'value="{valeur}"')
-            chiffre = ReglageEmail.objects.get().mot_de_passe
-            for texte in (secret, chiffre):
-                self.assertNotContains(page, texte)
-                self.assertNotIn(texte, str(list(Journal.objects.values())))
-            ouvrir.side_effect = accepter()
-            page = self.client.post(url, saisie | {"action": "tester", "mot_de_passe": ""}, follow=True)  # rien à ressaisir
-            self.assertContains(page, "Connexion réussie.")
-            self.assertEqual(ouvrir.call_args[0][0].password, secret)
-        page = self.client.post(url, saisie | {"action": "envoyer", "mot_de_passe": "", "destinataire": "x@exemple.org"}, follow=True)
-        self.assertContains(page, "Essai envoyé à votre adresse.")
-        self.assertEqual([m.to for m in mail.outbox], [["admin@exemple.org"]])
-        self.assertRedirects(self.client.post(url, saisie | {"mot_de_passe": ""}), reverse("installation_calendrier"))  # Continuer, puis fin
-        self.assertEqual(dechiffrer(ReglageEmail.objects.get().mot_de_passe), secret)
-        self.client.get(reverse("installation_fin"))
-        with patch("socle.vues_installation.essayer") as essai:
-            self.assertEqual(self.client.post(url, saisie | {"action": "envoyer"}).status_code, 404)  # installation terminée
-        essai.assert_not_called()
-
-    def test_vider_le_serveur_apres_un_essai_rate(self):
-        url, saisie = reverse("installation_email"), {"hote": "smtp.exemple.org", "port": 587, "mot_de_passe": "secret-smtp"}
-        self.creer()
-        with patch.object(smtp.EmailBackend, "open", side_effect=TimeoutError()):
-            self.client.post(url, saisie | {"action": "tester"})
-        self.assertTrue(ReglageEmail.charger().configure)
-        self.assertRedirects(self.client.post(url, {"hote": "", "port": 587}), reverse("installation_calendrier"))
-        self.assertEqual((ReglageEmail.charger().hote, ReglageEmail.charger().mot_de_passe), ("", ""))
-
-    def test_essais_du_serveur_d_emails_reserves(self):
-        url, saisie = reverse("installation_email"), {"hote": "smtp.exemple.org", "port": 587, "action": "envoyer"}
-        with patch("socle.vues_installation.essayer") as essai:
-            self.assertRedirects(self.client.post(url, saisie), reverse("installation"), fetch_redirect_response=False)  # aucun compte
-            self.creer()
-            self.client.logout()
-            self.assertEqual(self.client.post(url, saisie).status_code, 302)  # anonyme : page de connexion
-            self.entrer(self.compte("chef@exemple.org"))
-            Utilisateur.objects.update(is_superuser=True)
-            self.assertEqual(self.client.post(url, saisie).status_code, 404)  # autre administrateur
-        essai.assert_not_called()
-        self.assertFalse(ReglageEmail.objects.exists())
 
     def test_etapes_fermees_au_bout_d_une_heure(self):
         self.creer()
@@ -5502,7 +5576,7 @@ class InstallationTests(Base):
         session = self.client.session
         session["installation"] = [session["installation"][0], time.time() - 3601]
         session.save()
-        self.assertEqual(self.client.get(reverse("installation_email")).status_code, 404)
+        self.assertEqual(self.client.get(reverse("installation_langue")).status_code, 404)
         self.assertNotIn("installation", self.client.session)
 
     def test_etapes_reservees_a_l_administrateur_cree(self):
@@ -5517,6 +5591,7 @@ class InstallationTests(Base):
         self.assertRedirects(self.client.get(reverse("accueil")), f"{reverse('connexion')}?next=/", fetch_redirect_response=False)
 
     def test_creation_simultanee_une_seule_reussit(self):
+        self.client.post(reverse("installation_jeton"), {"jeton": settings.JETON_INSTALLATION})
         self.compte("premier@exemple.org")
         with patch("socle.vues_installation.ouvert", return_value=True):  # le second envoi a passé le contrôle avant le premier
             self.assertEqual(self.creer().status_code, 404)

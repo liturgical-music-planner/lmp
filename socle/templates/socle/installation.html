@@ -1,11 +1,2 @@
-{% extends "socle/base.html" %}{% load i18n %}
+{% extends "socle/assistant.html" %}{% load i18n %}
 {% block titre %}{% translate "Installation" %} – {{ titre }}{% endblock %}
-{% block h1 %}{% translate "Installation" %}{% endblock %}
-{% block contenu %}
-<section class="carte" aria-labelledby="etape-titre"><h2 id="etape-titre">{{ titre }} <small>{% blocktranslate %}étape {{ etape }} sur 5{% endblocktranslate %}</small></h2>
-<p>{{ intro }}</p>
-{% if form %}<form class="champs" method="post">{% csrf_token %}{{ form.as_div }}
-<div class="actions"><button class="b plein">{% translate "Continuer" %}</button>{% if etape == 3 %} <button class="b" name="action" value="tester">{% translate "Tester la connexion" %}</button> <button class="b" name="action" value="envoyer">{% translate "Envoyer un essai" %}</button>{% endif %}{% if plus_tard %} <a class="b" href="{{ plus_tard }}">{% translate "Plus tard" %}</a>{% endif %}</div></form>
-{% else %}<div class="actions"><a class="b plein" href="{% url 'accueil' %}">{% translate "Terminer" %}</a></div>{% endif %}
-</section>
-{% endblock %}

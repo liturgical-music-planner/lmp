@@ -24,7 +24,9 @@ La commande `demo` ne change pas.
 
 Mise à jour : reprendre le nouveau `compose.yaml` et garder `.env`. Les variables `SMTP_*` et `FUSEAU` sont copiées en base une seule fois, puis ignorées.
 
-Assistant de premier lancement : l'étape « Serveur d'e-mails » propose « Tester la connexion » et « Envoyer un essai » ; l'essai enregistre la saisie, le mot de passe n'est pas à retaper. L'étape indique quoi faire si l'essai échoue : corriger, ou vider le champ Serveur puis « Continuer ».
+Assistant de premier lancement : plein écran, une question par écran, réduit au compte administrateur, au nom de l'organisation, à la langue et au fuseau horaire. Le serveur d'e-mails et le calendrier liturgique se règlent ensuite, dans l'application.
+
+Assistant de premier lancement : « Restaurer une sauvegarde » envoie un fichier de sauvegarde (2 Go au plus) depuis le navigateur, tant qu'aucun compte n'existe et avec le jeton d'installation. Si la restauration échoue, l'instance redevient neuve. Pour un fichier plus gros, ou si le proxy limite la taille des envois, la commande `restore` reste disponible.
 
 Assistant de premier lancement dans le navigateur, protégé par un jeton (`JETON_INSTALLATION` ou journaux du conteneur). Serveur d'e-mails réglé dans Réglages › Serveur d'e-mails, avec essais et mot de passe chiffré. Fuseau horaire réglé dans Réglages › Général. Contrôle de santé du service `app`.
 

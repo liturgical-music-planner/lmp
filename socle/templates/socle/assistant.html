@@ -1,0 +1,13 @@
+{% extends "socle/base.html" %}{% load i18n static %}
+{# Assistant plein écran, une question par écran. Contexte : titre (la question), intro, form ou choix [(adresse, titre, détail)], rang et total, precedent, suivant. #}
+{% block corps %}visiteur assistant{% endblock %}
+{% block bandeau %}{% endblock %}{% block tete %}{% endblock %}{% block rappels %}{% endblock %}{% block pied %}{% endblock %}{% block menu_bas %}{% endblock %}
+{% block contenu %}
+<p class="marque">{% if instance.logo %}<img src="{% url 'logo' %}?{{ instance.logo.name }}" alt="">{% else %}<svg aria-hidden="true"><use href="{% static 'socle/icones.svg' %}#lmp"/></svg>{% endif %}{{ instance.intitule }}</p>
+{% if total %}<div class="etape"><label for="etape">{% blocktranslate %}Étape {{ rang }} sur {{ total }}{% endblocktranslate %}</label><progress id="etape" value="{{ rang }}" max="{{ total }}"></progress></div>{% endif %}
+<h1 id="question">{{ titre }}</h1>
+{% if intro %}<p>{{ intro }}</p>{% endif %}
+{% if form %}<form class="champs" method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %} aria-labelledby="question">{% csrf_token %}{{ form.as_div }}
+<div class="actions">{% if precedent %}<a class="b" href="{{ precedent }}">{% translate "Précédent" %}</a>{% endif %}<button class="b plein">{% if suivant %}{{ suivant }}{% else %}{% translate "Suivant" %}{% endif %}</button></div></form>
+{% else %}<ul class="choix">{% for adresse, nom, detail in choix %}<li><a class="carte" href="{{ adresse }}"><strong>{{ nom }}</strong><span>{{ detail }}</span></a></li>{% endfor %}</ul>{% endif %}
+{% endblock %}

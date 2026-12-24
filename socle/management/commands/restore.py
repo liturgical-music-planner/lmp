@@ -14,6 +14,16 @@ from socle import sauvegarde
 from socle.models import EmplacementSauvegarde, ReglageSauvegarde
 
 
+def achever(sortie):
+    """Met à niveau la base restaurée et applique ce qui a changé depuis la sauvegarde."""
+    call_command("migrate", interactive=False, verbosity=0)
+    tout_retirer()  # les sauvegardes d'avant `SANS_DONNEES` contiennent des accès peut-être révoqués depuis
+    ReglageSauvegarde.objects.update(en_cours_depuis=None)  # la sauvegarde a été prise verrou posé
+    # a_vider est périmé : des sauvegardes plus récentes seraient effacées.
+    EmplacementSauvegarde.objects.update(a_vider=False, acces_partage=True)
+    call_command("erase_data", stdout=sortie)
+
+
 class Command(BaseCommand):
     help = "Remplace la base et les fichiers envoyés par ceux d'une sauvegarde. Sans argument : liste les sauvegardes."
 
@@ -107,12 +117,7 @@ class Command(BaseCommand):
             except sauvegarde.ErreurSauvegarde as e:
                 raise CommandError(f"{e}\nRien n'a changé : la base et les fichiers sont ceux d'avant.{ailleurs}")
         try:
-            call_command("migrate", interactive=False, verbosity=0)
-            tout_retirer()  # les sauvegardes d'avant `SANS_DONNEES` contiennent des accès peut-être révoqués depuis
-            ReglageSauvegarde.objects.update(en_cours_depuis=None)  # la sauvegarde a été prise verrou posé
-            # a_vider est périmé : des sauvegardes plus récentes seraient effacées.
-            EmplacementSauvegarde.objects.update(a_vider=False, acces_partage=True)
-            call_command("erase_data", stdout=self.stdout)
+            achever(self.stdout)
         except (Exception, KeyboardInterrupt) as e:
             raise CommandError(
                 f"La base et les fichiers de la sauvegarde sont en place, mais leur mise à jour n'est pas finie ({type(e).__name__} : {e}).\n"

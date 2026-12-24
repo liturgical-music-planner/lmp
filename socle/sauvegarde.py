@@ -38,7 +38,10 @@ from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from django.conf import settings
+from django.contrib.contenttypes.models import ContentType
+from django.core.management import call_command
 from django.db import connection
+from django.db.migrations.loader import MigrationLoader
 from django.db.models import Q
 from django.urls import reverse
 from django.utils.crypto import salted_hmac
@@ -61,6 +64,7 @@ MARQUEUR = "lmp-instance-"  # début du nom du fichier laissé par chaque instal
 TEMPORAIRE = ".restauration"  # sous-dossier de travail dans les fichiers envoyés, jamais sauvegardé
 ANCIENS = f"{TEMPORAIRE}-anciens-"  # les fichiers remplacés, gardés jusqu'à la fin de la restauration
 ARCHIVE = f"{TEMPORAIRE}-archive"  # la sauvegarde à reprendre si la restauration est interrompue, encore chiffrée
+FERMEE = f"{TEMPORAIRE}-acces-ferme"  # l'application ne répond plus tant qu'une restauration en ligne n'est pas finie ; effacé avant ANCIENS (ordre des noms)
 SUSPENDUS = ".envois-suspendus"  # dans les fichiers envoyés et non dans la base : vaut aussi pour une base restaurée à l'ancien schéma
 DELAI_NOUVEL_ESSAI = timedelta(hours=6)  # après un échec, pour les lancements automatiques
 
@@ -628,10 +632,42 @@ def _sans_lien(membre, dossier):
     return tarfile.data_filter(membre, dossier)
 
 
-def restaurer(chemin, phrase, garder=False):
+def _verifier_version(travail):
+    """Une base plus récente que ce code, ou étrangère à l'application, ne pourrait pas être mise à niveau."""
+    liste = travail / "migrations.sql"
+    postgresql("pg_restore", "--data-only", "--table=django_migrations", f"--file={liste}", str(travail / "base.dump"))
+    lignes = [ligne.split("\t") for ligne in liste.read_text().splitlines()]
+    faites = {(ligne[1], ligne[2]) for ligne in lignes if len(ligne) == 4}  # id, application, nom, date
+    if not faites:
+        raise ErreurSauvegarde(_("Cette sauvegarde ne contient pas la base de l'application."))
+    code = MigrationLoader(None)
+    if any(m not in code.disk_migrations and m[0] not in code.unmigrated_apps for m in faites):
+        raise ErreurSauvegarde(_("Cette sauvegarde vient d'une version plus récente de l'application. Installez d'abord cette version, puis recommencez."))
+
+
+def _remplacer_base(*arguments, avant=()):
+    # Une seule transaction : un échec laisse la base telle quelle.
+    postgresql(
+        "psql", "--no-psqlrc", "--quiet", "--single-transaction", "--set=ON_ERROR_STOP=1", *avant,
+        "--command=DROP SCHEMA public CASCADE", "--command=CREATE SCHEMA public", *arguments,
+        PGOPTIONS="-c lock_timeout=30s",
+    )
+
+
+def _refus_si_compte():
+    """Dans la transaction qui remplace la base : un compte créé pendant le déchiffrement ne peut pas être écrasé."""
+    table = connection.ops.quote_name(Utilisateur._meta.db_table)
+    return (
+        f"--command=LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE",
+        f"--command=DO $$ BEGIN IF EXISTS (SELECT FROM {table}) THEN RAISE EXCEPTION 'un compte existe'; END IF; END $$",
+    )
+
+
+def restaurer(chemin, phrase, garder=False, neuve=False):
     """Remplace la base et les fichiers. Tout est déchiffré et vérifié avant de toucher à quoi que ce soit.
     Les fichiers remplacés restent dans `anciens_fichiers()` : à l'appelant de finir par `effacer_restes()`.
-    `garder` : `chemin` est une copie passagère, déplacée dans ARCHIVE pour pouvoir recommencer."""
+    `garder` : `chemin` est une copie passagère, déplacée dans ARCHIVE pour pouvoir recommencer.
+    `neuve` : seulement si aucun compte n'existe ; l'application est fermée (FERMEE) jusqu'à ce que l'appelant la rouvre."""
     medias = Path(settings.MEDIA_ROOT)
     with _erreurs(), tempfile.TemporaryDirectory(prefix=TEMPORAIRE, dir=medias, ignore_cleanup_errors=True) as travail:
         travail = Path(travail)
@@ -643,6 +679,8 @@ def restaurer(chemin, phrase, garder=False):
                 pass
         sql = travail / "base.sql"
         postgresql("pg_restore", "--no-owner", "--no-privileges", f"--file={sql}", str(travail / "base.dump"))
+        if neuve:
+            _verifier_version(travail)
         if garder:
             (medias / ARCHIVE).mkdir(exist_ok=True)
             os.replace(chemin, medias / ARCHIVE / Path(chemin).name)
@@ -652,14 +690,14 @@ def restaurer(chemin, phrase, garder=False):
         marque, deja_suspendus = medias / SUSPENDUS, bool(suspension())
         try:
             marque.touch()  # avant la base aussi : aucun instant où la base restaurée pourrait envoyer
+            if neuve:
+                (medias / FERMEE).mkdir()
             os.sync()  # coupure de courant : marque et nouveaux fichiers doivent être sur le disque avant que la base change
-            # Une seule transaction : un échec laisse la base telle quelle.
-            postgresql(
-                "psql", "--no-psqlrc", "--quiet", "--single-transaction", "--set=ON_ERROR_STOP=1",
-                "--command=DROP SCHEMA public CASCADE", "--command=CREATE SCHEMA public", f"--file={sql}",
-                PGOPTIONS="-c lock_timeout=30s",
-            )
+            _remplacer_base(f"--file={sql}", avant=_refus_si_compte() if neuve else ())
         except BaseException as e:
+            if neuve:
+                with suppress(FileNotFoundError):
+                    (medias / FERMEE).rmdir()
             anciens.rmdir()
             if isinstance(e, Exception) and not deja_suspendus:  # interruption au clavier : la base a pu changer, la marque reste
                 marque.unlink(missing_ok=True)
@@ -685,3 +723,56 @@ def effacer_restes():
     with _erreurs():
         for reste in sorted(Path(settings.MEDIA_ROOT).glob(f"{TEMPORAIRE}*")):  # les anciens fichiers avant l'archive qui permet de reprendre
             shutil.rmtree(reste)
+
+
+def _revenir_a_neuf():
+    """Comme au premier démarrage : base sans compte, aucun fichier. Seulement après `restaurer(neuve=True)`, qui part de là."""
+    medias = Path(settings.MEDIA_ROOT)
+    connection.close()
+    _remplacer_base()
+    ContentType.objects.clear_cache()
+    call_command("migrate", interactive=False, verbosity=0)
+    for fichier in list(medias.iterdir()):
+        if not fichier.name.startswith(TEMPORAIRE):
+            shutil.rmtree(fichier) if fichier.is_dir() else fichier.unlink()
+    (medias / FERMEE).rmdir()
+    effacer_restes()
+
+
+def restaurer_instance_neuve(envoye, phrase):
+    """Restaure le fichier reçu par l'assistant d'installation, l'application en marche. Réussit en entier, ou laisse l'instance comme neuve."""
+    from .management.commands.restore import achever  # cette commande importe ce module
+
+    medias, journal = Path(settings.MEDIA_ROOT), logging.getLogger(__name__)
+    with restauration_unique(), _erreurs():
+        if texte := restauration_inachevee():
+            raise ErreurSauvegarde(texte)
+        if any(not f.name.startswith((TEMPORAIRE, SUSPENDUS)) for f in medias.iterdir()):
+            raise ErreurSauvegarde(_("Le dossier des fichiers envoyés n'est pas vide : il vient sans doute d'une ancienne instance. Pour ne rien perdre, restaurez depuis le serveur : docker compose run --rm app python manage.py restore"))
+        with tempfile.TemporaryDirectory(prefix=TEMPORAIRE, dir=medias, ignore_cleanup_errors=True) as travail:
+            # Jamais le nom envoyé tel quel : il devient un chemin, puis une commande à copier.
+            trouve = NOM.search(envoye.name)
+            chemin = Path(travail) / (trouve[0] if trouve else "envoyee.sauvegarde")
+            with open(chemin, "wb") as cible:
+                for morceau in envoye.chunks(BLOC):
+                    cible.write(morceau)
+            try:
+                restaurer(chemin, phrase, garder=True, neuve=True)
+                ContentType.objects.clear_cache()  # le processus continue avec une autre base
+                achever(io.StringIO())
+            except Exception as e:
+                if not anciens_fichiers():  # la base n'a pas été remplacée
+                    raise
+                # Le genre d'erreur seulement : le détail pourrait citer des données de la sauvegarde.
+                journal.error("Restauration en ligne en échec (%s) : retour à une instance neuve", type(e).__name__)
+                try:
+                    _revenir_a_neuf()
+                except Exception as suite:
+                    journal.error("Retour à une instance neuve en échec (%s) : relancer la restauration depuis le serveur", type(suite).__name__)
+                    raise ErreurSauvegarde(restauration_inachevee() or _("La restauration a échoué. Consultez le journal : docker compose logs app")) from None
+                raise ErreurSauvegarde(_("La restauration a échoué en cours de route (%s). L'instance est redevenue neuve : vous pouvez recommencer, ou choisir une autre sauvegarde.") % type(e).__name__) from None
+        (medias / FERMEE).rmdir()
+        try:
+            effacer_restes()
+        except ErreurSauvegarde as e:  # restauration complète ; l'administrateur verra l'alerte des sauvegardes
+            journal.error("Restes de la restauration non effacés : %s", e)

@@ -783,3 +783,22 @@ iframe.apercu { width: 100%; height: 34rem; max-height: 80vh; border: 1px solid 
 .rangee [type=number] { max-inline-size: 7rem; }
 footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .champs > .message { display: block !important; }
+
+/* Assistants plein écran, une question par écran (socle/assistant.html) */
+.assistant main { flex: 1; display: grid; align-content: center; gap: 1.25rem; max-inline-size: 36rem; padding-block: 2rem; }
+.assistant main > p { margin: 0; }
+.assistant #messages:empty, .assistant > .pied:not(:has(a)) { display: none; }
+.assistant .marque { display: flex; align-items: center; gap: .6rem; font-weight: 650; }
+.assistant .marque :is(img, svg) { inline-size: auto; max-inline-size: 8rem; block-size: 2.4rem; }
+.assistant .marque svg { inline-size: 2.4rem; }
+.etape { display: grid; gap: .3rem; color: var(--doux); font-size: .875rem; }
+.etape progress { inline-size: 100%; block-size: .5rem; }
+.assistant h1 { font-size: 1.9rem; }
+.assistant .champs > div:not(.actions, :has(> fieldset, > [type=checkbox])) { grid-template-columns: 1fr; }
+.assistant .champs > div:not(:has(> fieldset, > [type=checkbox])) > :not(label) { grid-column: 1; }
+.assistant .champs > .actions { justify-content: space-between; margin-block-start: .6rem; }
+.assistant .champs > .actions > :only-child { margin-inline-start: auto; }
+.choix { display: grid; gap: .8rem; }
+.choix .carte { display: grid; gap: .2rem; }
+.choix .carte:hover { border-color: var(--lien); }
+.choix span { color: var(--doux); }
