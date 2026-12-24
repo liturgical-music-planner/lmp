@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 01:44+0100\n"
+"POT-Creation-Date: 2026-12-24 14:36+0100\n"
 "Language-Team: de\n"
 "Language: de\n"
 "MIME-Version: 1.0\n"
@@ -17,13 +17,17 @@ msgstr ""
 msgid ""
 "La double authentification est obligatoire pour ce compte : activez-la dans "
 "l'application."
-msgstr "Die Zwei-Faktor-Authentifizierung ist für dieses Konto verpflichtend: Aktivieren Sie sie in der Anwendung."
+msgstr ""
+"Die Zwei-Faktor-Authentifizierung ist für dieses Konto verpflichtend: "
+"Aktivieren Sie sie in der Anwendung."
 
 #: assistants/acces.py
 msgid ""
 "Ce compte doit d'abord accepter l'utilisation de ses données : connectez-"
 "vous à l'application."
-msgstr "Für dieses Konto muss zuerst der Nutzung der Daten zugestimmt werden: Melden Sie sich in der Anwendung an."
+msgstr ""
+"Für dieses Konto muss zuerst der Nutzung der Daten zugestimmt werden: Melden "
+"Sie sich in der Anwendung an."
 
 #: assistants/apps.py
 msgid "Assistants"
@@ -97,7 +101,9 @@ msgstr "Auch das Schreiben erlauben"
 msgid ""
 "L'assistant pourra créer, modifier et supprimer avec vos droits, si "
 "l'administrateur a autorisé l'écriture."
-msgstr "Der Assistent kann mit Ihren Rechten erstellen, ändern und löschen, sofern der Administrator das Schreiben erlaubt hat."
+msgstr ""
+"Der Assistent kann mit Ihren Rechten erstellen, ändern und löschen, sofern "
+"der Administrator das Schreiben erlaubt hat."
 
 #: assistants/oauth.py
 msgid "Seul un administrateur peut autoriser un assistant."
@@ -129,7 +135,10 @@ msgid ""
 "Un assistant autorisé agit en votre nom, avec vos droits et jamais plus. "
 "Retirez ceux que vous ne reconnaissez pas ou n'utilisez plus. Changer votre "
 "mot de passe les retire tous."
-msgstr "Ein zugelassener Assistent handelt in Ihrem Namen, mit Ihren Rechten und niemals mit mehr. Entfernen Sie die, die Sie nicht kennen oder nicht mehr nutzen. Wenn Sie Ihr Passwort ändern, werden alle entfernt."
+msgstr ""
+"Ein zugelassener Assistent handelt in Ihrem Namen, mit Ihren Rechten und "
+"niemals mit mehr. Entfernen Sie die, die Sie nicht kennen oder nicht mehr "
+"nutzen. Wenn Sie Ihr Passwort ändern, werden alle entfernt."
 
 #: assistants/templates/assistants/assistants.html
 #: assistants/templates/assistants/experimental.html
@@ -165,7 +174,9 @@ msgstr "Einen Assistenten zulassen"
 msgid ""
 "Cette demande d'autorisation n'est pas valable : rien n'a été autorisé. "
 "Recommencez depuis l'assistant."
-msgstr "Diese Zulassungsanfrage ist nicht gültig: Es wurde nichts zugelassen. Beginnen Sie erneut vom Assistenten aus."
+msgstr ""
+"Diese Zulassungsanfrage ist nicht gültig: Es wurde nichts zugelassen. "
+"Beginnen Sie erneut vom Assistenten aus."
 
 #: assistants/templates/assistants/autorisation.html
 msgid "Code de l'erreur"
@@ -176,13 +187,17 @@ msgstr "Fehlercode"
 msgid ""
 "<strong>%(nom)s</strong> demande à agir au nom de <strong>%(compte)s</"
 "strong>."
-msgstr "<strong>%(nom)s</strong> möchte im Namen von <strong>%(compte)s</strong> handeln."
+msgstr ""
+"<strong>%(nom)s</strong> möchte im Namen von <strong>%(compte)s</strong> "
+"handeln."
 
 #: assistants/templates/assistants/autorisation.html
 msgid ""
 "Ce nom est donné par l'application elle-même, il n'est pas vérifié. "
 "N'acceptez que si vous venez de lancer cette demande."
-msgstr "Diesen Namen gibt die Anwendung selbst an, er ist nicht überprüft. Stimmen Sie nur zu, wenn Sie diese Anfrage gerade selbst gestartet haben."
+msgstr ""
+"Diesen Namen gibt die Anwendung selbst an, er ist nicht überprüft. Stimmen "
+"Sie nur zu, wenn Sie diese Anfrage gerade selbst gestartet haben."
 
 #: assistants/templates/assistants/autorisation.html
 msgid "Vous serez renvoyé vers"
@@ -200,7 +215,9 @@ msgstr "Was er tun darf"
 msgid ""
 "Lire ce que vous voyez dans l'application, noms compris. Ce qu'il lit part "
 "chez son éditeur."
-msgstr "Lesen, was Sie in der Anwendung sehen, Namen eingeschlossen. Was er liest, geht an seinen Anbieter."
+msgstr ""
+"Lesen, was Sie in der Anwendung sehen, Namen eingeschlossen. Was er liest, "
+"geht an seinen Anbieter."
 
 #: assistants/templates/assistants/autorisation.html
 msgid "Vous pourrez retirer cet accès à tout moment depuis votre profil."
@@ -229,7 +246,12 @@ msgid ""
 "fonctionner, montrer des données à un service extérieur ou les abîmer. Ne "
 "les activez pas sur une instance en service réel, et faites d'abord une "
 "sauvegarde. Elles n'existent pas dans les versions stables."
-msgstr "Diese Funktionen sind in der Erprobung: Sie können sich ändern, nicht mehr funktionieren, Daten an einen externen Dienst weitergeben oder sie beschädigen. Aktivieren Sie sie nicht auf einer produktiv genutzten Instanz und erstellen Sie vorher eine Sicherung. In stabilen Versionen gibt es sie nicht."
+msgstr ""
+"Diese Funktionen sind in der Erprobung: Sie können sich ändern, nicht mehr "
+"funktionieren, Daten an einen externen Dienst weitergeben oder sie "
+"beschädigen. Aktivieren Sie sie nicht auf einer produktiv genutzten Instanz "
+"und erstellen Sie vorher eine Sicherung. In stabilen Versionen gibt es sie "
+"nicht."
 
 #: assistants/templates/assistants/experimental.html
 msgid "Connecteur pour assistants (MCP)"
@@ -241,25 +263,35 @@ msgid ""
 "compte qui l'autorise, noms compris. Ce qu'il lit part chez son éditeur, "
 "selon les conditions de celui-ci. Il peut se tromper, ou suivre une consigne "
 "cachée dans un texte."
-msgstr "Ein hier angeschlossener Assistent (künstliche Intelligenz) liest alles, was das zulassende Konto sieht, Namen eingeschlossen. Was er liest, geht an seinen Anbieter, zu dessen Bedingungen. Er kann sich irren oder einer in einem Text versteckten Anweisung folgen."
+msgstr ""
+"Ein hier angeschlossener Assistent (künstliche Intelligenz) liest alles, was "
+"das zulassende Konto sieht, Namen eingeschlossen. Was er liest, geht an "
+"seinen Anbieter, zu dessen Bedingungen. Er kann sich irren oder einer in "
+"einem Text versteckten Anweisung folgen."
 
 #: assistants/templates/assistants/experimental.html
 msgid ""
 "Éteindre le connecteur retire toutes les autorisations données aux "
 "assistants."
-msgstr "Wird der Konnektor ausgeschaltet, werden alle den Assistenten erteilten Zulassungen entfernt."
+msgstr ""
+"Wird der Konnektor ausgeschaltet, werden alle den Assistenten erteilten "
+"Zulassungen entfernt."
 
 #: assistants/templates/assistants/experimental.html
 msgid ""
 "Avec l'écriture, un assistant peut modifier ou supprimer beaucoup d'éléments "
 "en quelques secondes."
-msgstr "Mit Schreibzugriff kann ein Assistent in wenigen Sekunden viele Einträge ändern oder löschen."
+msgstr ""
+"Mit Schreibzugriff kann ein Assistent in wenigen Sekunden viele Einträge "
+"ändern oder löschen."
 
 #: assistants/templates/assistants/experimental.html
 msgid ""
 "Donnez cette adresse à l'assistant : il vous renvoie ici pour l'autoriser. "
 "Réservé aux administrateurs."
-msgstr "Geben Sie dem Assistenten diese Adresse: Er leitet Sie hierher zurück, damit Sie ihn zulassen. Nur für Administratoren."
+msgstr ""
+"Geben Sie dem Assistenten diese Adresse: Er leitet Sie hierher zurück, damit "
+"Sie ihn zulassen. Nur für Administratoren."
 
 #: assistants/templates/assistants/experimental.html
 msgid "Mes assistants"
@@ -276,6 +308,10 @@ msgstr "Zugriff aller Assistenten entzogen"
 #: assistants/views.py socle/views.py socle/vues_email.py
 msgid "Réglages enregistrés."
 msgstr "Einstellungen gespeichert."
+
+#: assistants/views.py socle/views.py
+msgid "Fonctionnalités expérimentales"
+msgstr "Experimentelle Funktionen"
 
 #: assistants/views.py
 msgid "Assistant retiré"
@@ -513,7 +549,7 @@ msgstr ""
 msgid "Êtes-vous la réservation… ?"
 msgstr "Sind Sie die Reservierung …?"
 
-#: orgues/forms.py
+#: orgues/forms.py socle/vues_assistant.py
 msgid "Facultatif."
 msgstr "Freiwillig."
 
@@ -567,7 +603,7 @@ msgstr "Name"
 msgid "Ex. : Grand orgue, Orgue de chœur."
 msgstr "Z. B.: Hauptorgel, Chororgel."
 
-#: orgues/models.py planning/models.py socle/models.py
+#: orgues/models.py planning/models.py repertoire/models.py socle/models.py
 msgid "lieu"
 msgstr "Ort"
 
@@ -765,7 +801,7 @@ msgstr "%(personne)s: %(motif)s"
 msgid "coordonnées"
 msgstr "Kontaktdaten"
 
-#: orgues/models.py planning/models.py
+#: orgues/models.py planning/models.py repertoire/models.py
 msgid "date"
 msgstr "Datum"
 
@@ -1050,6 +1086,7 @@ msgstr "Dieses Zeitfenster stornieren?"
 #: repertoire/templates/repertoire/composer.html
 #: repertoire/templates/repertoire/exporter.html
 #: repertoire/templates/repertoire/importer.html
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
 #: socle/templates/registration/verification.html
 #: socle/templates/socle/base.html socle/templates/socle/depart.html
 #: socle/templates/socle/double_auth_confirmer.html
@@ -1391,6 +1428,7 @@ msgstr "Orgelbauer hinzufügen"
 #: repertoire/templates/repertoire/chant.html
 #: repertoire/templates/repertoire/classement.html
 #: repertoire/templates/repertoire/recueil.html
+#: repertoire/templates/repertoire/recueil_perso.html
 #: socle/templates/socle/lieux.html socle/templates/socle/modeles.html
 #: socle/templates/socle/sauvegardes.html
 #: socle/templates/socle/utilisateur.html
@@ -1419,7 +1457,7 @@ msgid "Rechercher"
 msgstr "Suchen"
 
 #: orgues/templates/orgues/fiches.html orgues/templates/orgues/orgue.html
-#: socle/forms.py socle/views.py
+#: socle/forms.py socle/views.py socle/vues_assistant.py
 msgid "Lieu"
 msgstr "Ort"
 
@@ -1581,6 +1619,7 @@ msgstr "Den Rest von Hand eingeben"
 #: repertoire/templates/repertoire/chant_paroles.html
 #: repertoire/templates/repertoire/composer.html
 #: repertoire/templates/repertoire/programme_type.html
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
 #: socle/templates/registration/choix.html socle/templates/socle/base.html
 #: socle/templates/socle/double_auth.html socle/templates/socle/droits.html
 #: socle/templates/socle/formulaire.html socle/templates/socle/modele.html
@@ -1603,7 +1642,8 @@ msgstr "Woche vom"
 
 #: orgues/templates/orgues/orgues.html
 #: repertoire/templates/repertoire/chant.html
-#: repertoire/templates/repertoire/import.html socle/forms.py
+#: repertoire/templates/repertoire/import.html
+#: repertoire/templates/repertoire/recueils.html socle/forms.py
 msgid "Afficher"
 msgstr "Anzeigen"
 
@@ -2350,7 +2390,7 @@ msgstr "Minderjährige"
 #: planning/apps.py planning/templates/planning/calendrier.html
 #: planning/templates/planning/calendrier_importer.html
 #: planning/templates/planning/calendrier_liste.html planning/views.py
-#: socle/contexte.py socle/vues_installation.py
+#: socle/contexte.py
 msgid "Calendrier liturgique"
 msgstr "Liturgischer Kalender"
 
@@ -3448,7 +3488,7 @@ msgstr "Wenn leer: wie bei der Art"
 msgid "Si vide : celui du type (%s)"
 msgstr "Wenn leer: wie bei der Art (%s)"
 
-#: planning/forms.py
+#: planning/forms.py socle/vues_assistant.py
 msgid "aucun"
 msgstr "keiner"
 
@@ -3487,6 +3527,7 @@ msgstr ""
 "Stelle(n) in Gottesdiensten, %(types)d Gottesdienstart(en)"
 
 #: planning/forms.py planning/templates/planning/_mois.html
+#: socle/vues_assistant.py
 msgid "Heure"
 msgstr "Uhrzeit"
 
@@ -4351,7 +4392,9 @@ msgstr "AELF-Gottesdienst"
 msgid ""
 "Lectures proposées sur ces offices : références et textes. Aucun : rien "
 "n'est demandé à AELF."
-msgstr "Für diese Gottesdienste vorgeschlagene Lesungen: Stellenangaben und Texte. Keine: Bei AELF wird nichts abgefragt."
+msgstr ""
+"Für diese Gottesdienste vorgeschlagene Lesungen: Stellenangaben und Texte. "
+"Keine: Bei AELF wird nichts abgefragt."
 
 #: planning/models.py
 msgid "type d'office"
@@ -4756,7 +4799,9 @@ msgstr "Gottesdienst öffnen"
 msgid ""
 "Un seul bouton : l'application ajoute le calendrier de base (romain général "
 "et propre de France), puis lit celui d'AELF."
-msgstr "Ein einziger Knopf: Die Anwendung fügt den Grundkalender hinzu (Römischer Generalkalender und Eigenkalender Frankreichs) und liest dann den von AELF."
+msgstr ""
+"Ein einziger Knopf: Die Anwendung fügt den Grundkalender hinzu (Römischer "
+"Generalkalender und Eigenkalender Frankreichs) und liest dann den von AELF."
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid "AELF est prioritaire."
@@ -4766,7 +4811,9 @@ msgstr "AELF hat Vorrang."
 msgid ""
 "Ses différences vous sont d'abord montrées : elles s'appliquent après votre "
 "accord."
-msgstr "Die Abweichungen werden Ihnen zuerst angezeigt: Sie werden erst nach Ihrer Zustimmung übernommen."
+msgstr ""
+"Die Abweichungen werden Ihnen zuerst angezeigt: Sie werden erst nach Ihrer "
+"Zustimmung übernommen."
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid "Vos ajouts et vos modifications sont toujours gardés."
@@ -4782,13 +4829,16 @@ msgstr "Der Grundkalender springt ein"
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid "là où AELF n'a encore rien publié, au-delà de dix mois environ."
-msgstr "wo AELF noch nichts veröffentlicht hat, ab etwa zehn Monaten im Voraus."
+msgstr ""
+"wo AELF noch nichts veröffentlicht hat, ab etwa zehn Monaten im Voraus."
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid ""
 "Comptez six minutes pour un an. Vous pouvez quitter cette page : la lecture "
 "continue, et les différences vous attendront."
-msgstr "Rechnen Sie mit sechs Minuten für ein Jahr. Sie können diese Seite verlassen: Das Einlesen läuft weiter, und die Abweichungen warten auf Sie."
+msgstr ""
+"Rechnen Sie mit sechs Minuten für ein Jahr. Sie können diese Seite "
+"verlassen: Das Einlesen läuft weiter, und die Abweichungen warten auf Sie."
 
 #: planning/templates/planning/_calendrier_bloc.html
 #, python-format
@@ -4798,7 +4848,8 @@ msgstr ""
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid "La lecture d'AELF s'est interrompue. Ce qui est déjà lu est gardé."
-msgstr "Das Einlesen von AELF wurde unterbrochen. Bereits Gelesenes bleibt erhalten."
+msgstr ""
+"Das Einlesen von AELF wurde unterbrochen. Bereits Gelesenes bleibt erhalten."
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid "Elle reprend d'elle-même dans l'heure."
@@ -4824,8 +4875,10 @@ msgstr "Keine Abweichung zu bestätigen."
 msgid "%(n)s jour n'est pas encore publié : le calendrier de base y sert."
 msgid_plural ""
 "%(n)s jours ne sont pas encore publiés : le calendrier de base y sert."
-msgstr[0] "%(n)s Tag ist noch nicht veröffentlicht: Dafür gilt der Grundkalender."
-msgstr[1] "%(n)s Tage sind noch nicht veröffentlicht: Dafür gilt der Grundkalender."
+msgstr[0] ""
+"%(n)s Tag ist noch nicht veröffentlicht: Dafür gilt der Grundkalender."
+msgstr[1] ""
+"%(n)s Tage sind noch nicht veröffentlicht: Dafür gilt der Grundkalender."
 
 #: planning/templates/planning/_calendrier_suivi.html
 #, python-format
@@ -4907,7 +4960,7 @@ msgstr "vergangen"
 
 #: planning/templates/planning/_mois.html
 #: planning/templates/planning/_semaine.html
-#: planning/templates/planning/lectures.html
+#: planning/templates/planning/lectures.html socle/vues_assistant.py
 msgid "Jour"
 msgstr "Tag"
 
@@ -5381,8 +5434,12 @@ msgid ""
 msgid_plural ""
 "%(n)s célébrations du calendrier de base manquent ici et seront ajoutées. "
 "Décochez celles que vous avez supprimées exprès."
-msgstr[0] "%(n)s Feier des Grundkalenders fehlt hier und wird hinzugefügt. Wenn Sie sie absichtlich gelöscht haben, entfernen Sie das Häkchen."
-msgstr[1] "%(n)s Feiern des Grundkalenders fehlen hier und werden hinzugefügt. Entfernen Sie das Häkchen bei denen, die Sie absichtlich gelöscht haben."
+msgstr[0] ""
+"%(n)s Feier des Grundkalenders fehlt hier und wird hinzugefügt. Wenn Sie sie "
+"absichtlich gelöscht haben, entfernen Sie das Häkchen."
+msgstr[1] ""
+"%(n)s Feiern des Grundkalenders fehlen hier und werden hinzugefügt. "
+"Entfernen Sie das Häkchen bei denen, die Sie absichtlich gelöscht haben."
 
 #: planning/templates/planning/calendrier_importer.html
 #: socle/templates/socle/modele_appliquer.html
@@ -5408,7 +5465,10 @@ msgstr[1] "%(n)s abweichende Tage"
 msgid ""
 "Cochez les jours à reprendre d'AELF. Les autres restent tels quels et ne "
 "sont plus proposés, sauf si vous mettez de nouveau le calendrier à jour."
-msgstr "Haken Sie die Tage an, die von AELF übernommen werden sollen. Die anderen bleiben unverändert und werden nicht mehr vorgeschlagen, außer wenn Sie den Kalender erneut aktualisieren."
+msgstr ""
+"Haken Sie die Tage an, die von AELF übernommen werden sollen. Die anderen "
+"bleiben unverändert und werden nicht mehr vorgeschlagen, außer wenn Sie den "
+"Kalender erneut aktualisieren."
 
 #: planning/templates/planning/calendrier_importer.html
 msgid "Actuel :"
@@ -5468,7 +5528,10 @@ msgid ""
 "Calendrier de base (romain général et propre de France), puis celui d'AELF, "
 "prioritaire après votre accord. Vos ajouts et vos modifications sont "
 "toujours gardés."
-msgstr "Grundkalender (Römischer Generalkalender und Eigenkalender Frankreichs), dann der von AELF, der nach Ihrer Zustimmung Vorrang hat. Ihre Ergänzungen und Änderungen bleiben immer erhalten."
+msgstr ""
+"Grundkalender (Römischer Generalkalender und Eigenkalender Frankreichs), "
+"dann der von AELF, der nach Ihrer Zustimmung Vorrang hat. Ihre Ergänzungen "
+"und Änderungen bleiben immer erhalten."
 
 #: planning/templates/planning/calendrier_liste.html
 #, python-format
@@ -5662,36 +5725,6 @@ msgstr "Anzahl der erwarteten Personen je Dienst."
 msgid "Ajouter un moment"
 msgstr "Teil hinzufügen"
 
-#: planning/templates/planning/installation_calendrier.html
-#: socle/templates/socle/installation.html
-msgid "Installation"
-msgstr "Installation"
-
-#: planning/templates/planning/installation_calendrier.html
-#: socle/templates/socle/installation.html
-#, python-format
-msgid "étape %(etape)s sur 5"
-msgstr "Schritt %(etape)s von 5"
-
-#: planning/templates/planning/installation_calendrier.html
-msgid "Vous les validerez après l'installation, dans Calendrier liturgique."
-msgstr "Sie bestätigen sie nach der Installation unter Liturgischer Kalender."
-
-#: planning/templates/planning/installation_calendrier.html
-#: socle/templates/socle/installation.html socle/views.py
-#: socle/vues_double_auth.py socle/vues_sauvegarde.py
-msgid "Continuer"
-msgstr "Weiter"
-
-#: planning/templates/planning/installation_calendrier.html
-msgid "Importer le calendrier"
-msgstr "Kalender importieren"
-
-#: planning/templates/planning/installation_calendrier.html
-#: socle/templates/socle/installation.html
-msgid "Plus tard"
-msgstr "Später"
-
 #: planning/templates/planning/lectures.html
 #: repertoire/templates/repertoire/_lectures.html
 #: repertoire/templates/repertoire/_programme.html
@@ -5794,7 +5827,9 @@ msgstr "Gottesdienste löschen"
 
 #: planning/templates/planning/masse_supprimer.html
 msgid "Aucun office à venir choisi. Ce qui est passé ne se supprime plus."
-msgstr "Kein bevorstehender Gottesdienst ausgewählt. Vergangenes kann nicht mehr gelöscht werden."
+msgstr ""
+"Kein bevorstehender Gottesdienst ausgewählt. Vergangenes kann nicht mehr "
+"gelöscht werden."
 
 #: planning/templates/planning/masse_supprimer.html planning/views.py
 msgid ""
@@ -5956,6 +5991,10 @@ msgstr "Auswahl beenden"
 #: planning/templates/planning/planning.html
 msgid "Sélectionner"
 msgstr "Auswählen"
+
+#: planning/templates/planning/planning.html
+msgid "Programmes (PDF)"
+msgstr "Programme (PDF)"
 
 #: planning/templates/planning/planning.html
 msgid "Offices affichés"
@@ -6712,7 +6751,13 @@ msgstr "Der Satz"
 msgid ""
 "Relevées dans le PDF, à relire. Depuis la fiche du chant, « Relever les "
 "paroles » recommence."
-msgstr "Aus dem PDF ausgelesen, bitte prüfen. Auf der Seite des Gesangs beginnt „Liedtext auslesen“ von vorn."
+msgstr ""
+"Aus dem PDF ausgelesen, bitte prüfen. Auf der Seite des Gesangs beginnt "
+"„Liedtext auslesen“ von vorn."
+
+#: repertoire/forms.py repertoire/templates/repertoire/chant_paroles.html
+msgid "Mise en forme possible : **gras** et *italique*."
+msgstr "Mögliche Formatierung: **fett** und *kursiv*."
 
 #: repertoire/forms.py repertoire/templates/repertoire/chants.html
 msgid "Titre, auteur, cote, recueil…"
@@ -6740,7 +6785,9 @@ msgstr "Liturgische Zeiten"
 msgid "Langues"
 msgstr "Sprachen"
 
-#: repertoire/forms.py repertoire/templates/repertoire/chant.html
+#: repertoire/forms.py
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
+#: repertoire/templates/repertoire/chant.html
 msgid "Partitions"
 msgstr "Noten"
 
@@ -6755,6 +6802,7 @@ msgstr "Mit Noten"
 #: repertoire/forms.py repertoire/templates/repertoire/_ligne.html
 #: repertoire/templates/repertoire/_programme.html
 #: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/recueil_perso.html
 msgid "Sans partition"
 msgstr "Ohne Noten"
 
@@ -6782,7 +6830,9 @@ msgstr "Zip-Datei des Exports"
 msgid ""
 "2 Go au plus. Au-delà, exportez le répertoire en plusieurs fois, avec les "
 "filtres."
-msgstr "Höchstens 2 GB. Darüber hinaus exportieren Sie das Repertoire mit den Filtern in mehreren Teilen."
+msgstr ""
+"Höchstens 2 GB. Darüber hinaus exportieren Sie das Repertoire mit den "
+"Filtern in mehreren Teilen."
 
 #: repertoire/forms.py
 msgid "Fiche à garder"
@@ -6874,20 +6924,26 @@ msgstr "Diese Datei ist kein Repertoire-Export oder sie ist beschädigt."
 msgid ""
 "Ce fichier est trop gros : 2 Go et 10 000 fichiers au plus. Exportez le "
 "répertoire en plusieurs fois, avec les filtres."
-msgstr "Diese Datei ist zu groß: höchstens 2 GB und 10 000 Dateien. Exportieren Sie das Repertoire mit den Filtern in mehreren Teilen."
+msgstr ""
+"Diese Datei ist zu groß: höchstens 2 GB und 10 000 Dateien. Exportieren Sie "
+"das Repertoire mit den Filtern in mehreren Teilen."
 
 #: repertoire/importation.py
 msgid ""
 "Cet export vient d'une version plus récente de l'application : mettez "
 "d'abord celle-ci à jour."
-msgstr "Dieser Export stammt aus einer neueren Version der Anwendung: Aktualisieren Sie zuerst diese."
+msgstr ""
+"Dieser Export stammt aus einer neueren Version der Anwendung: Aktualisieren "
+"Sie zuerst diese."
 
 #: repertoire/importation.py
 #, python-format
 msgid ""
 "Ce fichier contient un PDF de plus de %d Mo. L'administrateur peut relever "
 "cette limite : Réglages, Répertoire."
-msgstr "Diese Datei enthält ein PDF mit mehr als %d MB. Der Administrator kann diese Grenze anheben: Einstellungen, Repertoire."
+msgstr ""
+"Diese Datei enthält ein PDF mit mehr als %d MB. Der Administrator kann diese "
+"Grenze anheben: Einstellungen, Repertoire."
 
 #: repertoire/importation.py
 #, python-format
@@ -7616,15 +7672,24 @@ msgstr "Zhuang"
 msgid "Zoulou"
 msgstr "Zulu"
 
+#: repertoire/livret.py repertoire/templates/repertoire/recueil.html
+#: repertoire/templates/repertoire/recueil_perso.html
+msgid "Sommaire"
+msgstr "Inhaltsverzeichnis"
+
+#: repertoire/livret.py
+msgid "Partition illisible : elle manque dans ce fichier."
+msgstr "Unlesbare Partitur: Sie fehlt in dieser Datei."
+
+#: repertoire/livret.py
+msgid "Pas de partition dans ce fichier."
+msgstr "Keine Noten in dieser Datei."
+
 #: repertoire/livret.py repertoire/templates/repertoire/_ligne.html
 #: repertoire/templates/repertoire/_programme.html
 #, python-format
 msgid "Même partition que « %(moment)s »"
 msgstr "Dieselben Noten wie „%(moment)s“"
-
-#: repertoire/livret.py
-msgid "Pas de partition dans ce fichier."
-msgstr "Keine Noten in dieser Datei."
 
 #: repertoire/models.py
 msgid "étiquette"
@@ -7741,6 +7806,14 @@ msgid "Harmonisation des couplets"
 msgstr "Satz der Strophen"
 
 #: repertoire/models.py
+msgid "messe"
+msgstr "Messe"
+
+#: repertoire/models.py
+msgid "Facultatif : pour un chant du commun, le nom de sa messe."
+msgstr "Optional: bei einem Gesang des Ordinariums der Name seiner Messe."
+
+#: repertoire/models.py
 msgid "auteur du texte"
 msgstr "Textautor"
 
@@ -7848,8 +7921,24 @@ msgid "Facultatif, si le recueil est scanné."
 msgstr "Freiwillig, wenn die Sammlung gescannt ist."
 
 #: repertoire/models.py
+msgid "catégorie"
+msgstr "Kategorie"
+
+#: repertoire/models.py
+msgid "Facultatif : sert à grouper les recueils."
+msgstr "Optional: dient zum Gruppieren der Sammlungen."
+
+#: repertoire/models.py
 msgid "recueil"
 msgstr "Sammlung"
+
+#: repertoire/models.py
+msgid "sous-titre"
+msgstr "Untertitel"
+
+#: repertoire/models.py
+msgid "recueil personnalisé"
+msgstr "eigene Sammlung"
 
 #: repertoire/models.py
 msgid "repérer par"
@@ -8069,13 +8158,14 @@ msgid "Choisir un autre chant"
 msgstr "Anderen Gesang wählen"
 
 #: repertoire/templates/repertoire/_choix.html
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
 msgid "Titre, auteur…"
 msgstr "Titel, Autor …"
 
 #: repertoire/templates/repertoire/_lecteur.html
 #: repertoire/templates/repertoire/_partition.html
 #: repertoire/templates/repertoire/_programme.html
-#: repertoire/templates/repertoire/exporter.html
+#: repertoire/templates/repertoire/exporter.html repertoire/views.py
 msgid "Télécharger"
 msgstr "Herunterladen"
 
@@ -8121,7 +8211,9 @@ msgstr "Stellenangaben werden bei AELF gelesen…"
 msgid ""
 "Références à préciser : AELF ne les donne pas encore, ou plusieurs jours ou "
 "messes sont possibles."
-msgstr "Stellenangaben zu präzisieren: AELF liefert sie noch nicht, oder es sind mehrere Tage oder Messen möglich."
+msgstr ""
+"Stellenangaben zu präzisieren: AELF liefert sie noch nicht, oder es sind "
+"mehrere Tage oder Messen möglich."
 
 #: repertoire/templates/repertoire/_lectures.html
 msgid "Pas de références pour cet office."
@@ -8148,7 +8240,7 @@ msgstr "Lesungen speichern"
 msgid "Moment"
 msgstr "Teil"
 
-#: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_ligne.html repertoire/views.py
 msgid "Sans moment"
 msgstr "Ohne Teil"
 
@@ -8167,11 +8259,14 @@ msgstr "Ändern"
 
 #: repertoire/templates/repertoire/_ligne.html
 #: repertoire/templates/repertoire/_partition.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
 #: repertoire/templates/repertoire/chant_paroles.html
+#: repertoire/templates/repertoire/recueil_perso.html
 msgid "Partition"
 msgstr "Noten"
 
 #: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "Aucune partition au répertoire"
 msgstr "Keine Noten im Repertoire"
 
@@ -8200,10 +8295,12 @@ msgid "cette ligne"
 msgstr "diese Zeile"
 
 #: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "Monter"
 msgstr "Nach oben"
 
 #: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "Descendre"
 msgstr "Nach unten"
 
@@ -8212,6 +8309,7 @@ msgid "Ajouter un chant au même moment"
 msgstr "Weiteren Gesang zum selben Teil hinzufügen"
 
 #: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "Retirer la ligne"
 msgstr "Zeile entfernen"
 
@@ -8257,7 +8355,7 @@ msgid "Proposer à tous"
 msgstr "Allen vorschlagen"
 
 #: repertoire/templates/repertoire/_programme.html
-#: repertoire/templates/repertoire/composer.html
+#: repertoire/templates/repertoire/composer.html socle/feuille.py
 msgid "Programme des chants"
 msgstr "Gesangsprogramm"
 
@@ -8286,14 +8384,17 @@ msgid "Mes partitions (PDF)"
 msgstr "Meine Noten (PDF)"
 
 #: repertoire/templates/repertoire/_programme.html
+#: repertoire/templates/repertoire/recueil_perso.html
 msgid "Partitions (PDF)"
 msgstr "Noten (PDF)"
 
 #: repertoire/templates/repertoire/_programme.html
+#: repertoire/templates/repertoire/recueil_perso.html
 msgid "Doubles pages face à face ; des pages blanches peuvent être ajoutées."
 msgstr "Doppelseiten gegenüber; Leerseiten können eingefügt werden."
 
 #: repertoire/templates/repertoire/_programme.html
+#: repertoire/templates/repertoire/recueil_perso.html
 msgid "Optimisé pour impression en livret"
 msgstr "Für den Broschürendruck optimiert"
 
@@ -8313,7 +8414,9 @@ msgstr "Anderswo erstelltes Programm"
 msgid ""
 "Vous avez déjà mis en page votre programme ? Envoyez-le en PDF : il sera "
 "montré à la place de celui saisi ici."
-msgstr "Haben Sie Ihr Programm bereits gestaltet? Laden Sie es als PDF hoch: Es wird anstelle des hier erfassten angezeigt."
+msgstr ""
+"Haben Sie Ihr Programm bereits gestaltet? Laden Sie es als PDF hoch: Es wird "
+"anstelle des hier erfassten angezeigt."
 
 #: repertoire/templates/repertoire/_programme.html
 msgid ""
@@ -8364,12 +8467,21 @@ msgid "Aucun chant trouvé pour ce moment."
 msgstr "Kein Gesang für diesen Teil gefunden."
 
 #: repertoire/templates/repertoire/_proposer.html
+#: repertoire/templates/repertoire/_recueil_perso_chercher.html
 msgid "Aucun chant trouvé."
 msgstr "Kein Gesang gefunden."
 
 #: repertoire/templates/repertoire/_proposer.html
 msgid "Tout afficher"
 msgstr "Alles anzeigen"
+
+#: repertoire/templates/repertoire/_recueil_perso_chercher.html
+msgid "déjà ajouté"
+msgstr "bereits hinzugefügt"
+
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
+msgid "principale"
+msgstr "hauptsächlich"
 
 #: repertoire/templates/repertoire/chant.html
 msgid "Fusionner"
@@ -8438,7 +8550,9 @@ msgstr "Trotzdem anlegen"
 msgid ""
 "Lecture de la partition en cours. Une page scannée prend quelques secondes ; "
 "la page se met à jour toute seule."
-msgstr "Die Noten werden gelesen. Eine gescannte Seite dauert einige Sekunden; die Seite aktualisiert sich von selbst."
+msgstr ""
+"Die Noten werden gelesen. Eine gescannte Seite dauert einige Sekunden; die "
+"Seite aktualisiert sich von selbst."
 
 #: repertoire/templates/repertoire/chant_paroles.html
 msgid "Paroles relevées, à relire et corriger"
@@ -8482,6 +8596,7 @@ msgid "Tous les temps"
 msgstr "Alle Zeiten"
 
 #: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/recueils.html
 msgid "Ordre"
 msgstr "Sortierung"
 
@@ -8500,6 +8615,36 @@ msgstr "Nach Kennzeichen"
 #: repertoire/templates/repertoire/chants.html
 msgid "Par cote"
 msgstr "Nach Signatur"
+
+#: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/recueils.html
+msgid "Grouper par"
+msgstr "Gruppieren nach"
+
+#: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/recueils.html
+msgid "Sans regroupement"
+msgstr "Ohne Gruppierung"
+
+#: repertoire/templates/repertoire/chants.html
+msgid "Grouper par messe"
+msgstr "Nach Messe gruppieren"
+
+#: repertoire/templates/repertoire/chants.html
+msgid "Grouper par moment"
+msgstr "Nach Teil gruppieren"
+
+#: repertoire/templates/repertoire/chants.html
+msgid "Grouper par temps liturgique"
+msgstr "Nach liturgischer Zeit gruppieren"
+
+#: repertoire/templates/repertoire/chants.html
+msgid "Grouper par recueil"
+msgstr "Nach Sammlung gruppieren"
+
+#: repertoire/templates/repertoire/chants.html
+msgid "Grouper par langue"
+msgstr "Nach Sprache gruppieren"
 
 #: repertoire/templates/repertoire/chants.html
 #: repertoire/templates/repertoire/recueils.html
@@ -8677,7 +8822,10 @@ msgstr "Repertoire exportieren"
 msgid ""
 "Un fichier zip des chants choisis, avec leurs partitions publiées, pour les "
 "ajouter à une autre instance. Sans filtre : tous les chants non archivés."
-msgstr "Eine Zip-Datei der gewählten Gesänge mit ihren veröffentlichten Noten, um sie einer anderen Instanz hinzuzufügen. Ohne Filter: alle nicht archivierten Gesänge."
+msgstr ""
+"Eine Zip-Datei der gewählten Gesänge mit ihren veröffentlichten Noten, um "
+"sie einer anderen Instanz hinzuzufügen. Ohne Filter: alle nicht archivierten "
+"Gesänge."
 
 #: repertoire/templates/repertoire/exporter.html
 #, python-format
@@ -8725,7 +8873,10 @@ msgstr "Hier unbekannte Dienste"
 msgid ""
 "Les partitions réservées à ces seules fonctions seront proposées à tous. "
 "Pour l'éviter, créez d'abord ces fonctions, puis rechargez cette page."
-msgstr "Noten, die nur diesen Diensten vorbehalten sind, werden allen angeboten. Um das zu vermeiden, legen Sie zuerst diese Dienste an und laden Sie dann diese Seite neu."
+msgstr ""
+"Noten, die nur diesen Diensten vorbehalten sind, werden allen angeboten. Um "
+"das zu vermeiden, legen Sie zuerst diese Dienste an und laden Sie dann diese "
+"Seite neu."
 
 #: repertoire/templates/repertoire/import.html
 #, python-format
@@ -8736,7 +8887,8 @@ msgstr[1] "%(n)s Gesänge bereits vorhanden"
 
 #: repertoire/templates/repertoire/import.html
 msgid "Laissés tels quels : ni leur fiche ni leurs partitions ne changent."
-msgstr "Unverändert gelassen: Weder ihr Datenblatt noch ihre Noten ändern sich."
+msgstr ""
+"Unverändert gelassen: Weder ihr Datenblatt noch ihre Noten ändern sich."
 
 #: repertoire/templates/repertoire/import.html
 msgid "Abandonner cet import"
@@ -8750,7 +8902,9 @@ msgstr "Ein Repertoire importieren"
 msgid ""
 "Ajoute les chants exportés d'une autre instance. Vous vérifiez la liste "
 "avant ; rien de ce qui existe ici n'est modifié."
-msgstr "Fügt die aus einer anderen Instanz exportierten Gesänge hinzu. Sie prüfen vorher die Liste; nichts Vorhandenes wird geändert."
+msgstr ""
+"Fügt die aus einer anderen Instanz exportierten Gesänge hinzu. Sie prüfen "
+"vorher die Liste; nichts Vorhandenes wird geändert."
 
 #: repertoire/templates/repertoire/importer.html
 msgid "Envoyer et vérifier"
@@ -8820,10 +8974,6 @@ msgid "Dernière page"
 msgstr "Letzte Seite"
 
 #: repertoire/templates/repertoire/recueil.html
-msgid "Sommaire"
-msgstr "Inhaltsverzeichnis"
-
-#: repertoire/templates/repertoire/recueil.html
 #, python-format
 msgid "page %(p)s"
 msgstr "Seite %(p)s"
@@ -8837,9 +8987,45 @@ msgstr "Seiten %(p)s bis %(d)s"
 msgid "Sommaire vide pour le moment."
 msgstr "Inhaltsverzeichnis noch leer."
 
+#: repertoire/templates/repertoire/recueil_perso.html
+msgid "Aucun chant pour le moment."
+msgstr "Noch keine Gesänge."
+
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
+msgid "Recueil personnalisé"
+msgstr "Eigene Sammlung"
+
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
+msgid "Chants, dans l'ordre"
+msgstr "Gesänge, der Reihe nach"
+
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
+msgid "Ajouter un chant"
+msgstr "Gesang hinzufügen"
+
 #: repertoire/templates/repertoire/recueils.html
 msgid "Nouveau recueil"
 msgstr "Neue Sammlung"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Nouveau recueil personnalisé"
+msgstr "Neue eigene Sammlung"
+
+#: repertoire/templates/repertoire/recueils.html socle/forms.py socle/models.py
+msgid "Par nom"
+msgstr "Nach Nachname"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Par sigle"
+msgstr "Nach Kürzel"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Par nombre de chants"
+msgstr "Nach Anzahl der Gesänge"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Grouper par catégorie"
+msgstr "Nach Kategorie gruppieren"
 
 #: repertoire/templates/repertoire/recueils.html
 msgid "Scanné"
@@ -8848,6 +9034,14 @@ msgstr "Gescannt"
 #: repertoire/templates/repertoire/recueils.html
 msgid "Aucun recueil pour le moment."
 msgstr "Noch keine Sammlung."
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Recueils personnalisés"
+msgstr "Eigene Sammlungen"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Aucun recueil personnalisé pour le moment."
+msgstr "Noch keine eigenen Sammlungen."
 
 #: repertoire/templates/repertoire/reference.html
 msgid ""
@@ -8859,6 +9053,22 @@ msgstr ""
 "Lassen Sie das zweite Feld leer. Keine Noten: Lassen Sie beide leer."
 
 #: repertoire/views.py
+msgid "Sans messe"
+msgstr "Ohne Messe"
+
+#: repertoire/views.py
+msgid "Sans temps liturgique"
+msgstr "Ohne liturgische Zeit"
+
+#: repertoire/views.py
+msgid "Sans recueil"
+msgstr "Ohne Sammlung"
+
+#: repertoire/views.py
+msgid "Sans langue"
+msgstr "Ohne Sprache"
+
+#: repertoire/views.py
 #, python-format
 msgid "Export impossible : le fichier %s manque sur le serveur."
 msgstr "Export nicht möglich: Die Datei %s fehlt auf dem Server."
@@ -8867,7 +9077,10 @@ msgstr "Export nicht möglich: Die Datei %s fehlt auf dem Server."
 msgid ""
 "Export trop gros pour être importé : 2 Go et 10 000 fichiers au plus. "
 "Réduisez la sélection avec les filtres et exportez en plusieurs fois."
-msgstr "Export zu groß, um importiert zu werden: höchstens 2 GB und 10 000 Dateien. Schränken Sie die Auswahl mit den Filtern ein und exportieren Sie in mehreren Teilen."
+msgstr ""
+"Export zu groß, um importiert zu werden: höchstens 2 GB und 10 000 Dateien. "
+"Schränken Sie die Auswahl mit den Filtern ein und exportieren Sie in "
+"mehreren Teilen."
 
 #: repertoire/views.py
 #, python-format
@@ -8905,7 +9118,9 @@ msgstr "Es wurde nichts hinzugefügt. %s"
 msgid ""
 "Le fichier envoyé n'est plus sur le serveur : abandonnez cet import, puis "
 "recommencez."
-msgstr "Die hochgeladene Datei ist nicht mehr auf dem Server: Verwerfen Sie diesen Import und beginnen Sie erneut."
+msgstr ""
+"Die hochgeladene Datei ist nicht mehr auf dem Server: Verwerfen Sie diesen "
+"Import und beginnen Sie erneut."
 
 #: repertoire/views.py
 #, python-format
@@ -9035,6 +9250,14 @@ msgid "Votre partition reste personnelle : %s"
 msgstr "Ihre Noten bleiben persönlich: %s"
 
 #: repertoire/views.py
+msgid "Sans catégorie"
+msgstr "Ohne Kategorie"
+
+#: repertoire/views.py
+msgid "Recueil enregistré."
+msgstr "Sammlung gespeichert."
+
+#: repertoire/views.py
 msgid "Cherchez le chant, puis choisissez-le dans la liste."
 msgstr "Suchen Sie den Gesang und wählen Sie ihn aus der Liste."
 
@@ -9099,6 +9322,22 @@ msgstr "Gesangsprogramm zurückgezogen, wird geändert: %s"
 #: repertoire/views.py
 msgid "Programme repassé en brouillon."
 msgstr "Programm wieder in den Entwurf gesetzt."
+
+#: repertoire/views.py
+msgid "Un an au plus."
+msgstr "Höchstens ein Jahr."
+
+#: repertoire/views.py
+msgid "Choisissez une période plus courte."
+msgstr "Wählen Sie einen kürzeren Zeitraum."
+
+#: repertoire/views.py
+msgid "Aucun programme à imprimer sur cette période."
+msgstr "Kein Programm in diesem Zeitraum zu drucken."
+
+#: repertoire/views.py
+msgid "Programmes d'une période en PDF"
+msgstr "Programme eines Zeitraums als PDF"
 
 #: repertoire/views.py
 msgid "Envoi : programme en PDF"
@@ -9241,7 +9480,7 @@ msgstr "Einen Zugangslink ersetzen oder widerrufen"
 msgid "Notifications"
 msgstr "Benachrichtigungen"
 
-#: socle/contexte.py socle/vues_installation.py
+#: socle/contexte.py
 msgid "Organisation"
 msgstr "Organisation"
 
@@ -9262,17 +9501,12 @@ msgstr "Verwaltung"
 msgid "Modèles de droits"
 msgstr "Rechtevorlagen"
 
-#: socle/contexte.py socle/templates/socle/reglages.html
-#: socle/templates/socle/sauvegardes.html
-#: socle/templates/socle/sauvegardes_ajouter.html
-#: socle/templates/socle/sauvegardes_etape.html
-#: socle/templates/socle/serveur_email.html
-#: socle/templates/socle/verifications.html
+#: socle/contexte.py socle/templates/socle/reglages_accueil.html
 msgid "Réglages"
 msgstr "Einstellungen"
 
 #: socle/contexte.py socle/templates/socle/journal.html
-#: socle/templates/socle/reglages_general.html
+#: socle/templates/socle/reglages_journal.html
 msgid "Journal"
 msgstr "Protokoll"
 
@@ -9281,7 +9515,7 @@ msgstr "Protokoll"
 msgid "%d essais refusés depuis une même adresse"
 msgstr "%d abgelehnte Versuche von derselben Adresse"
 
-#: socle/debit.py socle/forms.py socle/journal.py
+#: socle/debit.py socle/forms.py socle/journal.py socle/vues_installation.py
 msgid "Sans compte"
 msgstr "Ohne Konto"
 
@@ -9994,6 +10228,10 @@ msgstr "Nachfragen vor"
 msgid "Une action décochée s'exécute dès le clic."
 msgstr "Eine nicht angehakte Aktion wird sofort beim Klick ausgeführt."
 
+#: socle/forms.py socle/models.py
+msgid "Par prénom"
+msgstr "Nach Vorname"
+
 #: socle/forms.py
 msgid "En jours ; 0 : ne jamais effacer."
 msgstr "In Tagen; 0: nie löschen."
@@ -10005,14 +10243,6 @@ msgid ""
 msgstr ""
 "Debug: erhält die Orgel-E-Mails als Blindkopie (nie die Konto-E-Mails: "
 "Codes, Links, Passwort). Leer: keine."
-
-#: socle/forms.py socle/models.py
-msgid "Par nom"
-msgstr "Nach Nachname"
-
-#: socle/forms.py socle/models.py
-msgid "Par prénom"
-msgstr "Nach Vorname"
 
 #: socle/forms.py
 msgid "Logo"
@@ -10035,9 +10265,36 @@ msgid "Auteurs et cote des chants"
 msgstr "Autoren und Signatur der Gesänge"
 
 #: socle/forms.py
-msgid "Le nom de l'office, la date et le sommaire y sont toujours."
+msgid "Ce qui n'est pas coché disparaît de l'en-tête et du sommaire."
 msgstr ""
-"Name des Gottesdienstes, Datum und Inhaltsübersicht sind immer enthalten."
+"Was nicht angekreuzt ist, verschwindet aus Kopfzeile und Inhaltsverzeichnis."
+
+#: socle/forms.py
+#, python-brace-format
+msgid ""
+"Une ligne par ligne du PDF. Variables : {logo}, {equipe}, {titre}, "
+"{celebration}, {date}, {lieu}, {livret} (recueils cités). Une ligne dont une "
+"variable est vide disparaît. Vide : l'en-tête d'origine."
+msgstr ""
+"Eine Zeile je Zeile des PDF. Variablen: {logo}, {equipe}, {titre}, "
+"{celebration}, {date}, {lieu}, {livret} (zitierte Sammlungen). Eine Zeile "
+"mit leerer Variable verschwindet. Leer: die ursprüngliche Kopfzeile."
+
+#: socle/forms.py
+#, python-brace-format
+msgid ""
+"Une ligne par ligne du PDF. Variables : {logo}, {equipe}, {titre}, {lieu}, "
+"{date}, {livret} (sous-titre du recueil, le nom du livret). Une ligne dont "
+"une variable est vide disparaît. Vide : la page d'origine."
+msgstr ""
+"Eine Zeile je Zeile des PDF. Variablen: {logo}, {equipe}, {titre}, {lieu}, "
+"{date}, {livret} (Untertitel der Sammlung, der Name des Heftes). Eine Zeile "
+"mit leerer Variable verschwindet. Leer: die ursprüngliche Seite."
+
+#: socle/forms.py
+#, python-format
+msgid "Variable inconnue ou non permise ici : %s."
+msgstr "Unbekannte oder hier nicht erlaubte Variable: %s."
 
 #: socle/forms.py
 msgid "Couleur d'accent"
@@ -10227,11 +10484,6 @@ msgid "Indiquez le libellé du lien."
 msgstr "Geben Sie die Linkbeschriftung an."
 
 #: socle/forms.py
-#, python-format
-msgid "Variable inconnue ou non permise ici : %s."
-msgstr "Unbekannte oder hier nicht erlaubte Variable: %s."
-
-#: socle/forms.py
 msgid ""
 "PNG, JPEG ou GIF, 2 Mo au plus, 4000 pixels au plus. Elle est réduite à 600 "
 "pixels."
@@ -10278,12 +10530,75 @@ msgid "Identité"
 msgstr "Identität"
 
 #: socle/forms.py
-msgid "Général"
-msgstr "Allgemein"
+msgid "Langue et calendrier"
+msgstr "Sprache und Kalender"
+
+#: socle/forms.py
+msgid "Personnes et confirmations"
+msgstr "Personen und Bestätigungen"
 
 #: socle/forms.py
 msgid "E-mails"
 msgstr "E-Mails"
+
+#: socle/forms.py
+msgid "Sécurité"
+msgstr "Sicherheit"
+
+#: socle/forms.py
+msgid "Journal et débogage"
+msgstr "Protokoll und Fehlersuche"
+
+#: socle/forms.py socle/templates/socle/reglages_versions.html
+msgid "Nouvelles versions"
+msgstr "Neue Versionen"
+
+#: socle/forms.py
+msgid "Nom, logo, icône, menu, page de connexion et couleur."
+msgstr "Name, Logo, Symbol, Menü, Anmeldeseite und Farbe."
+
+#: socle/forms.py
+msgid ""
+"Langue, fuseau horaire, début de semaine, langues des offices, lectures AELF."
+msgstr ""
+"Sprache, Zeitzone, Wochenbeginn, Sprachen der Gottesdienste, AELF-Lesungen."
+
+#: socle/forms.py
+msgid "Tri des noms, e-mails à plusieurs, confirmations avant d'agir."
+msgstr "Sortierung der Namen, E-Mails an mehrere, Bestätigungen vor Aktionen."
+
+#: socle/forms.py
+msgid "Affectations, charge, urgences, rappels et extérieurs."
+msgstr "Zuteilungen, Belastung, Dringlichkeiten, Erinnerungen und Externe."
+
+#: socle/forms.py
+msgid "Partitions, programmes, PDF et pages de garde."
+msgstr "Partituren, Programme, PDF und Deckblätter."
+
+#: socle/forms.py
+msgid "Réservations, contact et entretien des orgues."
+msgstr "Reservierungen, Kontakt und Wartung der Orgeln."
+
+#: socle/forms.py
+msgid "Mise en page, pied de page et textes des e-mails."
+msgstr "Gestaltung, Fußzeile und Texte der E-Mails."
+
+#: socle/forms.py
+msgid "Durées de conservation, mentions légales, cookies et accords."
+msgstr "Aufbewahrungsfristen, Impressum, Cookies und Einwilligungen."
+
+#: socle/forms.py
+msgid "Double authentification."
+msgstr "Zwei-Faktor-Authentifizierung."
+
+#: socle/forms.py
+msgid "Niveau et conservation du journal, copie de débogage des e-mails."
+msgstr ""
+"Stufe und Aufbewahrung des Protokolls, Kopie der E-Mails zur Fehlersuche."
+
+#: socle/forms.py
+msgid "Recherche de mises à jour et canal suivi."
+msgstr "Suche nach Aktualisierungen und verfolgter Kanal."
 
 #: socle/forms.py socle/vues_installation.py
 msgid "Nom"
@@ -10326,11 +10641,11 @@ msgstr ""
 "Es braucht mindestens einen aktiven Administrator: Ernennen Sie einen "
 "anderen, bevor Sie diesen entfernen."
 
-#: socle/forms.py socle/journal.py
+#: socle/forms.py socle/journal.py socle/vues_assistant.py
 msgid "oui"
 msgstr "ja"
 
-#: socle/forms.py socle/journal.py
+#: socle/forms.py socle/journal.py socle/vues_assistant.py
 msgid "non"
 msgstr "nein"
 
@@ -10388,18 +10703,26 @@ msgid ""
 "celui de l'autorité, au format PEM. Il s'ajoute aux autorités habituelles, "
 "pour les e-mails seulement. La connexion est alors toujours chiffrée, même "
 "sans identifiant. Vide : aucun."
-msgstr "Nur wenn eine interne Zertifizierungsstelle das Serverzertifikat ausgestellt hat: Fügen Sie das Zertifikat dieser Stelle im PEM-Format ein. Es ergänzt die üblichen Zertifizierungsstellen, nur für E-Mails. Die Verbindung ist dann immer verschlüsselt, auch ohne Benutzernamen. Leer: keines."
+msgstr ""
+"Nur wenn eine interne Zertifizierungsstelle das Serverzertifikat ausgestellt "
+"hat: Fügen Sie das Zertifikat dieser Stelle im PEM-Format ein. Es ergänzt "
+"die üblichen Zertifizierungsstellen, nur für E-Mails. Die Verbindung ist "
+"dann immer verschlüsselt, auch ohne Benutzernamen. Leer: keines."
 
 #: socle/forms.py
 msgid ""
 "Ce texte contient une clé privée : ne collez que le certificat de l'autorité."
-msgstr "Dieser Text enthält einen privaten Schlüssel: Fügen Sie nur das Zertifikat der Zertifizierungsstelle ein."
+msgstr ""
+"Dieser Text enthält einen privaten Schlüssel: Fügen Sie nur das Zertifikat "
+"der Zertifizierungsstelle ein."
 
 #: socle/forms.py
 msgid ""
 "Collez un certificat au format PEM, de « -----BEGIN CERTIFICATE----- » à "
 "« -----END CERTIFICATE----- »."
-msgstr "Fügen Sie ein Zertifikat im PEM-Format ein, von „-----BEGIN CERTIFICATE-----“ bis „-----END CERTIFICATE-----“."
+msgstr ""
+"Fügen Sie ein Zertifikat im PEM-Format ein, von „-----BEGIN "
+"CERTIFICATE-----“ bis „-----END CERTIFICATE-----“."
 
 #: socle/forms.py
 msgid "Le nom du serveur ne contient pas d'espace."
@@ -10925,7 +11248,10 @@ msgid ""
 "Change seulement les versions annoncées et les commandes à copier dans la "
 "vue d'ensemble : rien ne s'installe seul. Bêta et alpha servent aux essais ; "
 "bêta annonce aussi les versions stables, alpha les annonce toutes."
-msgstr "Ändert nur die angekündigten Versionen und die in der Übersicht zu kopierenden Befehle: Nichts installiert sich von selbst. Beta und Alpha dienen Tests; Beta kündigt auch die stabilen Versionen an, Alpha alle."
+msgstr ""
+"Ändert nur die angekündigten Versionen und die in der Übersicht zu "
+"kopierenden Befehle: Nichts installiert sich von selbst. Beta und Alpha "
+"dienen Tests; Beta kündigt auch die stabilen Versionen an, Alpha alle."
 
 #: socle/models.py
 msgid "double authentification obligatoire pour"
@@ -10961,7 +11287,11 @@ msgid ""
 "consulter l'application avec ses propres droits, après s'être connecté ici, "
 "et le retirer depuis son profil. Éteint : les accès déjà donnés cessent de "
 "fonctionner."
-msgstr "Ein Administrator kann dann, nachdem er sich hier angemeldet hat, einem Assistenten (ChatGPT, Claude…) erlauben, die Anwendung mit seinen eigenen Rechten zu lesen, und ihn in seinem Profil wieder entfernen. Ausgeschaltet: Bereits erteilte Zugriffe funktionieren nicht mehr."
+msgstr ""
+"Ein Administrator kann dann, nachdem er sich hier angemeldet hat, einem "
+"Assistenten (ChatGPT, Claude…) erlauben, die Anwendung mit seinen eigenen "
+"Rechten zu lesen, und ihn in seinem Profil wieder entfernen. Ausgeschaltet: "
+"Bereits erteilte Zugriffe funktionieren nicht mehr."
 
 #: socle/models.py
 msgid "autoriser l'écriture par les assistants"
@@ -10971,7 +11301,9 @@ msgstr "das Schreiben durch Assistenten erlauben"
 msgid ""
 "Un assistant peut alors aussi créer, modifier et supprimer, dans la limite "
 "des droits du compte. Chaque écriture est inscrite au journal."
-msgstr "Ein Assistent kann dann auch erstellen, ändern und löschen, im Rahmen der Rechte des Kontos. Jeder Schreibvorgang wird im Protokoll vermerkt."
+msgstr ""
+"Ein Assistent kann dann auch erstellen, ändern und löschen, im Rahmen der "
+"Rechte des Kontos. Jeder Schreibvorgang wird im Protokoll vermerkt."
 
 #: socle/models.py
 msgid "mode d'affectation"
@@ -11093,6 +11425,10 @@ msgid "format de la feuille de chants"
 msgstr "Format des Liedblatts"
 
 #: socle/models.py
+msgid "imprimer les paroles sur la feuille de chants"
+msgstr "Liedtexte auf das Liedblatt drucken"
+
+#: socle/models.py
 msgid "prévenir l'équipe quand un programme publié repasse en brouillon"
 msgstr ""
 "Team benachrichtigen, wenn ein veröffentlichtes Programm wieder in den "
@@ -11113,6 +11449,14 @@ msgid ""
 msgstr ""
 "Ein Gesang eines vergangenen Gottesdienstes behält dann immer mindestens ein "
 "Notenblatt: Es kann ersetzt, das letzte aber nicht gelöscht werden."
+
+#: socle/models.py
+msgid "en-tête des programmes"
+msgstr "Kopfzeile der Programme"
+
+#: socle/models.py
+msgid "page de garde des recueils personnalisés"
+msgstr "Deckblatt der eigenen Sammlungen"
 
 #: socle/models.py
 msgid "utilisateurs : réserver un orgue sans validation"
@@ -11904,6 +12248,18 @@ msgstr ""
 "wieder her."
 
 #: socle/sauvegarde.py
+msgid "Cette sauvegarde ne contient pas la base de l'application."
+msgstr "Diese Sicherung enthält die Datenbank der Anwendung nicht."
+
+#: socle/sauvegarde.py
+msgid ""
+"Cette sauvegarde vient d'une version plus récente de l'application. "
+"Installez d'abord cette version, puis recommencez."
+msgstr ""
+"Diese Sicherung stammt aus einer neueren Version der Anwendung. Installieren "
+"Sie zuerst diese Version und beginnen Sie dann erneut."
+
+#: socle/sauvegarde.py
 #, python-format
 msgid ""
 "La base est restaurée, mais pas tous les fichiers (%(erreur)s). Les fichiers "
@@ -11915,6 +12271,32 @@ msgstr ""
 "Die früheren Dateien sind nicht verloren: Sie liegen in %(anciens)s oder "
 "noch an ihrem Platz in %(medias)s. Prüfen Sie Rechte und freien Platz dieses "
 "Ordners und starten Sie dieselbe Wiederherstellung erneut."
+
+#: socle/sauvegarde.py
+msgid ""
+"Le dossier des fichiers envoyés n'est pas vide : il vient sans doute d'une "
+"ancienne instance. Pour ne rien perdre, restaurez depuis le serveur : docker "
+"compose run --rm app python manage.py restore"
+msgstr ""
+"Der Ordner der hochgeladenen Dateien ist nicht leer: Er stammt wohl von "
+"einer alten Instanz. Um nichts zu verlieren, stellen Sie vom Server aus "
+"wieder her: docker compose run --rm app python manage.py restore"
+
+#: socle/sauvegarde.py
+msgid ""
+"La restauration a échoué. Consultez le journal : docker compose logs app"
+msgstr ""
+"Die Wiederherstellung ist fehlgeschlagen. Sehen Sie im Protokoll nach: "
+"docker compose logs app"
+
+#: socle/sauvegarde.py
+#, python-format
+msgid ""
+"La restauration a échoué en cours de route (%s). L'instance est redevenue "
+"neuve : vous pouvez recommencer, ou choisir une autre sauvegarde."
+msgstr ""
+"Die Wiederherstellung ist unterwegs fehlgeschlagen (%s). Die Instanz ist "
+"wieder neu: Sie können von vorn beginnen oder eine andere Sicherung wählen."
 
 #: socle/templates/400.html
 msgid "Demande incorrecte"
@@ -11985,7 +12367,7 @@ msgstr ""
 "neuen an."
 
 #: socle/templates/registration/login.html
-#: socle/templates/socle/reglages_general.html
+#: socle/templates/socle/reglages_securite.html
 msgid "Connexion"
 msgstr "Anmeldung"
 
@@ -12164,6 +12546,28 @@ msgstr "Änderungen der Woche"
 msgid "Ouvrir mes notifications"
 msgstr "Meine Benachrichtigungen öffnen"
 
+#: socle/templates/socle/_reglages_alertes.html
+msgid ""
+"Débogage : les e-mails d'orgue sont aussi envoyés en copie cachée à une "
+"adresse (Réglages, Journal et débogage)."
+msgstr ""
+"Fehlersuche: Orgel-E-Mails werden zusätzlich als Blindkopie an eine Adresse "
+"gesendet (Einstellungen, Protokoll und Fehlersuche)."
+
+#: socle/templates/socle/_reglages_alertes.html
+msgid ""
+"Données personnelles : aucun effacement automatique n'est activé. Vérifiez "
+"les durées de conservation, en particulier celle des anciens offices (24 "
+"mois proposés)."
+msgstr ""
+"Personenbezogene Daten: Kein automatisches Löschen ist aktiviert. Prüfen Sie "
+"die Aufbewahrungsfristen, besonders die der früheren Gottesdienste "
+"(Vorschlag: 24 Monate)."
+
+#: socle/templates/socle/_reglages_alertes.html
+msgid "Voir les durées"
+msgstr "Fristen ansehen"
+
 #: socle/templates/socle/_texte_donnees.html
 msgid ""
 "L'organisation qui gère ce site utilise vos informations pour organiser le "
@@ -12229,8 +12633,8 @@ msgid "La recherche de nouvelles versions est désactivée."
 msgstr "Die Suche nach neuen Versionen ist deaktiviert."
 
 #: socle/templates/socle/_version.html
-msgid "Réglages généraux"
-msgstr "Allgemeine Einstellungen"
+msgid "Réglages des versions"
+msgstr "Einstellungen der Versionen"
 
 #: socle/templates/socle/_version.html
 msgid "Canal suivi :"
@@ -12350,6 +12754,25 @@ msgstr "wahrscheinliche Dublette"
 msgid "Aucun résultat."
 msgstr "Keine Ergebnisse."
 
+#: socle/templates/socle/assistant.html
+#, python-format
+msgid "Étape %(rang)s sur %(total)s"
+msgstr "Schritt %(rang)s von %(total)s"
+
+#: socle/templates/socle/assistant.html
+#: socle/templates/socle/configuration.html
+msgid "Précédent"
+msgstr "Zurück"
+
+#: socle/templates/socle/assistant.html
+#: socle/templates/socle/configuration.html
+msgid "Suivant"
+msgstr "Weiter"
+
+#: socle/templates/socle/assistant.html
+msgid "Passer"
+msgstr "Überspringen"
+
 #: socle/templates/socle/base.html
 msgid "Aller au contenu"
 msgstr "Zum Inhalt springen"
@@ -12400,6 +12823,10 @@ msgstr "Liturgischer Kalender: AELF gibt für bestimmte Tage etwas anderes an."
 #: socle/templates/socle/base.html
 msgid "Ignorer"
 msgstr "Ignorieren"
+
+#: socle/templates/socle/base.html
+msgid "Revenir à l'assistant"
+msgstr "Zurück zum Assistenten"
 
 #: socle/templates/socle/base.html socle/views.py
 msgid "Mentions légales"
@@ -12474,6 +12901,15 @@ msgstr "Schnellmenü"
 #: socle/templates/socle/base.html socle/templates/socle/reglages_identite.html
 msgid "Menu"
 msgstr "Menü"
+
+#: socle/templates/socle/configuration.html
+msgid "Configuration"
+msgstr "Konfiguration"
+
+#: socle/templates/socle/configuration.html
+#, python-format
+msgid "Office %(n)s"
+msgstr "Gottesdienst %(n)s"
 
 #: socle/templates/socle/couleur.html
 msgid "Déjà prise par"
@@ -12725,18 +13161,8 @@ msgid "Cette action n'est pas possible depuis cette adresse."
 msgstr "Diese Aktion ist von dieser Adresse aus nicht möglich."
 
 #: socle/templates/socle/installation.html
-#: socle/templates/socle/serveur_email.html
-msgid "Tester la connexion"
-msgstr "Verbindung testen"
-
-#: socle/templates/socle/installation.html
-#: socle/templates/socle/serveur_email.html
-msgid "Envoyer un essai"
-msgstr "Test senden"
-
-#: socle/templates/socle/installation.html
-msgid "Terminer"
-msgstr "Abschließen"
+msgid "Installation"
+msgstr "Installation"
 
 #: socle/templates/socle/journal.html
 msgid "Nom, action, élément…"
@@ -13056,48 +13482,35 @@ msgstr ""
 "Keine besonderen Rechte: Sie sehen die Gottesdienste, bei denen Sie erwartet "
 "werden."
 
-#: socle/templates/socle/reglages.html
-msgid ""
-"Débogage : les e-mails d'orgue sont aussi envoyés en copie cachée à une "
-"adresse (Réglages, Général)."
-msgstr ""
-"Debug: Die Orgel-E-Mails werden auch als Blindkopie an eine Adresse gesendet "
-"(Einstellungen, Allgemein)."
+#: socle/templates/socle/reglages_accueil.html
+msgid "Chercher un réglage"
+msgstr "Eine Einstellung suchen"
 
-#: socle/templates/socle/reglages.html socle/templates/socle/sauvegardes.html
-#: socle/templates/socle/sauvegardes_ajouter.html
-#: socle/templates/socle/sauvegardes_etape.html
-#: socle/templates/socle/serveur_email.html
-#: socle/templates/socle/verifications.html
-msgid "Rubriques"
-msgstr "Rubriken"
+#: socle/templates/socle/reglages_accueil.html
+msgid "Chercher"
+msgstr "Suchen"
 
-#: socle/templates/socle/reglages.html
-msgid ""
-"Données personnelles : aucun effacement automatique n'est activé. Vérifiez "
-"les durées de conservation, en particulier celle des anciens offices (24 "
-"mois proposés)."
-msgstr ""
-"Personenbezogene Daten: Kein automatisches Löschen ist aktiviert. Prüfen Sie "
-"die Aufbewahrungsfristen, besonders die der früheren Gottesdienste "
-"(Vorschlag: 24 Monate)."
+#: socle/templates/socle/reglages_accueil.html
+msgid "Résultats"
+msgstr "Ergebnisse"
 
-#: socle/templates/socle/reglages.html
-msgid "Voir les durées"
-msgstr "Fristen ansehen"
+#: socle/templates/socle/reglages_accueil.html
+msgid "Aucun réglage trouvé."
+msgstr "Keine Einstellung gefunden."
 
 #: socle/templates/socle/reglages_donnees.html
 msgid ""
 "Au-delà, les données sont effacées chaque jour, une fois l'effacement "
 "activé. 0 : ne jamais effacer. Pensez aux anciens offices : allongez la "
 "durée si vous gardez l'historique des personnes affectées. Changer une durée "
-"demande d'activer de nouveau. La durée du journal se règle dans « Général »."
+"demande d'activer de nouveau. La durée du journal se règle dans « Journal et "
+"débogage »."
 msgstr ""
-"Danach werden die Daten täglich gelöscht, sobald das Löschen aktiviert ist. "
-"0: nie löschen. Denken Sie an die früheren Gottesdienste: Verlängern Sie die "
-"Frist, wenn Sie die Historie der eingeteilten Personen behalten. Eine "
-"geänderte Frist muss erneut aktiviert werden. Die Frist des Protokolls wird "
-"unter „Allgemein“ eingestellt."
+"Darüber hinaus werden die Daten täglich gelöscht, sobald das Löschen "
+"aktiviert ist. 0: nie löschen. Denken Sie an frühere Gottesdienste: "
+"Verlängern Sie die Frist, wenn Sie den Verlauf der zugeteilten Personen "
+"behalten. Wird eine Frist geändert, muss erneut aktiviert werden. Die Frist "
+"des Protokolls wird unter „Protokoll und Fehlersuche“ eingestellt."
 
 #: socle/templates/socle/reglages_donnees.html
 msgid "Information et accord"
@@ -13227,7 +13640,7 @@ msgstr ""
 "Für alle E-Mails, auch die Konto-E-Mails (Zugangslink, Passwort vergessen, "
 "Bestätigungscode, Warnung), deren Text nicht änderbar ist."
 
-#: socle/templates/socle/reglages_emails.html
+#: socle/templates/socle/reglages_emails.html socle/views.py
 msgid "Couleur selon la demande"
 msgstr "Farbe je nach Anfrage"
 
@@ -13334,38 +13747,6 @@ msgstr "Sprachen der Gottesdienste"
 msgid "AELF : lectures et calendrier"
 msgstr "AELF: Lesungen und Kalender"
 
-#: socle/templates/socle/reglages_general.html
-msgid "Nouvelles versions"
-msgstr "Neue Versionen"
-
-#: socle/templates/socle/reglages_general.html
-msgid "Écrire à plusieurs personnes"
-msgstr "An mehrere Personen schreiben"
-
-#: socle/templates/socle/reglages_general.html
-msgid "Débogage"
-msgstr "Debug"
-
-#: socle/templates/socle/reglages_general.html
-msgid "Confirmations"
-msgstr "Bestätigungen"
-
-#: socle/templates/socle/reglages_general.html
-msgid "Garder les lignes, en jours"
-msgstr "Zeilen behalten, in Tagen"
-
-#: socle/templates/socle/reglages_general.html
-msgid "Les plus anciennes s'effacent chaque jour. 0 : jamais."
-msgstr "Die ältesten werden täglich gelöscht. 0: nie."
-
-#: socle/templates/socle/reglages_general.html
-msgid ""
-"Durée de conservation de chaque niveau. La CNIL recommande de garder un "
-"journal de 6 mois à 1 an."
-msgstr ""
-"Aufbewahrungsfrist jeder Stufe. Die CNIL empfiehlt, ein Protokoll 6 Monate "
-"bis 1 Jahr aufzubewahren."
-
 #: socle/templates/socle/reglages_identite.html
 msgid "Nom et logo"
 msgstr "Name und Logo"
@@ -13398,6 +13779,26 @@ msgstr "Logo entfernen?"
 msgid "Revenir à l'icône par défaut ?"
 msgstr "Zum Standardsymbol zurückkehren?"
 
+#: socle/templates/socle/reglages_journal.html
+msgid "Garder les lignes, en jours"
+msgstr "Zeilen behalten, in Tagen"
+
+#: socle/templates/socle/reglages_journal.html
+msgid "Les plus anciennes s'effacent chaque jour. 0 : jamais."
+msgstr "Die ältesten werden täglich gelöscht. 0: nie."
+
+#: socle/templates/socle/reglages_journal.html
+msgid ""
+"Durée de conservation de chaque niveau. La CNIL recommande de garder un "
+"journal de 6 mois à 1 an."
+msgstr ""
+"Aufbewahrungsfrist jeder Stufe. Die CNIL empfiehlt, ein Protokoll 6 Monate "
+"bis 1 Jahr aufzubewahren."
+
+#: socle/templates/socle/reglages_journal.html
+msgid "Débogage"
+msgstr "Debug"
+
 #: socle/templates/socle/reglages_orgues.html
 msgid "Réservations"
 msgstr "Reservierungen"
@@ -13409,6 +13810,18 @@ msgstr "Im Formular angebotene Nutzungen"
 #: socle/templates/socle/reglages_orgues.html
 msgid "Orgue occupé autour d'un office"
 msgstr "Orgel rund um einen Gottesdienst belegt"
+
+#: socle/templates/socle/reglages_personnes.html
+msgid "Noms"
+msgstr "Namen"
+
+#: socle/templates/socle/reglages_personnes.html
+msgid "Écrire à plusieurs personnes"
+msgstr "An mehrere Personen schreiben"
+
+#: socle/templates/socle/reglages_personnes.html
+msgid "Confirmations"
+msgstr "Bestätigungen"
 
 #: socle/templates/socle/reglages_planning.html
 msgid "Charge"
@@ -13448,6 +13861,14 @@ msgstr "Programme"
 #: socle/templates/socle/reglages_repertoire.html
 msgid "Page de garde des programmes"
 msgstr "Deckblatt der Programme"
+
+#: socle/templates/socle/reglages_repertoire.html
+msgid "En-tête des programmes (PDF)"
+msgstr "Kopfzeile der Programme (PDF)"
+
+#: socle/templates/socle/reglages_repertoire.html
+msgid "Page de garde des recueils personnalisés (PDF)"
+msgstr "Deckblatt der eigenen Sammlungen (PDF)"
 
 #: socle/templates/socle/sauvegardes.html
 #: socle/templates/socle/sauvegardes_ajouter.html
@@ -13754,7 +14175,6 @@ msgid "Choisir un autre dossier"
 msgstr "Anderen Ordner wählen"
 
 #: socle/templates/socle/serveur_email.html socle/views.py
-#: socle/vues_installation.py
 msgid "Serveur d'e-mails"
 msgstr "E-Mail-Server"
 
@@ -13772,6 +14192,14 @@ msgstr ""
 #: socle/templates/socle/serveur_email.html
 msgid "Le mot de passe enregistré est illisible : ressaisissez-le."
 msgstr "Das gespeicherte Passwort ist unlesbar: Geben Sie es erneut ein."
+
+#: socle/templates/socle/serveur_email.html
+msgid "Tester la connexion"
+msgstr "Verbindung testen"
+
+#: socle/templates/socle/serveur_email.html
+msgid "Envoyer un essai"
+msgstr "Test senden"
 
 #: socle/templates/socle/supprimer.html
 #, python-format
@@ -14247,14 +14675,21 @@ msgid ""
 "revenir à une version plus ancienne. Gardez-la en attendant qu'elle devienne "
 "stable : la prochaine version de ce canal sera annoncée dans la vue "
 "d'ensemble."
-msgstr "Die installierte Version (%s) ist weniger stabil als dieser Kanal, und eine Rückkehr zu einer älteren Version ist nicht möglich. Behalten Sie sie, bis sie stabil wird: Die nächste Version dieses Kanals wird in der Übersicht angekündigt."
+msgstr ""
+"Die installierte Version (%s) ist weniger stabil als dieser Kanal, und eine "
+"Rückkehr zu einer älteren Version ist nicht möglich. Behalten Sie sie, bis "
+"sie stabil wird: Die nächste Version dieses Kanals wird in der Übersicht "
+"angekündigt."
 
 #: socle/versions.py
 msgid ""
 "Ce canal annonce des versions d'essai, non stables : elles peuvent contenir "
 "des erreurs ou abîmer des données. Faites une sauvegarde avant chaque mise à "
 "jour ; on ne peut pas revenir ensuite à une version plus ancienne."
-msgstr "Dieser Kanal kündigt nicht stabile Testversionen an: Sie können Fehler enthalten oder Daten beschädigen. Erstellen Sie vor jeder Aktualisierung eine Sicherung; danach ist keine Rückkehr zu einer älteren Version möglich."
+msgstr ""
+"Dieser Kanal kündigt nicht stabile Testversionen an: Sie können Fehler "
+"enthalten oder Daten beschädigen. Erstellen Sie vor jeder Aktualisierung "
+"eine Sicherung; danach ist keine Rückkehr zu einer älteren Version möglich."
 
 #: socle/views.py
 #, python-format
@@ -14308,6 +14743,10 @@ msgid ""
 msgstr ""
 "Einwilligung widerrufen. Sie wird erneut erbeten, wenn die Organisation es "
 "verlangt; wenden Sie sich an sie, um Ihre Daten löschen zu lassen."
+
+#: socle/views.py socle/vues_double_auth.py socle/vues_sauvegarde.py
+msgid "Continuer"
+msgstr "Weiter"
 
 #: socle/views.py
 msgid "Cette personne a des droits que vous n'avez pas."
@@ -14455,8 +14894,33 @@ msgid "Niveau"
 msgstr "Stufe"
 
 #: socle/views.py
-msgid "Fonctionnalités expérimentales"
-msgstr "Experimentelle Funktionen"
+msgid "Assistant de configuration"
+msgstr "Konfigurationsassistent"
+
+#: socle/views.py
+msgid "Régler l'application en répondant à des questions sur vos habitudes."
+msgstr ""
+"Die Anwendung einrichten, indem Sie Fragen zu Ihren Gewohnheiten beantworten."
+
+#: socle/views.py
+msgid "Avertissements de sécurité, versions et essai des envois."
+msgstr "Sicherheitswarnungen, Versionen und Versandtest."
+
+#: socle/views.py
+msgid "Hôte, expéditeur, essai de connexion et d'envoi."
+msgstr "Host, Absender, Test von Verbindung und Versand."
+
+#: socle/views.py
+msgid "Emplacements, fréquence, phrase secrète et restauration."
+msgstr "Speicherorte, Häufigkeit, Geheimsatz und Wiederherstellung."
+
+#: socle/views.py
+msgid "Connecteur pour assistants (MCP)."
+msgstr "Konnektor für Assistenten (MCP)."
+
+#: socle/views.py
+msgid "Lien du pied de page"
+msgstr "Link in der Fußzeile"
 
 #: socle/views.py
 msgid "Seul un administrateur peut changer ce réglage."
@@ -14554,6 +15018,311 @@ msgstr "Konto Nr. %d"
 #, python-format
 msgid "Extérieur n° %d"
 msgstr "Externe Person Nr. %d"
+
+#: socle/vues_assistant.py
+msgid "Comment vous présentez-vous ?"
+msgstr "Wie stellen Sie sich vor?"
+
+#: socle/vues_assistant.py
+msgid "Ces noms s'affichent en haut des pages et dans les e-mails."
+msgstr "Diese Namen erscheinen oben auf den Seiten und in den E-Mails."
+
+#: socle/vues_assistant.py
+msgid "Nom de la paroisse ou de l'organisation"
+msgstr "Name der Pfarrei oder Organisation"
+
+#: socle/vues_assistant.py
+msgid "Nom de l'équipe (facultatif)"
+msgstr "Name des Teams (optional)"
+
+#: socle/vues_assistant.py
+msgid "Avez-vous un logo ?"
+msgstr "Haben Sie ein Logo?"
+
+#: socle/vues_assistant.py
+msgid "Quelle couleur vous ressemble ?"
+msgstr "Welche Farbe passt zu Ihnen?"
+
+#: socle/vues_assistant.py
+msgid "Colorer aussi le menu"
+msgstr "Auch das Menü einfärben"
+
+#: socle/vues_assistant.py
+msgid "Comment les personnes sont-elles choisies pour un office ?"
+msgstr "Wie werden die Personen für einen Gottesdienst ausgewählt?"
+
+#: socle/vues_assistant.py
+msgid "Chez vous, une personne est"
+msgstr "Bei Ihnen ist eine Person"
+
+#: socle/vues_assistant.py
+msgid "Jusqu'où peut-on solliciter une même personne ?"
+msgstr "Wie oft darf dieselbe Person angefragt werden?"
+
+#: socle/vues_assistant.py
+msgid "Zéro : pas de limite."
+msgstr "Null: keine Grenze."
+
+#: socle/vues_assistant.py
+msgid "Quand faut-il vous alerter et rappeler les choses ?"
+msgstr "Wann sollen Sie gewarnt und erinnert werden?"
+
+#: socle/vues_assistant.py
+msgid "Faites-vous appel à des personnes extérieures, sans compte ?"
+msgstr "Greifen Sie auf externe Personen ohne Konto zurück?"
+
+#: socle/vues_assistant.py
+msgid "Des mineurs participent-ils aux offices ?"
+msgstr "Nehmen Minderjährige an den Gottesdiensten teil?"
+
+#: socle/vues_assistant.py
+msgid "Comment préparez-vous les chants ?"
+msgstr "Wie bereiten Sie die Gesänge vor?"
+
+#: socle/vues_assistant.py
+msgid "Comment se réservent vos orgues ?"
+msgstr "Wie werden Ihre Orgeln reserviert?"
+
+#: socle/vues_assistant.py
+msgid "Sans orgue, passez cette question."
+msgstr "Ohne Orgel überspringen Sie diese Frage."
+
+#: socle/vues_assistant.py
+msgid "Quel calendrier liturgique suivez-vous ?"
+msgstr "Welchem liturgischen Kalender folgen Sie?"
+
+#: socle/vues_assistant.py
+msgid "Qui répond aux questions sur les données personnelles ?"
+msgstr "Wer beantwortet Fragen zu personenbezogenen Daten?"
+
+#: socle/vues_assistant.py
+msgid "Combien de temps gardez-vous les données ?"
+msgstr "Wie lange bewahren Sie die Daten auf?"
+
+#: socle/vues_assistant.py
+msgid ""
+"Rien n'est effacé automatiquement avant que vous l'ayez validé dans "
+"Réglages › Données personnelles."
+msgstr ""
+"Nichts wird automatisch gelöscht, bevor Sie es unter Einstellungen › "
+"Personenbezogene Daten bestätigt haben."
+
+#: socle/vues_assistant.py
+msgid "Que doivent dire vos mentions légales ?"
+msgstr "Was soll in Ihrem Impressum stehen?"
+
+#: socle/vues_assistant.py
+msgid "Vide : texte par défaut."
+msgstr "Leer: Standardtext."
+
+#: socle/vues_assistant.py
+msgid "Comment partent vos e-mails ?"
+msgstr "Wie werden Ihre E-Mails versendet?"
+
+#: socle/vues_assistant.py
+msgid ""
+"Le serveur d'envoi se règle et s'essaie sur sa page, où l'enregistrement est "
+"immédiat. Sans lui, aucun e-mail ne part."
+msgstr ""
+"Der Versandserver wird auf seiner eigenen Seite eingerichtet und getestet; "
+"dort wird sofort gespeichert. Ohne ihn wird keine E-Mail versendet."
+
+#: socle/vues_assistant.py
+msgid "Régler le serveur d'e-mails"
+msgstr "E-Mail-Server einrichten"
+
+#: socle/vues_assistant.py
+msgid "Où garder les sauvegardes ?"
+msgstr "Wo sollen die Sicherungen aufbewahrt werden?"
+
+#: socle/vues_assistant.py
+msgid "Elles se règlent sur leur page, où l'enregistrement est immédiat."
+msgstr ""
+"Sie werden auf ihrer eigenen Seite eingerichtet; dort wird sofort "
+"gespeichert."
+
+#: socle/vues_assistant.py
+msgid "Régler les sauvegardes"
+msgstr "Sicherungen einrichten"
+
+#: socle/vues_assistant.py
+msgid "À ajouter, un par ligne"
+msgstr "Hinzuzufügen, eines je Zeile"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Déjà enregistré : %s"
+msgstr "Bereits gespeichert: %s"
+
+#: socle/vues_assistant.py
+msgid "Deux noms sont identiques."
+msgstr "Zwei Namen sind identisch."
+
+#: socle/vues_assistant.py
+msgid "Ce nom est déjà porté par un autre."
+msgstr "Dieser Name wird bereits verwendet."
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Nom trop long : %s"
+msgstr "Name zu lang: %s"
+
+#: socle/vues_assistant.py
+msgid "Quel office ? (messe, vêpres…)"
+msgstr "Welcher Gottesdienst? (Messe, Vesper…)"
+
+#: socle/vues_assistant.py
+msgid "Préparer aussi le planning"
+msgstr "Auch die Planung vorbereiten"
+
+#: socle/vues_assistant.py
+msgid "Non"
+msgstr "Nein"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "%d semaines, en brouillon"
+msgstr "%d Wochen, als Entwurf"
+
+#: socle/vues_assistant.py
+msgid "vide"
+msgstr "leer"
+
+#: socle/vues_assistant.py
+msgid "Poste"
+msgstr "Stelle"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "%(genre)s à ajouter : %(nom)s"
+msgstr "%(genre)s hinzuzufügen: %(nom)s"
+
+#: socle/vues_assistant.py
+msgid "Importer le calendrier liturgique"
+msgstr "Den liturgischen Kalender importieren"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Lieu introuvable : %s. Revenez à la question sur les offices."
+msgstr ""
+"Ort nicht gefunden: %s. Gehen Sie zur Frage nach den Gottesdiensten zurück."
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Type d'office à ajouter : %s"
+msgstr "Hinzuzufügende Gottesdienstart: %s"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Lieu habituel de « %(office)s » : %(lieu)s"
+msgstr "Üblicher Ort von „%(office)s“: %(lieu)s"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Personnes pour « %(office)s » : %(detail)s"
+msgstr "Personen für „%(office)s“: %(detail)s"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid ""
+"%(office)s le %(jour)s à %(heure)s : %(n)d semaines en brouillon (les "
+"offices déjà là ne sont pas doublés)"
+msgstr ""
+"%(office)s am %(jour)s um %(heure)s: %(n)d Wochen als Entwurf (vorhandene "
+"Gottesdienste werden nicht verdoppelt)"
+
+#: socle/vues_assistant.py
+msgid ""
+"Quelques questions sur vos habitudes. Chacune peut être passée. Rien n'est "
+"enregistré avant le récapitulatif, et rien n'est jamais supprimé."
+msgstr ""
+"Ein paar Fragen zu Ihren Gewohnheiten. Jede kann übersprungen werden. Vor "
+"der Zusammenfassung wird nichts gespeichert, und es wird nie etwas gelöscht."
+
+#: socle/vues_assistant.py
+msgid "Configurons votre application"
+msgstr "Richten wir Ihre Anwendung ein"
+
+#: socle/vues_assistant.py
+msgid "Commencer"
+msgstr "Beginnen"
+
+#: socle/vues_assistant.py
+msgid "Où se tiennent vos offices ?"
+msgstr "Wo finden Ihre Gottesdienste statt?"
+
+#: socle/vues_assistant.py
+msgid "Une ligne par église ou chapelle."
+msgstr "Eine Zeile je Kirche oder Kapelle."
+
+#: socle/vues_assistant.py
+msgid "De qui avez-vous besoin aux offices ?"
+msgstr "Wen brauchen Sie bei den Gottesdiensten?"
+
+#: socle/vues_assistant.py
+msgid "Un poste par ligne : chantre, organiste, animateur…"
+msgstr "Eine Stelle je Zeile: Kantor, Organist, Vorsänger…"
+
+#: socle/vues_assistant.py
+msgid ""
+"Une ligne par office qui revient chaque semaine. Sans planning préparé, "
+"seuls les types d'office sont créés. Modifier une ligne n'efface aucun "
+"office existant."
+msgstr ""
+"Eine Zeile je Gottesdienst, der jede Woche wiederkehrt. Ohne vorbereitete "
+"Planung werden nur die Gottesdienstarten angelegt. Das Ändern einer Zeile "
+"löscht keinen vorhandenen Gottesdienst."
+
+#: socle/vues_assistant.py
+msgid "Quels sont vos offices habituels ?"
+msgstr "Was sind Ihre üblichen Gottesdienste?"
+
+#: socle/vues_assistant.py
+msgid "Combien de personnes faut-il à chaque office ?"
+msgstr "Wie viele Personen braucht jeder Gottesdienst?"
+
+#: socle/vues_assistant.py
+msgid "Ajoutez d'abord des offices et des postes, ou passez cette question."
+msgstr ""
+"Fügen Sie zuerst Gottesdienste und Stellen hinzu oder überspringen Sie diese "
+"Frage."
+
+#: socle/vues_assistant.py
+msgid "Importer le calendrier à la fin"
+msgstr "Den Kalender am Ende importieren"
+
+#: socle/vues_assistant.py
+msgid "Mise en forme Markdown."
+msgstr "Markdown-Formatierung."
+
+#: socle/vues_assistant.py
+msgid "Un nouveau logo est choisi. Envoyez-en un autre pour le remplacer."
+msgstr ""
+"Ein neues Logo ist ausgewählt. Senden Sie ein anderes, um es zu ersetzen."
+
+#: socle/vues_assistant.py
+msgid "Assistant de configuration appliqué"
+msgstr "Konfigurationsassistent angewendet"
+
+#: socle/vues_assistant.py socle/vues_installation.py
+msgid "Instance"
+msgstr "Instanz"
+
+#: socle/vues_assistant.py
+msgid "Changements appliqués."
+msgstr "Änderungen übernommen."
+
+#: socle/vues_assistant.py
+msgid "Voici ce qui va changer"
+msgstr "Das wird sich ändern"
+
+#: socle/vues_assistant.py
+msgid "Rien ne change."
+msgstr "Es ändert sich nichts."
+
+#: socle/vues_assistant.py
+msgid "Appliquer"
+msgstr "Anwenden"
 
 #: socle/vues_double_auth.py
 msgid "Votre mot de passe de connexion (pour confirmer)"
@@ -14756,7 +15525,10 @@ msgid ""
 "le certificat du serveur est refusé (autorité inconnue, date dépassée ou "
 "autre nom de serveur) : si une autorité interne l'a émis, ajoutez le "
 "certificat de cette autorité"
-msgstr "das Serverzertifikat wird abgelehnt (unbekannte Zertifizierungsstelle, abgelaufenes Datum oder anderer Servername): Wenn eine interne Stelle es ausgestellt hat, fügen Sie das Zertifikat dieser Stelle hinzu"
+msgstr ""
+"das Serverzertifikat wird abgelehnt (unbekannte Zertifizierungsstelle, "
+"abgelaufenes Datum oder anderer Servername): Wenn eine interne Stelle es "
+"ausgestellt hat, fügen Sie das Zertifikat dieser Stelle hinzu"
 
 #: socle/vues_email.py
 msgid "échec du chiffrement : essayez le port 587, ou 465"
@@ -14804,6 +15576,34 @@ msgid "Serveur retiré : aucun e-mail ne part."
 msgstr "Server entfernt: Es wird keine E-Mail versendet."
 
 #: socle/vues_installation.py
+msgid ""
+"Ce fichier est trop gros pour être envoyé par le navigateur. Copiez-le sur "
+"le serveur, puis utilisez la commande de restauration."
+msgstr ""
+"Diese Datei ist zu groß, um über den Browser gesendet zu werden. Kopieren "
+"Sie sie auf den Server und verwenden Sie den Wiederherstellungsbefehl."
+
+#: socle/vues_installation.py
+msgid ""
+"Il n'y a pas assez de place sur le serveur pour restaurer cette sauvegarde. "
+"Libérez-en, puis recommencez."
+msgstr ""
+"Auf dem Server ist nicht genug Platz, um diese Sicherung wiederherzustellen. "
+"Schaffen Sie Platz und beginnen Sie erneut."
+
+#: socle/vues_installation.py
+msgid "Fichier refusé"
+msgstr "Datei abgelehnt"
+
+#: socle/vues_installation.py
+msgid "Rechargez la page dans un instant."
+msgstr "Laden Sie die Seite gleich neu."
+
+#: socle/vues_installation.py
+msgid "Restauration en cours"
+msgstr "Wiederherstellung läuft"
+
+#: socle/vues_installation.py
 msgid "Jeton d'installation"
 msgstr "Installationstoken"
 
@@ -14816,6 +15616,10 @@ msgstr ""
 "oder steht als Variable JETON_INSTALLATION in der Datei .env."
 
 #: socle/vues_installation.py
+msgid "Jeton incorrect."
+msgstr "Falscher Token."
+
+#: socle/vues_installation.py
 msgid "Mot de passe"
 msgstr "Passwort"
 
@@ -14824,55 +15628,183 @@ msgid "Confirmation du mot de passe"
 msgstr "Passwort bestätigen"
 
 #: socle/vues_installation.py
-msgid "Jeton incorrect."
-msgstr "Falscher Token."
-
-#: socle/vues_installation.py
 msgid "Les deux mots de passe diffèrent."
 msgstr "Die beiden Passwörter stimmen nicht überein."
 
 #: socle/vues_installation.py
-msgid "Compte administrateur"
-msgstr "Administratorkonto"
+msgid "Fichier de sauvegarde"
+msgstr "Sicherungsdatei"
 
 #: socle/vues_installation.py
-msgid "Installation terminée"
-msgstr "Installation abgeschlossen"
+msgid ""
+"« NOM » dépasse MAX Mo. Copiez-le sur le serveur, puis utilisez la commande "
+"de restauration."
+msgstr ""
+"„NOM“ ist größer als MAX MB. Kopieren Sie die Datei auf den Server und "
+"verwenden Sie den Wiederherstellungsbefehl."
+
+#: socle/vues_installation.py
+msgid ""
+"Un fichier « lmp-….sauvegarde ». Ne restaurez que vos propres sauvegardes."
+msgstr ""
+"Eine Datei „lmp-….sauvegarde“. Stellen Sie nur Ihre eigenen Sicherungen "
+"wieder her."
+
+#: socle/vues_installation.py
+msgid "Phrase secrète des sauvegardes"
+msgstr "Geheimsatz der Sicherungen"
+
+#: socle/vues_installation.py
+msgid "Celle notée hors du serveur quand les sauvegardes ont été réglées."
+msgstr ""
+"Der außerhalb des Servers notierte, als die Sicherungen eingerichtet wurden."
+
+#: socle/vues_installation.py
+msgid "Bienvenue"
+msgstr "Willkommen"
+
+#: socle/vues_installation.py
+msgid "Que voulez-vous faire ?"
+msgstr "Was möchten Sie tun?"
+
+#: socle/vues_installation.py
+msgid "Nouvelle installation"
+msgstr "Neue Installation"
+
+#: socle/vues_installation.py
+msgid "Créer le compte administrateur, puis nommer votre organisation."
+msgstr "Das Administratorkonto anlegen, dann Ihre Organisation benennen."
+
+#: socle/vues_installation.py
+msgid "Restaurer une sauvegarde"
+msgstr "Eine Sicherung wiederherstellen"
+
+#: socle/vues_installation.py
+msgid "Retrouver une instance existante, avec ses comptes et ses fichiers."
+msgstr "Eine vorhandene Instanz mit ihren Konten und Dateien zurückholen."
+
+#: socle/vues_installation.py
+msgid "Il prouve que vous avez accès au serveur. Ne le partagez jamais."
+msgstr ""
+"Es beweist, dass Sie Zugriff auf den Server haben. Geben Sie es niemals "
+"weiter."
+
+#: socle/vues_installation.py
+msgid "Quel est le jeton d'installation ?"
+msgstr "Wie lautet das Installationstoken?"
+
+#: socle/vues_installation.py
+msgid "Sauvegarde restaurée par l'assistant d'installation"
+msgstr "Sicherung durch den Installationsassistenten wiederhergestellt"
+
+#: socle/vues_installation.py
+msgid ""
+"Sauvegarde restaurée. Connectez-vous avec un compte de cette sauvegarde. Les "
+"envois de sauvegardes sont suspendus : un administrateur les reprend dans "
+"Réglages › Sauvegardes. Les effacements et anonymisations faits à la main "
+"après la date de la sauvegarde sont à refaire."
+msgstr ""
+"Sicherung wiederhergestellt. Melden Sie sich mit einem Konto aus dieser "
+"Sicherung an. Der Versand der Sicherungen ist ausgesetzt: Ein Administrator "
+"setzt ihn unter Einstellungen › Sicherungen fort. Löschungen und "
+"Anonymisierungen, die nach dem Datum der Sicherung von Hand vorgenommen "
+"wurden, sind zu wiederholen."
+
+#: socle/vues_installation.py
+msgid ""
+"Les comptes, les réglages et les fichiers de la sauvegarde remplaceront "
+"cette instance vide. Cela peut prendre plusieurs minutes. Gardez la "
+"CLE_SECRETE de l'ancien fichier .env : sans elle, les mots de passe des "
+"services et la double authentification par application sont perdus."
+msgstr ""
+"Die Konten, Einstellungen und Dateien der Sicherung ersetzen diese leere "
+"Instanz. Das kann mehrere Minuten dauern. Bewahren Sie die CLE_SECRETE der "
+"alten Datei .env auf: Ohne sie gehen die Passwörter der Dienste und die Zwei-"
+"Faktor-Authentifizierung per App verloren."
+
+#: socle/vues_installation.py
+msgid "Quelle sauvegarde restaurer ?"
+msgstr "Welche Sicherung soll wiederhergestellt werden?"
+
+#: socle/vues_installation.py
+msgid "Restaurer"
+msgstr "Wiederherstellen"
+
+#: socle/vues_installation.py
+msgid "Comment vous appelez-vous ?"
+msgstr "Wie heißen Sie?"
+
+#: socle/vues_installation.py
+msgid "Votre compte sera administrateur : il aura tous les droits."
+msgstr "Ihr Konto wird ein Administratorkonto mit allen Rechten."
+
+#: socle/vues_installation.py
+msgid "Quelle est votre adresse e-mail ?"
+msgstr "Wie lautet Ihre E-Mail-Adresse?"
+
+#: socle/vues_installation.py
+msgid "Elle servira à vous connecter."
+msgstr "Damit melden Sie sich an."
 
 #: socle/vues_installation.py
 msgid "Compte administrateur créé par l'assistant d'installation"
 msgstr "Administratorkonto vom Installationsassistenten angelegt"
 
 #: socle/vues_installation.py
-msgid ""
-"Bienvenue. Saisissez le jeton d'installation, puis créez le compte "
-"administrateur : il aura tous les droits."
-msgstr ""
-"Willkommen. Geben Sie den Installationstoken ein und legen Sie dann das "
-"Administratorkonto an: Es hat alle Rechte."
+msgid "Quel mot de passe voulez-vous ?"
+msgstr "Welches Passwort möchten Sie?"
 
 #: socle/vues_installation.py
-msgid ""
-"Le nom de l'organisation s'affiche en haut des pages et dans les e-mails."
-msgstr ""
-"Der Name der Organisation steht oben auf den Seiten und in den E-Mails."
+msgid "Le compte administrateur sera créé à cette étape."
+msgstr "Das Administratorkonto wird in diesem Schritt angelegt."
 
 #: socle/vues_installation.py
-msgid ""
-"Facultatif : sans serveur, aucun e-mail ne part. Un essai enregistre la "
-"saisie, mot de passe compris, même s'il échoue : corrigez-la alors, ou videz "
-"le champ Serveur puis cliquez sur « Continuer » (« Plus tard » n'enregistre "
-"rien). Tout se règle aussi plus tard dans Réglages › Serveur d'e-mails."
-msgstr ""
-"Freiwillig: Ohne Server wird keine E-Mail versendet. Ein Test speichert die "
-"Eingabe samt Passwort, auch wenn er fehlschlägt: Berichtigen Sie sie dann, "
-"oder leeren Sie das Feld Server und klicken Sie auf „Weiter“ („Später“ "
-"speichert nichts). Alles lässt sich auch später unter Einstellungen › E-Mail-"
-"Server einstellen."
+msgid "Créer le compte"
+msgstr "Konto anlegen"
+
+#: socle/vues_installation.py
+msgid "Comment s'appelle votre organisation ?"
+msgstr "Wie heißt Ihre Organisation?"
+
+#: socle/vues_installation.py
+msgid "Ce nom s'affiche en haut des pages et dans les e-mails."
+msgstr "Dieser Name erscheint oben auf den Seiten und in den E-Mails."
+
+#: socle/vues_installation.py
+msgid "Dans quelle langue afficher l'application ?"
+msgstr "In welcher Sprache soll die Anwendung angezeigt werden?"
+
+#: socle/vues_installation.py
+msgid "Quel est votre fuseau horaire ?"
+msgstr "Was ist Ihre Zeitzone?"
 
 #: socle/vues_installation.py
 msgid "Votre instance est prête."
 msgstr "Ihre Instanz ist bereit."
+
+#: socle/vues_installation.py
+msgid ""
+"Il reste à la configurer : serveur d'e-mails, sauvegardes, calendrier "
+"liturgique, lieux et offices."
+msgstr ""
+"Noch einzurichten: E-Mail-Server, Sicherungen, liturgischer Kalender, Orte "
+"und Gottesdienste."
+
+#: socle/vues_installation.py
+msgid "Configurer l'instance"
+msgstr "Instanz einrichten"
+
+#: socle/vues_installation.py
+msgid "Répondre à quelques questions sur vos habitudes."
+msgstr "Ein paar Fragen zu Ihren Gewohnheiten beantworten."
+
+#: socle/vues_installation.py
+msgid "Plus tard"
+msgstr "Später"
+
+#: socle/vues_installation.py
+msgid "Aller à l'accueil. L'assistant reste dans les réglages."
+msgstr "Zur Startseite. Der Assistent bleibt in den Einstellungen."
 
 #: socle/vues_sauvegarde.py
 msgid ""
@@ -15258,13 +16190,19 @@ msgstr ""
 msgid ""
 "Votre espace Dropbox. Créez d'abord votre propre application Dropbox, "
 "gratuitement : {} donne les étapes. Aucun mot de passe Dropbox à saisir ici."
-msgstr "Ihr Dropbox-Speicher. Legen Sie zuerst kostenlos Ihre eigene Dropbox-Anwendung an: {} erklärt die Schritte. Hier ist kein Dropbox-Passwort einzugeben."
+msgstr ""
+"Ihr Dropbox-Speicher. Legen Sie zuerst kostenlos Ihre eigene Dropbox-"
+"Anwendung an: {} erklärt die Schritte. Hier ist kein Dropbox-Passwort "
+"einzugeben."
 
 #: socle/vues_sauvegarde.py
 msgid ""
 "Votre espace Google Drive. Créez d'abord votre propre application Google, "
 "gratuitement : {} donne les étapes. Aucun mot de passe Google à saisir ici."
-msgstr "Ihr Google-Drive-Speicher. Legen Sie zuerst kostenlos Ihre eigene Google-Anwendung an: {} erklärt die Schritte. Hier ist kein Google-Passwort einzugeben."
+msgstr ""
+"Ihr Google-Drive-Speicher. Legen Sie zuerst kostenlos Ihre eigene Google-"
+"Anwendung an: {} erklärt die Schritte. Hier ist kein Google-Passwort "
+"einzugeben."
 
 #: socle/vues_sauvegarde.py
 msgid "la documentation"
@@ -15396,7 +16334,11 @@ msgid ""
 "Google n'a pas donné l'accès, rien n'a été enregistré. Pour réessayer, "
 "cliquez sur « Se connecter avec Google » et acceptez. Si Google bloque "
 "l'accès, vérifiez votre application dans la console Google ({})."
-msgstr "Google hat den Zugriff nicht gewährt, nichts wurde gespeichert. Um es erneut zu versuchen, klicken Sie auf „Mit Google verbinden“ und stimmen Sie zu. Wenn Google den Zugriff blockiert, prüfen Sie Ihre Anwendung in der Google-Konsole ({})."
+msgstr ""
+"Google hat den Zugriff nicht gewährt, nichts wurde gespeichert. Um es erneut "
+"zu versuchen, klicken Sie auf „Mit Google verbinden“ und stimmen Sie zu. "
+"Wenn Google den Zugriff blockiert, prüfen Sie Ihre Anwendung in der Google-"
+"Konsole ({})."
 
 #: socle/vues_sauvegarde.py
 msgid "voir la documentation"

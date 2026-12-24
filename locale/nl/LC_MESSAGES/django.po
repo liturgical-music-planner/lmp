@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 01:44+0100\n"
+"POT-Creation-Date: 2026-12-24 14:36+0100\n"
 "Language-Team: nl\n"
 "Language: nl\n"
 "MIME-Version: 1.0\n"
@@ -17,13 +17,17 @@ msgstr ""
 msgid ""
 "La double authentification est obligatoire pour ce compte : activez-la dans "
 "l'application."
-msgstr "Tweefactorauthenticatie is verplicht voor dit account: schakel deze in de applicatie in."
+msgstr ""
+"Tweefactorauthenticatie is verplicht voor dit account: schakel deze in de "
+"applicatie in."
 
 #: assistants/acces.py
 msgid ""
 "Ce compte doit d'abord accepter l'utilisation de ses données : connectez-"
 "vous à l'application."
-msgstr "Voor dit account moet eerst het gebruik van de gegevens worden aanvaard: log in bij de applicatie."
+msgstr ""
+"Voor dit account moet eerst het gebruik van de gegevens worden aanvaard: log "
+"in bij de applicatie."
 
 #: assistants/apps.py
 msgid "Assistants"
@@ -97,7 +101,9 @@ msgstr "Ook schrijven toestaan"
 msgid ""
 "L'assistant pourra créer, modifier et supprimer avec vos droits, si "
 "l'administrateur a autorisé l'écriture."
-msgstr "De assistent kan met uw rechten aanmaken, wijzigen en verwijderen, als de beheerder schrijven heeft toegestaan."
+msgstr ""
+"De assistent kan met uw rechten aanmaken, wijzigen en verwijderen, als de "
+"beheerder schrijven heeft toegestaan."
 
 #: assistants/oauth.py
 msgid "Seul un administrateur peut autoriser un assistant."
@@ -129,7 +135,10 @@ msgid ""
 "Un assistant autorisé agit en votre nom, avec vos droits et jamais plus. "
 "Retirez ceux que vous ne reconnaissez pas ou n'utilisez plus. Changer votre "
 "mot de passe les retire tous."
-msgstr "Een toegestane assistent handelt in uw naam, met uw rechten en nooit meer. Verwijder de assistenten die u niet herkent of niet meer gebruikt. Als u uw wachtwoord wijzigt, worden ze allemaal verwijderd."
+msgstr ""
+"Een toegestane assistent handelt in uw naam, met uw rechten en nooit meer. "
+"Verwijder de assistenten die u niet herkent of niet meer gebruikt. Als u uw "
+"wachtwoord wijzigt, worden ze allemaal verwijderd."
 
 #: assistants/templates/assistants/assistants.html
 #: assistants/templates/assistants/experimental.html
@@ -165,7 +174,9 @@ msgstr "Een assistent toestaan"
 msgid ""
 "Cette demande d'autorisation n'est pas valable : rien n'a été autorisé. "
 "Recommencez depuis l'assistant."
-msgstr "Dit autorisatieverzoek is niet geldig: er is niets toegestaan. Begin opnieuw vanuit de assistent."
+msgstr ""
+"Dit autorisatieverzoek is niet geldig: er is niets toegestaan. Begin opnieuw "
+"vanuit de assistent."
 
 #: assistants/templates/assistants/autorisation.html
 msgid "Code de l'erreur"
@@ -176,13 +187,17 @@ msgstr "Foutcode"
 msgid ""
 "<strong>%(nom)s</strong> demande à agir au nom de <strong>%(compte)s</"
 "strong>."
-msgstr "<strong>%(nom)s</strong> vraagt om namens <strong>%(compte)s</strong> te handelen."
+msgstr ""
+"<strong>%(nom)s</strong> vraagt om namens <strong>%(compte)s</strong> te "
+"handelen."
 
 #: assistants/templates/assistants/autorisation.html
 msgid ""
 "Ce nom est donné par l'application elle-même, il n'est pas vérifié. "
 "N'acceptez que si vous venez de lancer cette demande."
-msgstr "Deze naam wordt door de applicatie zelf opgegeven en is niet gecontroleerd. Accepteer alleen als u dit verzoek zojuist zelf hebt gestart."
+msgstr ""
+"Deze naam wordt door de applicatie zelf opgegeven en is niet gecontroleerd. "
+"Accepteer alleen als u dit verzoek zojuist zelf hebt gestart."
 
 #: assistants/templates/assistants/autorisation.html
 msgid "Vous serez renvoyé vers"
@@ -200,7 +215,9 @@ msgstr "Wat hij zal kunnen doen"
 msgid ""
 "Lire ce que vous voyez dans l'application, noms compris. Ce qu'il lit part "
 "chez son éditeur."
-msgstr "Lezen wat u in de applicatie ziet, namen inbegrepen. Wat hij leest, gaat naar de uitgever ervan."
+msgstr ""
+"Lezen wat u in de applicatie ziet, namen inbegrepen. Wat hij leest, gaat "
+"naar de uitgever ervan."
 
 #: assistants/templates/assistants/autorisation.html
 msgid "Vous pourrez retirer cet accès à tout moment depuis votre profil."
@@ -229,7 +246,11 @@ msgid ""
 "fonctionner, montrer des données à un service extérieur ou les abîmer. Ne "
 "les activez pas sur une instance en service réel, et faites d'abord une "
 "sauvegarde. Elles n'existent pas dans les versions stables."
-msgstr "Deze functies zijn experimenteel: ze kunnen veranderen, niet meer werken, gegevens aan een externe dienst tonen of ze beschadigen. Schakel ze niet in op een installatie die echt in gebruik is, en maak eerst een back-up. In stabiele versies bestaan ze niet."
+msgstr ""
+"Deze functies zijn experimenteel: ze kunnen veranderen, niet meer werken, "
+"gegevens aan een externe dienst tonen of ze beschadigen. Schakel ze niet in "
+"op een installatie die echt in gebruik is, en maak eerst een back-up. In "
+"stabiele versies bestaan ze niet."
 
 #: assistants/templates/assistants/experimental.html
 msgid "Connecteur pour assistants (MCP)"
@@ -241,25 +262,35 @@ msgid ""
 "compte qui l'autorise, noms compris. Ce qu'il lit part chez son éditeur, "
 "selon les conditions de celui-ci. Il peut se tromper, ou suivre une consigne "
 "cachée dans un texte."
-msgstr "Een hier aangesloten assistent (kunstmatige intelligentie) leest alles wat het account ziet dat hem toestaat, namen inbegrepen. Wat hij leest, gaat naar de uitgever ervan, onder diens voorwaarden. Hij kan zich vergissen of een in een tekst verborgen instructie opvolgen."
+msgstr ""
+"Een hier aangesloten assistent (kunstmatige intelligentie) leest alles wat "
+"het account ziet dat hem toestaat, namen inbegrepen. Wat hij leest, gaat "
+"naar de uitgever ervan, onder diens voorwaarden. Hij kan zich vergissen of "
+"een in een tekst verborgen instructie opvolgen."
 
 #: assistants/templates/assistants/experimental.html
 msgid ""
 "Éteindre le connecteur retire toutes les autorisations données aux "
 "assistants."
-msgstr "Als u de connector uitschakelt, worden alle aan assistenten gegeven autorisaties verwijderd."
+msgstr ""
+"Als u de connector uitschakelt, worden alle aan assistenten gegeven "
+"autorisaties verwijderd."
 
 #: assistants/templates/assistants/experimental.html
 msgid ""
 "Avec l'écriture, un assistant peut modifier ou supprimer beaucoup d'éléments "
 "en quelques secondes."
-msgstr "Met schrijfrechten kan een assistent in enkele seconden veel items wijzigen of verwijderen."
+msgstr ""
+"Met schrijfrechten kan een assistent in enkele seconden veel items wijzigen "
+"of verwijderen."
 
 #: assistants/templates/assistants/experimental.html
 msgid ""
 "Donnez cette adresse à l'assistant : il vous renvoie ici pour l'autoriser. "
 "Réservé aux administrateurs."
-msgstr "Geef dit adres aan de assistent: die stuurt u hierheen terug om hem toe te staan. Alleen voor beheerders."
+msgstr ""
+"Geef dit adres aan de assistent: die stuurt u hierheen terug om hem toe te "
+"staan. Alleen voor beheerders."
 
 #: assistants/templates/assistants/experimental.html
 msgid "Mes assistants"
@@ -276,6 +307,10 @@ msgstr "Toegang van alle assistenten ingetrokken"
 #: assistants/views.py socle/views.py socle/vues_email.py
 msgid "Réglages enregistrés."
 msgstr "Instellingen opgeslagen."
+
+#: assistants/views.py socle/views.py
+msgid "Fonctionnalités expérimentales"
+msgstr "Experimentele functies"
 
 #: assistants/views.py
 msgid "Assistant retiré"
@@ -507,7 +542,7 @@ msgstr ""
 msgid "Êtes-vous la réservation… ?"
 msgstr "Bent u de reservering…?"
 
-#: orgues/forms.py
+#: orgues/forms.py socle/vues_assistant.py
 msgid "Facultatif."
 msgstr "Optioneel."
 
@@ -558,7 +593,7 @@ msgstr "naam"
 msgid "Ex. : Grand orgue, Orgue de chœur."
 msgstr "Bv.: Groot orgel, Koororgel."
 
-#: orgues/models.py planning/models.py socle/models.py
+#: orgues/models.py planning/models.py repertoire/models.py socle/models.py
 msgid "lieu"
 msgstr "locatie"
 
@@ -756,7 +791,7 @@ msgstr "%(personne)s: %(motif)s"
 msgid "coordonnées"
 msgstr "contactgegevens"
 
-#: orgues/models.py planning/models.py
+#: orgues/models.py planning/models.py repertoire/models.py
 msgid "date"
 msgstr "datum"
 
@@ -1042,6 +1077,7 @@ msgstr "Dit tijdslot annuleren?"
 #: repertoire/templates/repertoire/composer.html
 #: repertoire/templates/repertoire/exporter.html
 #: repertoire/templates/repertoire/importer.html
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
 #: socle/templates/registration/verification.html
 #: socle/templates/socle/base.html socle/templates/socle/depart.html
 #: socle/templates/socle/double_auth_confirmer.html
@@ -1381,6 +1417,7 @@ msgstr "Een orgelbouwer toevoegen"
 #: repertoire/templates/repertoire/chant.html
 #: repertoire/templates/repertoire/classement.html
 #: repertoire/templates/repertoire/recueil.html
+#: repertoire/templates/repertoire/recueil_perso.html
 #: socle/templates/socle/lieux.html socle/templates/socle/modeles.html
 #: socle/templates/socle/sauvegardes.html
 #: socle/templates/socle/utilisateur.html
@@ -1410,7 +1447,7 @@ msgid "Rechercher"
 msgstr "Zoeken"
 
 #: orgues/templates/orgues/fiches.html orgues/templates/orgues/orgue.html
-#: socle/forms.py socle/views.py
+#: socle/forms.py socle/views.py socle/vues_assistant.py
 msgid "Lieu"
 msgstr "Locatie"
 
@@ -1572,6 +1609,7 @@ msgstr "De rest handmatig invoeren"
 #: repertoire/templates/repertoire/chant_paroles.html
 #: repertoire/templates/repertoire/composer.html
 #: repertoire/templates/repertoire/programme_type.html
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
 #: socle/templates/registration/choix.html socle/templates/socle/base.html
 #: socle/templates/socle/double_auth.html socle/templates/socle/droits.html
 #: socle/templates/socle/formulaire.html socle/templates/socle/modele.html
@@ -1594,7 +1632,8 @@ msgstr "Week van"
 
 #: orgues/templates/orgues/orgues.html
 #: repertoire/templates/repertoire/chant.html
-#: repertoire/templates/repertoire/import.html socle/forms.py
+#: repertoire/templates/repertoire/import.html
+#: repertoire/templates/repertoire/recueils.html socle/forms.py
 msgid "Afficher"
 msgstr "Tonen"
 
@@ -2339,7 +2378,7 @@ msgstr "Minderjarigen"
 #: planning/apps.py planning/templates/planning/calendrier.html
 #: planning/templates/planning/calendrier_importer.html
 #: planning/templates/planning/calendrier_liste.html planning/views.py
-#: socle/contexte.py socle/vues_installation.py
+#: socle/contexte.py
 msgid "Calendrier liturgique"
 msgstr "Liturgische kalender"
 
@@ -3438,7 +3477,7 @@ msgstr "Indien leeg: die van het type"
 msgid "Si vide : celui du type (%s)"
 msgstr "Indien leeg: die van het type (%s)"
 
-#: planning/forms.py
+#: planning/forms.py socle/vues_assistant.py
 msgid "aucun"
 msgstr "geen"
 
@@ -3477,6 +3516,7 @@ msgstr ""
 "taken bij vieringen, %(types)d soort(en) vieringen"
 
 #: planning/forms.py planning/templates/planning/_mois.html
+#: socle/vues_assistant.py
 msgid "Heure"
 msgstr "Uur"
 
@@ -4339,7 +4379,9 @@ msgstr "AELF-viering"
 msgid ""
 "Lectures proposées sur ces offices : références et textes. Aucun : rien "
 "n'est demandé à AELF."
-msgstr "Voorgestelde lezingen voor deze vieringen: verwijzingen en teksten. Geen: er wordt niets bij AELF opgevraagd."
+msgstr ""
+"Voorgestelde lezingen voor deze vieringen: verwijzingen en teksten. Geen: er "
+"wordt niets bij AELF opgevraagd."
 
 #: planning/models.py
 msgid "type d'office"
@@ -4742,7 +4784,9 @@ msgstr "De viering openen"
 msgid ""
 "Un seul bouton : l'application ajoute le calendrier de base (romain général "
 "et propre de France), puis lit celui d'AELF."
-msgstr "Eén knop: de applicatie voegt de basiskalender toe (Algemene Romeinse kalender en eigen kalender van Frankrijk) en leest daarna die van AELF."
+msgstr ""
+"Eén knop: de applicatie voegt de basiskalender toe (Algemene Romeinse "
+"kalender en eigen kalender van Frankrijk) en leest daarna die van AELF."
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid "AELF est prioritaire."
@@ -4752,7 +4796,9 @@ msgstr "AELF heeft voorrang."
 msgid ""
 "Ses différences vous sont d'abord montrées : elles s'appliquent après votre "
 "accord."
-msgstr "De verschillen worden u eerst getoond: ze worden pas na uw goedkeuring toegepast."
+msgstr ""
+"De verschillen worden u eerst getoond: ze worden pas na uw goedkeuring "
+"toegepast."
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid "Vos ajouts et vos modifications sont toujours gardés."
@@ -4768,13 +4814,16 @@ msgstr "De basiskalender neemt het over"
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid "là où AELF n'a encore rien publié, au-delà de dix mois environ."
-msgstr "waar AELF nog niets heeft gepubliceerd, verder dan ongeveer tien maanden."
+msgstr ""
+"waar AELF nog niets heeft gepubliceerd, verder dan ongeveer tien maanden."
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid ""
 "Comptez six minutes pour un an. Vous pouvez quitter cette page : la lecture "
 "continue, et les différences vous attendront."
-msgstr "Reken op zes minuten voor een jaar. U kunt deze pagina verlaten: het inlezen gaat door en de verschillen wachten op u."
+msgstr ""
+"Reken op zes minuten voor een jaar. U kunt deze pagina verlaten: het inlezen "
+"gaat door en de verschillen wachten op u."
 
 #: planning/templates/planning/_calendrier_bloc.html
 #, python-format
@@ -4784,7 +4833,8 @@ msgstr ""
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid "La lecture d'AELF s'est interrompue. Ce qui est déjà lu est gardé."
-msgstr "Het inlezen van AELF is onderbroken. Wat al gelezen is, blijft behouden."
+msgstr ""
+"Het inlezen van AELF is onderbroken. Wat al gelezen is, blijft behouden."
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid "Elle reprend d'elle-même dans l'heure."
@@ -4810,8 +4860,11 @@ msgstr "Geen verschillen om goed te keuren."
 msgid "%(n)s jour n'est pas encore publié : le calendrier de base y sert."
 msgid_plural ""
 "%(n)s jours ne sont pas encore publiés : le calendrier de base y sert."
-msgstr[0] "%(n)s dag is nog niet gepubliceerd: daarvoor wordt de basiskalender gebruikt."
-msgstr[1] "%(n)s dagen zijn nog niet gepubliceerd: daarvoor wordt de basiskalender gebruikt."
+msgstr[0] ""
+"%(n)s dag is nog niet gepubliceerd: daarvoor wordt de basiskalender gebruikt."
+msgstr[1] ""
+"%(n)s dagen zijn nog niet gepubliceerd: daarvoor wordt de basiskalender "
+"gebruikt."
 
 #: planning/templates/planning/_calendrier_suivi.html
 #, python-format
@@ -4893,7 +4946,7 @@ msgstr "voorbij"
 
 #: planning/templates/planning/_mois.html
 #: planning/templates/planning/_semaine.html
-#: planning/templates/planning/lectures.html
+#: planning/templates/planning/lectures.html socle/vues_assistant.py
 msgid "Jour"
 msgstr "Dag"
 
@@ -5364,8 +5417,12 @@ msgid ""
 msgid_plural ""
 "%(n)s célébrations du calendrier de base manquent ici et seront ajoutées. "
 "Décochez celles que vous avez supprimées exprès."
-msgstr[0] "%(n)s liturgische viering uit de basiskalender ontbreekt hier en wordt toegevoegd. Hebt u ze bewust verwijderd, vink ze dan uit."
-msgstr[1] "%(n)s liturgische vieringen uit de basiskalender ontbreken hier en worden toegevoegd. Vink de vieringen uit die u bewust hebt verwijderd."
+msgstr[0] ""
+"%(n)s liturgische viering uit de basiskalender ontbreekt hier en wordt "
+"toegevoegd. Hebt u ze bewust verwijderd, vink ze dan uit."
+msgstr[1] ""
+"%(n)s liturgische vieringen uit de basiskalender ontbreken hier en worden "
+"toegevoegd. Vink de vieringen uit die u bewust hebt verwijderd."
 
 #: planning/templates/planning/calendrier_importer.html
 #: socle/templates/socle/modele_appliquer.html
@@ -5391,7 +5448,9 @@ msgstr[1] "%(n)s afwijkende dagen"
 msgid ""
 "Cochez les jours à reprendre d'AELF. Les autres restent tels quels et ne "
 "sont plus proposés, sauf si vous mettez de nouveau le calendrier à jour."
-msgstr "Vink de dagen aan die u van AELF wilt overnemen. De andere blijven zoals ze zijn en worden niet meer voorgesteld, tenzij u de kalender opnieuw bijwerkt."
+msgstr ""
+"Vink de dagen aan die u van AELF wilt overnemen. De andere blijven zoals ze "
+"zijn en worden niet meer voorgesteld, tenzij u de kalender opnieuw bijwerkt."
 
 #: planning/templates/planning/calendrier_importer.html
 msgid "Actuel :"
@@ -5452,7 +5511,10 @@ msgid ""
 "Calendrier de base (romain général et propre de France), puis celui d'AELF, "
 "prioritaire après votre accord. Vos ajouts et vos modifications sont "
 "toujours gardés."
-msgstr "Basiskalender (Algemene Romeinse kalender en eigen kalender van Frankrijk), daarna die van AELF, die na uw goedkeuring voorrang heeft. Uw toevoegingen en wijzigingen blijven altijd behouden."
+msgstr ""
+"Basiskalender (Algemene Romeinse kalender en eigen kalender van Frankrijk), "
+"daarna die van AELF, die na uw goedkeuring voorrang heeft. Uw toevoegingen "
+"en wijzigingen blijven altijd behouden."
 
 #: planning/templates/planning/calendrier_liste.html
 #, python-format
@@ -5646,36 +5708,6 @@ msgstr "Aantal verwachte personen per functie."
 msgid "Ajouter un moment"
 msgstr "Een moment toevoegen"
 
-#: planning/templates/planning/installation_calendrier.html
-#: socle/templates/socle/installation.html
-msgid "Installation"
-msgstr "Installatie"
-
-#: planning/templates/planning/installation_calendrier.html
-#: socle/templates/socle/installation.html
-#, python-format
-msgid "étape %(etape)s sur 5"
-msgstr "stap %(etape)s van 5"
-
-#: planning/templates/planning/installation_calendrier.html
-msgid "Vous les validerez après l'installation, dans Calendrier liturgique."
-msgstr "U keurt ze na de installatie goed, in Liturgische kalender."
-
-#: planning/templates/planning/installation_calendrier.html
-#: socle/templates/socle/installation.html socle/views.py
-#: socle/vues_double_auth.py socle/vues_sauvegarde.py
-msgid "Continuer"
-msgstr "Doorgaan"
-
-#: planning/templates/planning/installation_calendrier.html
-msgid "Importer le calendrier"
-msgstr "De kalender importeren"
-
-#: planning/templates/planning/installation_calendrier.html
-#: socle/templates/socle/installation.html
-msgid "Plus tard"
-msgstr "Later"
-
 #: planning/templates/planning/lectures.html
 #: repertoire/templates/repertoire/_lectures.html
 #: repertoire/templates/repertoire/_programme.html
@@ -5778,7 +5810,9 @@ msgstr "Vieringen verwijderen"
 
 #: planning/templates/planning/masse_supprimer.html
 msgid "Aucun office à venir choisi. Ce qui est passé ne se supprime plus."
-msgstr "Geen komende viering geselecteerd. Wat voorbij is, kan niet meer worden verwijderd."
+msgstr ""
+"Geen komende viering geselecteerd. Wat voorbij is, kan niet meer worden "
+"verwijderd."
 
 #: planning/templates/planning/masse_supprimer.html planning/views.py
 msgid ""
@@ -5939,6 +5973,10 @@ msgstr "Selectie verlaten"
 #: planning/templates/planning/planning.html
 msgid "Sélectionner"
 msgstr "Selecteren"
+
+#: planning/templates/planning/planning.html
+msgid "Programmes (PDF)"
+msgstr "Programma's (PDF)"
 
 #: planning/templates/planning/planning.html
 msgid "Offices affichés"
@@ -6690,7 +6728,13 @@ msgstr "De harmonisatie"
 msgid ""
 "Relevées dans le PDF, à relire. Depuis la fiche du chant, « Relever les "
 "paroles » recommence."
-msgstr "Uit de PDF overgenomen, nog na te lezen. Op de pagina van het lied begint „Liedtekst uitlezen” opnieuw."
+msgstr ""
+"Uit de PDF overgenomen, nog na te lezen. Op de pagina van het lied begint "
+"„Liedtekst uitlezen” opnieuw."
+
+#: repertoire/forms.py repertoire/templates/repertoire/chant_paroles.html
+msgid "Mise en forme possible : **gras** et *italique*."
+msgstr "Mogelijke opmaak: **vet** en *cursief*."
 
 #: repertoire/forms.py repertoire/templates/repertoire/chants.html
 msgid "Titre, auteur, cote, recueil…"
@@ -6718,7 +6762,9 @@ msgstr "Liturgische tijden"
 msgid "Langues"
 msgstr "Talen"
 
-#: repertoire/forms.py repertoire/templates/repertoire/chant.html
+#: repertoire/forms.py
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
+#: repertoire/templates/repertoire/chant.html
 msgid "Partitions"
 msgstr "Partituren"
 
@@ -6733,6 +6779,7 @@ msgstr "Met partituur"
 #: repertoire/forms.py repertoire/templates/repertoire/_ligne.html
 #: repertoire/templates/repertoire/_programme.html
 #: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/recueil_perso.html
 msgid "Sans partition"
 msgstr "Zonder partituur"
 
@@ -6760,7 +6807,9 @@ msgstr "Zipbestand van de export"
 msgid ""
 "2 Go au plus. Au-delà, exportez le répertoire en plusieurs fois, avec les "
 "filtres."
-msgstr "Hoogstens 2 GB. Exporteer anders het repertoire in meerdere keren, met de filters."
+msgstr ""
+"Hoogstens 2 GB. Exporteer anders het repertoire in meerdere keren, met de "
+"filters."
 
 #: repertoire/forms.py
 msgid "Fiche à garder"
@@ -6852,20 +6901,26 @@ msgstr "Dit bestand is geen export van het repertoire, of het is beschadigd."
 msgid ""
 "Ce fichier est trop gros : 2 Go et 10 000 fichiers au plus. Exportez le "
 "répertoire en plusieurs fois, avec les filtres."
-msgstr "Dit bestand is te groot: hoogstens 2 GB en 10.000 bestanden. Exporteer het repertoire in meerdere keren, met de filters."
+msgstr ""
+"Dit bestand is te groot: hoogstens 2 GB en 10.000 bestanden. Exporteer het "
+"repertoire in meerdere keren, met de filters."
 
 #: repertoire/importation.py
 msgid ""
 "Cet export vient d'une version plus récente de l'application : mettez "
 "d'abord celle-ci à jour."
-msgstr "Deze export komt uit een nieuwere versie van de applicatie: werk deze eerst bij."
+msgstr ""
+"Deze export komt uit een nieuwere versie van de applicatie: werk deze eerst "
+"bij."
 
 #: repertoire/importation.py
 #, python-format
 msgid ""
 "Ce fichier contient un PDF de plus de %d Mo. L'administrateur peut relever "
 "cette limite : Réglages, Répertoire."
-msgstr "Dit bestand bevat een PDF van meer dan %d MB. De beheerder kan deze limiet verhogen: Instellingen, Repertoire."
+msgstr ""
+"Dit bestand bevat een PDF van meer dan %d MB. De beheerder kan deze limiet "
+"verhogen: Instellingen, Repertoire."
 
 #: repertoire/importation.py
 #, python-format
@@ -7594,15 +7649,24 @@ msgstr "Zhuang"
 msgid "Zoulou"
 msgstr "Zoeloe"
 
+#: repertoire/livret.py repertoire/templates/repertoire/recueil.html
+#: repertoire/templates/repertoire/recueil_perso.html
+msgid "Sommaire"
+msgstr "Inhoudstafel"
+
+#: repertoire/livret.py
+msgid "Partition illisible : elle manque dans ce fichier."
+msgstr "Onleesbare partituur: ze ontbreekt in dit bestand."
+
+#: repertoire/livret.py
+msgid "Pas de partition dans ce fichier."
+msgstr "Geen partituur in dit bestand."
+
 #: repertoire/livret.py repertoire/templates/repertoire/_ligne.html
 #: repertoire/templates/repertoire/_programme.html
 #, python-format
 msgid "Même partition que « %(moment)s »"
 msgstr "Zelfde partituur als ‘%(moment)s’"
-
-#: repertoire/livret.py
-msgid "Pas de partition dans ce fichier."
-msgstr "Geen partituur in dit bestand."
 
 #: repertoire/models.py
 msgid "étiquette"
@@ -7719,6 +7783,14 @@ msgid "Harmonisation des couplets"
 msgstr "Harmonisatie van de coupletten"
 
 #: repertoire/models.py
+msgid "messe"
+msgstr "mis"
+
+#: repertoire/models.py
+msgid "Facultatif : pour un chant du commun, le nom de sa messe."
+msgstr "Optioneel: voor een gezang van het ordinarium, de naam van de mis."
+
+#: repertoire/models.py
 msgid "auteur du texte"
 msgstr "tekstschrijver"
 
@@ -7826,8 +7898,24 @@ msgid "Facultatif, si le recueil est scanné."
 msgstr "Optioneel, als de bundel gescand is."
 
 #: repertoire/models.py
+msgid "catégorie"
+msgstr "categorie"
+
+#: repertoire/models.py
+msgid "Facultatif : sert à grouper les recueils."
+msgstr "Optioneel: dient om de bundels te groeperen."
+
+#: repertoire/models.py
 msgid "recueil"
 msgstr "bundel"
+
+#: repertoire/models.py
+msgid "sous-titre"
+msgstr "ondertitel"
+
+#: repertoire/models.py
+msgid "recueil personnalisé"
+msgstr "eigen bundel"
 
 #: repertoire/models.py
 msgid "repérer par"
@@ -8046,13 +8134,14 @@ msgid "Choisir un autre chant"
 msgstr "Een ander lied kiezen"
 
 #: repertoire/templates/repertoire/_choix.html
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
 msgid "Titre, auteur…"
 msgstr "Titel, auteur…"
 
 #: repertoire/templates/repertoire/_lecteur.html
 #: repertoire/templates/repertoire/_partition.html
 #: repertoire/templates/repertoire/_programme.html
-#: repertoire/templates/repertoire/exporter.html
+#: repertoire/templates/repertoire/exporter.html repertoire/views.py
 msgid "Télécharger"
 msgstr "Downloaden"
 
@@ -8098,7 +8187,9 @@ msgstr "Verwijzingen worden bij AELF gelezen…"
 msgid ""
 "Références à préciser : AELF ne les donne pas encore, ou plusieurs jours ou "
 "messes sont possibles."
-msgstr "Verwijzingen te preciseren: AELF geeft ze nog niet, of er zijn meerdere dagen of missen mogelijk."
+msgstr ""
+"Verwijzingen te preciseren: AELF geeft ze nog niet, of er zijn meerdere "
+"dagen of missen mogelijk."
 
 #: repertoire/templates/repertoire/_lectures.html
 msgid "Pas de références pour cet office."
@@ -8125,7 +8216,7 @@ msgstr "De lezingen opslaan"
 msgid "Moment"
 msgstr "Moment"
 
-#: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_ligne.html repertoire/views.py
 msgid "Sans moment"
 msgstr "Zonder moment"
 
@@ -8144,11 +8235,14 @@ msgstr "Wijzigen"
 
 #: repertoire/templates/repertoire/_ligne.html
 #: repertoire/templates/repertoire/_partition.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
 #: repertoire/templates/repertoire/chant_paroles.html
+#: repertoire/templates/repertoire/recueil_perso.html
 msgid "Partition"
 msgstr "Partituur"
 
 #: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "Aucune partition au répertoire"
 msgstr "Geen partituur in het repertoire"
 
@@ -8177,10 +8271,12 @@ msgid "cette ligne"
 msgstr "deze regel"
 
 #: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "Monter"
 msgstr "Omhoog"
 
 #: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "Descendre"
 msgstr "Omlaag"
 
@@ -8189,6 +8285,7 @@ msgid "Ajouter un chant au même moment"
 msgstr "Nog een lied bij hetzelfde moment"
 
 #: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "Retirer la ligne"
 msgstr "De regel verwijderen"
 
@@ -8234,7 +8331,7 @@ msgid "Proposer à tous"
 msgstr "Aan iedereen voorstellen"
 
 #: repertoire/templates/repertoire/_programme.html
-#: repertoire/templates/repertoire/composer.html
+#: repertoire/templates/repertoire/composer.html socle/feuille.py
 msgid "Programme des chants"
 msgstr "Zangprogramma"
 
@@ -8263,15 +8360,18 @@ msgid "Mes partitions (PDF)"
 msgstr "Mijn partituren (PDF)"
 
 #: repertoire/templates/repertoire/_programme.html
+#: repertoire/templates/repertoire/recueil_perso.html
 msgid "Partitions (PDF)"
 msgstr "Partituren (PDF)"
 
 #: repertoire/templates/repertoire/_programme.html
+#: repertoire/templates/repertoire/recueil_perso.html
 msgid "Doubles pages face à face ; des pages blanches peuvent être ajoutées."
 msgstr ""
 "Twee pagina's naast elkaar; er kunnen blanco pagina's worden toegevoegd."
 
 #: repertoire/templates/repertoire/_programme.html
+#: repertoire/templates/repertoire/recueil_perso.html
 msgid "Optimisé pour impression en livret"
 msgstr "Geoptimaliseerd voor afdruk als boekje"
 
@@ -8291,7 +8391,9 @@ msgstr "Elders gemaakt programma"
 msgid ""
 "Vous avez déjà mis en page votre programme ? Envoyez-le en PDF : il sera "
 "montré à la place de celui saisi ici."
-msgstr "Hebt u uw programma al opgemaakt? Verstuur het als PDF: het wordt getoond in plaats van het hier ingevoerde."
+msgstr ""
+"Hebt u uw programma al opgemaakt? Verstuur het als PDF: het wordt getoond in "
+"plaats van het hier ingevoerde."
 
 #: repertoire/templates/repertoire/_programme.html
 msgid ""
@@ -8342,12 +8444,21 @@ msgid "Aucun chant trouvé pour ce moment."
 msgstr "Geen lied gevonden voor dit moment."
 
 #: repertoire/templates/repertoire/_proposer.html
+#: repertoire/templates/repertoire/_recueil_perso_chercher.html
 msgid "Aucun chant trouvé."
 msgstr "Geen lied gevonden."
 
 #: repertoire/templates/repertoire/_proposer.html
 msgid "Tout afficher"
 msgstr "Alles tonen"
+
+#: repertoire/templates/repertoire/_recueil_perso_chercher.html
+msgid "déjà ajouté"
+msgstr "al toegevoegd"
+
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
+msgid "principale"
+msgstr "voornaamste"
 
 #: repertoire/templates/repertoire/chant.html
 msgid "Fusionner"
@@ -8416,7 +8527,9 @@ msgstr "Toch aanmaken"
 msgid ""
 "Lecture de la partition en cours. Une page scannée prend quelques secondes ; "
 "la page se met à jour toute seule."
-msgstr "De partituur wordt gelezen. Een gescande pagina duurt enkele seconden; de pagina wordt vanzelf bijgewerkt."
+msgstr ""
+"De partituur wordt gelezen. Een gescande pagina duurt enkele seconden; de "
+"pagina wordt vanzelf bijgewerkt."
 
 #: repertoire/templates/repertoire/chant_paroles.html
 msgid "Paroles relevées, à relire et corriger"
@@ -8460,6 +8573,7 @@ msgid "Tous les temps"
 msgstr "Alle tijden"
 
 #: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/recueils.html
 msgid "Ordre"
 msgstr "Volgorde"
 
@@ -8478,6 +8592,36 @@ msgstr "Op referentie"
 #: repertoire/templates/repertoire/chants.html
 msgid "Par cote"
 msgstr "Op signatuur"
+
+#: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/recueils.html
+msgid "Grouper par"
+msgstr "Groeperen op"
+
+#: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/recueils.html
+msgid "Sans regroupement"
+msgstr "Niet groeperen"
+
+#: repertoire/templates/repertoire/chants.html
+msgid "Grouper par messe"
+msgstr "Groeperen op mis"
+
+#: repertoire/templates/repertoire/chants.html
+msgid "Grouper par moment"
+msgstr "Groeperen op moment"
+
+#: repertoire/templates/repertoire/chants.html
+msgid "Grouper par temps liturgique"
+msgstr "Groeperen op liturgische tijd"
+
+#: repertoire/templates/repertoire/chants.html
+msgid "Grouper par recueil"
+msgstr "Groeperen op bundel"
+
+#: repertoire/templates/repertoire/chants.html
+msgid "Grouper par langue"
+msgstr "Groeperen op taal"
 
 #: repertoire/templates/repertoire/chants.html
 #: repertoire/templates/repertoire/recueils.html
@@ -8655,7 +8799,10 @@ msgstr "Het repertoire exporteren"
 msgid ""
 "Un fichier zip des chants choisis, avec leurs partitions publiées, pour les "
 "ajouter à une autre instance. Sans filtre : tous les chants non archivés."
-msgstr "Een zipbestand van de gekozen liederen, met hun gepubliceerde partituren, om ze aan een andere installatie toe te voegen. Zonder filter: alle niet-gearchiveerde liederen."
+msgstr ""
+"Een zipbestand van de gekozen liederen, met hun gepubliceerde partituren, om "
+"ze aan een andere installatie toe te voegen. Zonder filter: alle niet-"
+"gearchiveerde liederen."
 
 #: repertoire/templates/repertoire/exporter.html
 #, python-format
@@ -8703,7 +8850,10 @@ msgstr "Hier onbekende functies"
 msgid ""
 "Les partitions réservées à ces seules fonctions seront proposées à tous. "
 "Pour l'éviter, créez d'abord ces fonctions, puis rechargez cette page."
-msgstr "Partituren die alleen voor deze functies zijn voorbehouden, worden aan iedereen aangeboden. Maak om dit te voorkomen eerst deze functies aan en laad daarna deze pagina opnieuw."
+msgstr ""
+"Partituren die alleen voor deze functies zijn voorbehouden, worden aan "
+"iedereen aangeboden. Maak om dit te voorkomen eerst deze functies aan en "
+"laad daarna deze pagina opnieuw."
 
 #: repertoire/templates/repertoire/import.html
 #, python-format
@@ -8728,7 +8878,9 @@ msgstr "Een repertoire importeren"
 msgid ""
 "Ajoute les chants exportés d'une autre instance. Vous vérifiez la liste "
 "avant ; rien de ce qui existe ici n'est modifié."
-msgstr "Voegt de liederen toe die uit een andere installatie zijn geëxporteerd. U controleert eerst de lijst; niets wat hier bestaat wordt gewijzigd."
+msgstr ""
+"Voegt de liederen toe die uit een andere installatie zijn geëxporteerd. U "
+"controleert eerst de lijst; niets wat hier bestaat wordt gewijzigd."
 
 #: repertoire/templates/repertoire/importer.html
 msgid "Envoyer et vérifier"
@@ -8798,10 +8950,6 @@ msgid "Dernière page"
 msgstr "Laatste pagina"
 
 #: repertoire/templates/repertoire/recueil.html
-msgid "Sommaire"
-msgstr "Inhoudstafel"
-
-#: repertoire/templates/repertoire/recueil.html
 #, python-format
 msgid "page %(p)s"
 msgstr "pagina %(p)s"
@@ -8815,9 +8963,45 @@ msgstr "pagina's %(p)s tot %(d)s"
 msgid "Sommaire vide pour le moment."
 msgstr "Inhoudstafel voorlopig leeg."
 
+#: repertoire/templates/repertoire/recueil_perso.html
+msgid "Aucun chant pour le moment."
+msgstr "Nog geen liederen."
+
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
+msgid "Recueil personnalisé"
+msgstr "Eigen bundel"
+
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
+msgid "Chants, dans l'ordre"
+msgstr "Liederen, in volgorde"
+
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
+msgid "Ajouter un chant"
+msgstr "Een lied toevoegen"
+
 #: repertoire/templates/repertoire/recueils.html
 msgid "Nouveau recueil"
 msgstr "Nieuwe bundel"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Nouveau recueil personnalisé"
+msgstr "Nieuwe eigen bundel"
+
+#: repertoire/templates/repertoire/recueils.html socle/forms.py socle/models.py
+msgid "Par nom"
+msgstr "Op naam"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Par sigle"
+msgstr "Op afkorting"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Par nombre de chants"
+msgstr "Op aantal liederen"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Grouper par catégorie"
+msgstr "Groeperen op categorie"
 
 #: repertoire/templates/repertoire/recueils.html
 msgid "Scanné"
@@ -8826,6 +9010,14 @@ msgstr "Gescand"
 #: repertoire/templates/repertoire/recueils.html
 msgid "Aucun recueil pour le moment."
 msgstr "Nog geen bundels."
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Recueils personnalisés"
+msgstr "Eigen bundels"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Aucun recueil personnalisé pour le moment."
+msgstr "Nog geen eigen bundels."
 
 #: repertoire/templates/repertoire/reference.html
 msgid ""
@@ -8837,6 +9029,22 @@ msgstr ""
 "de tweede leeg. Geen partituur: laat beide leeg."
 
 #: repertoire/views.py
+msgid "Sans messe"
+msgstr "Zonder mis"
+
+#: repertoire/views.py
+msgid "Sans temps liturgique"
+msgstr "Zonder liturgische tijd"
+
+#: repertoire/views.py
+msgid "Sans recueil"
+msgstr "Zonder bundel"
+
+#: repertoire/views.py
+msgid "Sans langue"
+msgstr "Zonder taal"
+
+#: repertoire/views.py
 #, python-format
 msgid "Export impossible : le fichier %s manque sur le serveur."
 msgstr "Export niet mogelijk: het bestand %s ontbreekt op de server."
@@ -8845,7 +9053,9 @@ msgstr "Export niet mogelijk: het bestand %s ontbreekt op de server."
 msgid ""
 "Export trop gros pour être importé : 2 Go et 10 000 fichiers au plus. "
 "Réduisez la sélection avec les filtres et exportez en plusieurs fois."
-msgstr "De export is te groot om te worden geïmporteerd: hoogstens 2 GB en 10.000 bestanden. Beperk de selectie met de filters en exporteer in meerdere keren."
+msgstr ""
+"De export is te groot om te worden geïmporteerd: hoogstens 2 GB en 10.000 "
+"bestanden. Beperk de selectie met de filters en exporteer in meerdere keren."
 
 #: repertoire/views.py
 #, python-format
@@ -8883,7 +9093,9 @@ msgstr "Er is niets toegevoegd. %s"
 msgid ""
 "Le fichier envoyé n'est plus sur le serveur : abandonnez cet import, puis "
 "recommencez."
-msgstr "Het verstuurde bestand staat niet meer op de server: breek deze import af en begin opnieuw."
+msgstr ""
+"Het verstuurde bestand staat niet meer op de server: breek deze import af en "
+"begin opnieuw."
 
 #: repertoire/views.py
 #, python-format
@@ -9013,6 +9225,14 @@ msgid "Votre partition reste personnelle : %s"
 msgstr "Uw partituur blijft persoonlijk: %s"
 
 #: repertoire/views.py
+msgid "Sans catégorie"
+msgstr "Zonder categorie"
+
+#: repertoire/views.py
+msgid "Recueil enregistré."
+msgstr "Bundel opgeslagen."
+
+#: repertoire/views.py
 msgid "Cherchez le chant, puis choisissez-le dans la liste."
 msgstr "Zoek het lied en kies het dan in de lijst."
 
@@ -9076,6 +9296,22 @@ msgstr "Zangprogramma ingetrokken, wordt gewijzigd: %s"
 #: repertoire/views.py
 msgid "Programme repassé en brouillon."
 msgstr "Programma weer op concept gezet."
+
+#: repertoire/views.py
+msgid "Un an au plus."
+msgstr "Hoogstens een jaar."
+
+#: repertoire/views.py
+msgid "Choisissez une période plus courte."
+msgstr "Kies een kortere periode."
+
+#: repertoire/views.py
+msgid "Aucun programme à imprimer sur cette période."
+msgstr "Geen programma om af te drukken in deze periode."
+
+#: repertoire/views.py
+msgid "Programmes d'une période en PDF"
+msgstr "Programma's van een periode als PDF"
 
 #: repertoire/views.py
 msgid "Envoi : programme en PDF"
@@ -9217,7 +9453,7 @@ msgstr "Een toegangslink vervangen of intrekken"
 msgid "Notifications"
 msgstr "Meldingen"
 
-#: socle/contexte.py socle/vues_installation.py
+#: socle/contexte.py
 msgid "Organisation"
 msgstr "Organisatie"
 
@@ -9238,17 +9474,12 @@ msgstr "Beheer"
 msgid "Modèles de droits"
 msgstr "Rechtenprofielen"
 
-#: socle/contexte.py socle/templates/socle/reglages.html
-#: socle/templates/socle/sauvegardes.html
-#: socle/templates/socle/sauvegardes_ajouter.html
-#: socle/templates/socle/sauvegardes_etape.html
-#: socle/templates/socle/serveur_email.html
-#: socle/templates/socle/verifications.html
+#: socle/contexte.py socle/templates/socle/reglages_accueil.html
 msgid "Réglages"
 msgstr "Instellingen"
 
 #: socle/contexte.py socle/templates/socle/journal.html
-#: socle/templates/socle/reglages_general.html
+#: socle/templates/socle/reglages_journal.html
 msgid "Journal"
 msgstr "Logboek"
 
@@ -9257,7 +9488,7 @@ msgstr "Logboek"
 msgid "%d essais refusés depuis une même adresse"
 msgstr "%d geweigerde pogingen vanaf eenzelfde adres"
 
-#: socle/debit.py socle/forms.py socle/journal.py
+#: socle/debit.py socle/forms.py socle/journal.py socle/vues_installation.py
 msgid "Sans compte"
 msgstr "Zonder account"
 
@@ -9953,6 +10184,10 @@ msgstr "Bevestiging vragen vóór"
 msgid "Une action décochée s'exécute dès le clic."
 msgstr "Een uitgevinkte actie wordt meteen bij de klik uitgevoerd."
 
+#: socle/forms.py socle/models.py
+msgid "Par prénom"
+msgstr "Op voornaam"
+
 #: socle/forms.py
 msgid "En jours ; 0 : ne jamais effacer."
 msgstr "In dagen; 0: nooit wissen."
@@ -9964,14 +10199,6 @@ msgid ""
 msgstr ""
 "Debuggen: ontvangt in blinde kopie de orgel-e-mails (nooit die van accounts: "
 "codes, links, wachtwoord). Leeg: geen."
-
-#: socle/forms.py socle/models.py
-msgid "Par nom"
-msgstr "Op naam"
-
-#: socle/forms.py socle/models.py
-msgid "Par prénom"
-msgstr "Op voornaam"
 
 #: socle/forms.py
 msgid "Logo"
@@ -9994,9 +10221,35 @@ msgid "Auteurs et cote des chants"
 msgstr "Auteurs en signatuur van de liederen"
 
 #: socle/forms.py
-msgid "Le nom de l'office, la date et le sommaire y sont toujours."
+msgid "Ce qui n'est pas coché disparaît de l'en-tête et du sommaire."
+msgstr "Wat niet is aangevinkt, verdwijnt uit de koptekst en de inhoudstafel."
+
+#: socle/forms.py
+#, python-brace-format
+msgid ""
+"Une ligne par ligne du PDF. Variables : {logo}, {equipe}, {titre}, "
+"{celebration}, {date}, {lieu}, {livret} (recueils cités). Une ligne dont une "
+"variable est vide disparaît. Vide : l'en-tête d'origine."
 msgstr ""
-"De naam van de viering, de datum en de inhoudstafel staan er altijd in."
+"Eén regel per regel van de PDF. Variabelen: {logo}, {equipe}, {titre}, "
+"{celebration}, {date}, {lieu}, {livret} (aangehaalde bundels). Een regel met "
+"een lege variabele verdwijnt. Leeg: de oorspronkelijke koptekst."
+
+#: socle/forms.py
+#, python-brace-format
+msgid ""
+"Une ligne par ligne du PDF. Variables : {logo}, {equipe}, {titre}, {lieu}, "
+"{date}, {livret} (sous-titre du recueil, le nom du livret). Une ligne dont "
+"une variable est vide disparaît. Vide : la page d'origine."
+msgstr ""
+"Eén regel per regel van de PDF. Variabelen: {logo}, {equipe}, {titre}, "
+"{lieu}, {date}, {livret} (ondertitel van de bundel, de naam van het boekje). "
+"Een regel met een lege variabele verdwijnt. Leeg: de oorspronkelijke pagina."
+
+#: socle/forms.py
+#, python-format
+msgid "Variable inconnue ou non permise ici : %s."
+msgstr "Onbekende of hier niet toegestane variabele: %s."
 
 #: socle/forms.py
 msgid "Couleur d'accent"
@@ -10186,11 +10439,6 @@ msgid "Indiquez le libellé du lien."
 msgstr "Geef de omschrijving van de link op."
 
 #: socle/forms.py
-#, python-format
-msgid "Variable inconnue ou non permise ici : %s."
-msgstr "Onbekende of hier niet toegestane variabele: %s."
-
-#: socle/forms.py
 msgid ""
 "PNG, JPEG ou GIF, 2 Mo au plus, 4000 pixels au plus. Elle est réduite à 600 "
 "pixels."
@@ -10233,12 +10481,77 @@ msgid "Identité"
 msgstr "Identiteit"
 
 #: socle/forms.py
-msgid "Général"
-msgstr "Algemeen"
+msgid "Langue et calendrier"
+msgstr "Taal en kalender"
+
+#: socle/forms.py
+msgid "Personnes et confirmations"
+msgstr "Personen en bevestigingen"
 
 #: socle/forms.py
 msgid "E-mails"
 msgstr "E-mails"
+
+#: socle/forms.py
+msgid "Sécurité"
+msgstr "Beveiliging"
+
+#: socle/forms.py
+msgid "Journal et débogage"
+msgstr "Logboek en foutopsporing"
+
+#: socle/forms.py socle/templates/socle/reglages_versions.html
+msgid "Nouvelles versions"
+msgstr "Nieuwe versies"
+
+#: socle/forms.py
+msgid "Nom, logo, icône, menu, page de connexion et couleur."
+msgstr "Naam, logo, pictogram, menu, aanmeldpagina en kleur."
+
+#: socle/forms.py
+msgid ""
+"Langue, fuseau horaire, début de semaine, langues des offices, lectures AELF."
+msgstr ""
+"Taal, tijdzone, begin van de week, talen van de vieringen, AELF-lezingen."
+
+#: socle/forms.py
+msgid "Tri des noms, e-mails à plusieurs, confirmations avant d'agir."
+msgstr ""
+"Sorteren van namen, e-mails aan meerderen, bevestigingen vóór een actie."
+
+#: socle/forms.py
+msgid "Affectations, charge, urgences, rappels et extérieurs."
+msgstr ""
+"Toewijzingen, belasting, dringende gevallen, herinneringen en externen."
+
+#: socle/forms.py
+msgid "Partitions, programmes, PDF et pages de garde."
+msgstr "Partituren, programma's, PDF en titelpagina's."
+
+#: socle/forms.py
+msgid "Réservations, contact et entretien des orgues."
+msgstr "Reserveringen, contact en onderhoud van de orgels."
+
+#: socle/forms.py
+msgid "Mise en page, pied de page et textes des e-mails."
+msgstr "Opmaak, voettekst en teksten van de e-mails."
+
+#: socle/forms.py
+msgid "Durées de conservation, mentions légales, cookies et accords."
+msgstr "Bewaartermijnen, wettelijke vermeldingen, cookies en toestemmingen."
+
+#: socle/forms.py
+msgid "Double authentification."
+msgstr "Tweestapsverificatie."
+
+#: socle/forms.py
+msgid "Niveau et conservation du journal, copie de débogage des e-mails."
+msgstr ""
+"Niveau en bewaring van het logboek, foutopsporingskopie van de e-mails."
+
+#: socle/forms.py
+msgid "Recherche de mises à jour et canal suivi."
+msgstr "Zoeken naar updates en gevolgd kanaal."
 
 #: socle/forms.py socle/vues_installation.py
 msgid "Nom"
@@ -10281,11 +10594,11 @@ msgstr ""
 "Er is minstens één actieve beheerder nodig: stel een andere aan voordat u "
 "deze verwijdert."
 
-#: socle/forms.py socle/journal.py
+#: socle/forms.py socle/journal.py socle/vues_assistant.py
 msgid "oui"
 msgstr "ja"
 
-#: socle/forms.py socle/journal.py
+#: socle/forms.py socle/journal.py socle/vues_assistant.py
 msgid "non"
 msgstr "nee"
 
@@ -10343,18 +10656,26 @@ msgid ""
 "celui de l'autorité, au format PEM. Il s'ajoute aux autorités habituelles, "
 "pour les e-mails seulement. La connexion est alors toujours chiffrée, même "
 "sans identifiant. Vide : aucun."
-msgstr "Alleen als een interne certificeringsinstantie het certificaat van de server heeft afgegeven: plak het certificaat van die instantie, in PEM-formaat. Het komt bovenop de gebruikelijke instanties, alleen voor e-mails. De verbinding is dan altijd versleuteld, ook zonder gebruikersnaam. Leeg: geen."
+msgstr ""
+"Alleen als een interne certificeringsinstantie het certificaat van de server "
+"heeft afgegeven: plak het certificaat van die instantie, in PEM-formaat. Het "
+"komt bovenop de gebruikelijke instanties, alleen voor e-mails. De verbinding "
+"is dan altijd versleuteld, ook zonder gebruikersnaam. Leeg: geen."
 
 #: socle/forms.py
 msgid ""
 "Ce texte contient une clé privée : ne collez que le certificat de l'autorité."
-msgstr "Deze tekst bevat een privésleutel: plak alleen het certificaat van de certificeringsinstantie."
+msgstr ""
+"Deze tekst bevat een privésleutel: plak alleen het certificaat van de "
+"certificeringsinstantie."
 
 #: socle/forms.py
 msgid ""
 "Collez un certificat au format PEM, de « -----BEGIN CERTIFICATE----- » à "
 "« -----END CERTIFICATE----- »."
-msgstr "Plak een certificaat in PEM-formaat, van „-----BEGIN CERTIFICATE-----” tot „-----END CERTIFICATE-----”."
+msgstr ""
+"Plak een certificaat in PEM-formaat, van „-----BEGIN CERTIFICATE-----” tot "
+"„-----END CERTIFICATE-----”."
 
 #: socle/forms.py
 msgid "Le nom du serveur ne contient pas d'espace."
@@ -10870,7 +11191,10 @@ msgid ""
 "Change seulement les versions annoncées et les commandes à copier dans la "
 "vue d'ensemble : rien ne s'installe seul. Bêta et alpha servent aux essais ; "
 "bêta annonce aussi les versions stables, alpha les annonce toutes."
-msgstr "Wijzigt alleen de aangekondigde versies en de te kopiëren opdrachten in het overzicht: niets installeert zich vanzelf. Bèta en alfa zijn voor tests; bèta kondigt ook de stabiele versies aan, alfa kondigt alles aan."
+msgstr ""
+"Wijzigt alleen de aangekondigde versies en de te kopiëren opdrachten in het "
+"overzicht: niets installeert zich vanzelf. Bèta en alfa zijn voor tests; "
+"bèta kondigt ook de stabiele versies aan, alfa kondigt alles aan."
 
 #: socle/models.py
 msgid "double authentification obligatoire pour"
@@ -10905,7 +11229,10 @@ msgid ""
 "consulter l'application avec ses propres droits, après s'être connecté ici, "
 "et le retirer depuis son profil. Éteint : les accès déjà donnés cessent de "
 "fonctionner."
-msgstr "Een beheerder kan dan, na hier te zijn ingelogd, een assistent (ChatGPT, Claude…) toestaan de applicatie met zijn eigen rechten te raadplegen, en hem via zijn profiel weer verwijderen. Uit: al verleende toegang werkt niet meer."
+msgstr ""
+"Een beheerder kan dan, na hier te zijn ingelogd, een assistent (ChatGPT, "
+"Claude…) toestaan de applicatie met zijn eigen rechten te raadplegen, en hem "
+"via zijn profiel weer verwijderen. Uit: al verleende toegang werkt niet meer."
 
 #: socle/models.py
 msgid "autoriser l'écriture par les assistants"
@@ -10915,7 +11242,10 @@ msgstr "schrijven door assistenten toestaan"
 msgid ""
 "Un assistant peut alors aussi créer, modifier et supprimer, dans la limite "
 "des droits du compte. Chaque écriture est inscrite au journal."
-msgstr "Een assistent kan dan ook aanmaken, wijzigen en verwijderen, binnen de grenzen van de rechten van het account. Elke schrijfactie wordt in het logboek vastgelegd."
+msgstr ""
+"Een assistent kan dan ook aanmaken, wijzigen en verwijderen, binnen de "
+"grenzen van de rechten van het account. Elke schrijfactie wordt in het "
+"logboek vastgelegd."
 
 #: socle/models.py
 msgid "mode d'affectation"
@@ -11038,6 +11368,10 @@ msgid "format de la feuille de chants"
 msgstr "formaat van het zangblad"
 
 #: socle/models.py
+msgid "imprimer les paroles sur la feuille de chants"
+msgstr "de liedteksten op het liedblad afdrukken"
+
+#: socle/models.py
 msgid "prévenir l'équipe quand un programme publié repasse en brouillon"
 msgstr ""
 "het team verwittigen wanneer een gepubliceerd programma weer op concept "
@@ -11058,6 +11392,14 @@ msgid ""
 msgstr ""
 "Een lied van een voorbije viering behoudt dan altijd minstens één partituur: "
 "ze kan vervangen worden, maar de laatste wordt niet verwijderd."
+
+#: socle/models.py
+msgid "en-tête des programmes"
+msgstr "koptekst van de programma's"
+
+#: socle/models.py
+msgid "page de garde des recueils personnalisés"
+msgstr "titelpagina van de eigen bundels"
 
 #: socle/models.py
 msgid "utilisateurs : réserver un orgue sans validation"
@@ -11837,6 +12179,18 @@ msgstr ""
 "ze wordt geweigerd. Zet alleen uw eigen back-ups terug."
 
 #: socle/sauvegarde.py
+msgid "Cette sauvegarde ne contient pas la base de l'application."
+msgstr "Deze back-up bevat de databank van de toepassing niet."
+
+#: socle/sauvegarde.py
+msgid ""
+"Cette sauvegarde vient d'une version plus récente de l'application. "
+"Installez d'abord cette version, puis recommencez."
+msgstr ""
+"Deze back-up komt van een nieuwere versie van de toepassing. Installeer "
+"eerst die versie en begin dan opnieuw."
+
+#: socle/sauvegarde.py
 #, python-format
 msgid ""
 "La base est restaurée, mais pas tous les fichiers (%(erreur)s). Les fichiers "
@@ -11848,6 +12202,31 @@ msgstr ""
 "bestanden zijn niet verloren: ze staan in %(anciens)s, of nog op hun plaats "
 "in %(medias)s. Controleer de rechten en de vrije ruimte van deze map en "
 "start daarna dezelfde terugzetting opnieuw."
+
+#: socle/sauvegarde.py
+msgid ""
+"Le dossier des fichiers envoyés n'est pas vide : il vient sans doute d'une "
+"ancienne instance. Pour ne rien perdre, restaurez depuis le serveur : docker "
+"compose run --rm app python manage.py restore"
+msgstr ""
+"De map met verzonden bestanden is niet leeg: ze komt wellicht van een oude "
+"instantie. Om niets te verliezen, herstelt u vanaf de server: docker compose "
+"run --rm app python manage.py restore"
+
+#: socle/sauvegarde.py
+msgid ""
+"La restauration a échoué. Consultez le journal : docker compose logs app"
+msgstr ""
+"Het herstellen is mislukt. Raadpleeg het logboek: docker compose logs app"
+
+#: socle/sauvegarde.py
+#, python-format
+msgid ""
+"La restauration a échoué en cours de route (%s). L'instance est redevenue "
+"neuve : vous pouvez recommencer, ou choisir une autre sauvegarde."
+msgstr ""
+"Het herstellen is halverwege mislukt (%s). De instantie is weer nieuw: u "
+"kunt opnieuw beginnen of een andere back-up kiezen."
 
 #: socle/templates/400.html
 msgid "Demande incorrecte"
@@ -11915,7 +12294,7 @@ msgid "Ce lien a expiré ou a déjà servi. Demandez-en un nouveau."
 msgstr "Deze link is verlopen of al gebruikt. Vraag een nieuwe aan."
 
 #: socle/templates/registration/login.html
-#: socle/templates/socle/reglages_general.html
+#: socle/templates/socle/reglages_securite.html
 msgid "Connexion"
 msgstr "Aanmelden"
 
@@ -12094,6 +12473,27 @@ msgstr "Wijzigingen van de week"
 msgid "Ouvrir mes notifications"
 msgstr "Mijn meldingen openen"
 
+#: socle/templates/socle/_reglages_alertes.html
+msgid ""
+"Débogage : les e-mails d'orgue sont aussi envoyés en copie cachée à une "
+"adresse (Réglages, Journal et débogage)."
+msgstr ""
+"Foutopsporing: de orgel-e-mails worden ook als blinde kopie naar een adres "
+"gestuurd (Instellingen, Logboek en foutopsporing)."
+
+#: socle/templates/socle/_reglages_alertes.html
+msgid ""
+"Données personnelles : aucun effacement automatique n'est activé. Vérifiez "
+"les durées de conservation, en particulier celle des anciens offices (24 "
+"mois proposés)."
+msgstr ""
+"Persoonsgegevens: geen enkel automatisch wissen is geactiveerd. Controleer "
+"de bewaartermijnen, vooral die van oude vieringen (24 maanden voorgesteld)."
+
+#: socle/templates/socle/_reglages_alertes.html
+msgid "Voir les durées"
+msgstr "De termijnen bekijken"
+
 #: socle/templates/socle/_texte_donnees.html
 msgid ""
 "L'organisation qui gère ce site utilise vos informations pour organiser le "
@@ -12157,8 +12557,8 @@ msgid "La recherche de nouvelles versions est désactivée."
 msgstr "Het zoeken naar nieuwe versies is uitgeschakeld."
 
 #: socle/templates/socle/_version.html
-msgid "Réglages généraux"
-msgstr "Algemene instellingen"
+msgid "Réglages des versions"
+msgstr "Instellingen van de versies"
 
 #: socle/templates/socle/_version.html
 msgid "Canal suivi :"
@@ -12277,6 +12677,25 @@ msgstr "waarschijnlijk dubbel"
 msgid "Aucun résultat."
 msgstr "Geen resultaten."
 
+#: socle/templates/socle/assistant.html
+#, python-format
+msgid "Étape %(rang)s sur %(total)s"
+msgstr "Stap %(rang)s van %(total)s"
+
+#: socle/templates/socle/assistant.html
+#: socle/templates/socle/configuration.html
+msgid "Précédent"
+msgstr "Vorige"
+
+#: socle/templates/socle/assistant.html
+#: socle/templates/socle/configuration.html
+msgid "Suivant"
+msgstr "Volgende"
+
+#: socle/templates/socle/assistant.html
+msgid "Passer"
+msgstr "Overslaan"
+
 #: socle/templates/socle/base.html
 msgid "Aller au contenu"
 msgstr "Naar de inhoud"
@@ -12328,6 +12747,10 @@ msgstr "Liturgische kalender: AELF geeft voor sommige dagen iets anders."
 #: socle/templates/socle/base.html
 msgid "Ignorer"
 msgstr "Negeren"
+
+#: socle/templates/socle/base.html
+msgid "Revenir à l'assistant"
+msgstr "Terug naar de assistent"
 
 #: socle/templates/socle/base.html socle/views.py
 msgid "Mentions légales"
@@ -12400,6 +12823,15 @@ msgstr "Snelmenu"
 #: socle/templates/socle/base.html socle/templates/socle/reglages_identite.html
 msgid "Menu"
 msgstr "Menu"
+
+#: socle/templates/socle/configuration.html
+msgid "Configuration"
+msgstr "Configuratie"
+
+#: socle/templates/socle/configuration.html
+#, python-format
+msgid "Office %(n)s"
+msgstr "Viering %(n)s"
 
 #: socle/templates/socle/couleur.html
 msgid "Déjà prise par"
@@ -12651,18 +13083,8 @@ msgid "Cette action n'est pas possible depuis cette adresse."
 msgstr "Deze actie is niet mogelijk vanaf dit adres."
 
 #: socle/templates/socle/installation.html
-#: socle/templates/socle/serveur_email.html
-msgid "Tester la connexion"
-msgstr "De verbinding testen"
-
-#: socle/templates/socle/installation.html
-#: socle/templates/socle/serveur_email.html
-msgid "Envoyer un essai"
-msgstr "Een test versturen"
-
-#: socle/templates/socle/installation.html
-msgid "Terminer"
-msgstr "Voltooien"
+msgid "Installation"
+msgstr "Installatie"
 
 #: socle/templates/socle/journal.html
 msgid "Nom, action, élément…"
@@ -12980,47 +13402,35 @@ msgstr "Wat ik kan doen"
 msgid "Aucun droit particulier : vous voyez les offices où l'on vous attend."
 msgstr "Geen bijzondere rechten: u ziet de vieringen waar u verwacht wordt."
 
-#: socle/templates/socle/reglages.html
-msgid ""
-"Débogage : les e-mails d'orgue sont aussi envoyés en copie cachée à une "
-"adresse (Réglages, Général)."
-msgstr ""
-"Debuggen: de orgel-e-mails worden ook in blinde kopie naar een adres "
-"gestuurd (Instellingen, Algemeen)."
+#: socle/templates/socle/reglages_accueil.html
+msgid "Chercher un réglage"
+msgstr "Een instelling zoeken"
 
-#: socle/templates/socle/reglages.html socle/templates/socle/sauvegardes.html
-#: socle/templates/socle/sauvegardes_ajouter.html
-#: socle/templates/socle/sauvegardes_etape.html
-#: socle/templates/socle/serveur_email.html
-#: socle/templates/socle/verifications.html
-msgid "Rubriques"
-msgstr "Rubrieken"
+#: socle/templates/socle/reglages_accueil.html
+msgid "Chercher"
+msgstr "Zoeken"
 
-#: socle/templates/socle/reglages.html
-msgid ""
-"Données personnelles : aucun effacement automatique n'est activé. Vérifiez "
-"les durées de conservation, en particulier celle des anciens offices (24 "
-"mois proposés)."
-msgstr ""
-"Persoonsgegevens: geen enkel automatisch wissen is geactiveerd. Controleer "
-"de bewaartermijnen, vooral die van oude vieringen (24 maanden voorgesteld)."
+#: socle/templates/socle/reglages_accueil.html
+msgid "Résultats"
+msgstr "Resultaten"
 
-#: socle/templates/socle/reglages.html
-msgid "Voir les durées"
-msgstr "De termijnen bekijken"
+#: socle/templates/socle/reglages_accueil.html
+msgid "Aucun réglage trouvé."
+msgstr "Geen instelling gevonden."
 
 #: socle/templates/socle/reglages_donnees.html
 msgid ""
 "Au-delà, les données sont effacées chaque jour, une fois l'effacement "
 "activé. 0 : ne jamais effacer. Pensez aux anciens offices : allongez la "
 "durée si vous gardez l'historique des personnes affectées. Changer une durée "
-"demande d'activer de nouveau. La durée du journal se règle dans « Général »."
+"demande d'activer de nouveau. La durée du journal se règle dans « Journal et "
+"débogage »."
 msgstr ""
-"Daarna worden de gegevens elke dag gewist, zodra het wissen geactiveerd is. "
-"0: nooit wissen. Denk aan de oude vieringen: verleng de termijn als u de "
-"geschiedenis van de toegewezen personen wilt bewaren. Een termijn wijzigen "
-"vraagt een nieuwe activering. De termijn van het logboek stelt u in bij "
-"‘Algemeen’."
+"Daarna worden de gegevens elke dag gewist, zodra het wissen is geactiveerd. "
+"0: nooit wissen. Denk aan oude vieringen: verleng de termijn als u de "
+"geschiedenis van de toegewezen personen bewaart. Een termijn wijzigen vraagt "
+"om opnieuw te activeren. De termijn van het logboek stelt u in bij ‘Logboek "
+"en foutopsporing’."
 
 #: socle/templates/socle/reglages_donnees.html
 msgid "Information et accord"
@@ -13151,7 +13561,7 @@ msgstr ""
 "Voor alle e-mails, ook die van accounts (toegangslink, wachtwoord vergeten, "
 "verificatiecode, waarschuwing), waarvan de tekst niet gewijzigd kan worden."
 
-#: socle/templates/socle/reglages_emails.html
+#: socle/templates/socle/reglages_emails.html socle/views.py
 msgid "Couleur selon la demande"
 msgstr "Kleur volgens de aanvraag"
 
@@ -13260,38 +13670,6 @@ msgstr "Talen van de vieringen"
 msgid "AELF : lectures et calendrier"
 msgstr "AELF: lezingen en kalender"
 
-#: socle/templates/socle/reglages_general.html
-msgid "Nouvelles versions"
-msgstr "Nieuwe versies"
-
-#: socle/templates/socle/reglages_general.html
-msgid "Écrire à plusieurs personnes"
-msgstr "Aan meerdere personen schrijven"
-
-#: socle/templates/socle/reglages_general.html
-msgid "Débogage"
-msgstr "Debuggen"
-
-#: socle/templates/socle/reglages_general.html
-msgid "Confirmations"
-msgstr "Bevestigingen"
-
-#: socle/templates/socle/reglages_general.html
-msgid "Garder les lignes, en jours"
-msgstr "De regels bewaren, in dagen"
-
-#: socle/templates/socle/reglages_general.html
-msgid "Les plus anciennes s'effacent chaque jour. 0 : jamais."
-msgstr "De oudste worden elke dag gewist. 0: nooit."
-
-#: socle/templates/socle/reglages_general.html
-msgid ""
-"Durée de conservation de chaque niveau. La CNIL recommande de garder un "
-"journal de 6 mois à 1 an."
-msgstr ""
-"Bewaartermijn van elk niveau. De CNIL raadt aan een logboek 6 maanden tot 1 "
-"jaar te bewaren."
-
 #: socle/templates/socle/reglages_identite.html
 msgid "Nom et logo"
 msgstr "Naam en logo"
@@ -13324,6 +13702,26 @@ msgstr "Het logo verwijderen?"
 msgid "Revenir à l'icône par défaut ?"
 msgstr "Terug naar het standaardpictogram?"
 
+#: socle/templates/socle/reglages_journal.html
+msgid "Garder les lignes, en jours"
+msgstr "De regels bewaren, in dagen"
+
+#: socle/templates/socle/reglages_journal.html
+msgid "Les plus anciennes s'effacent chaque jour. 0 : jamais."
+msgstr "De oudste worden elke dag gewist. 0: nooit."
+
+#: socle/templates/socle/reglages_journal.html
+msgid ""
+"Durée de conservation de chaque niveau. La CNIL recommande de garder un "
+"journal de 6 mois à 1 an."
+msgstr ""
+"Bewaartermijn van elk niveau. De CNIL raadt aan een logboek 6 maanden tot 1 "
+"jaar te bewaren."
+
+#: socle/templates/socle/reglages_journal.html
+msgid "Débogage"
+msgstr "Debuggen"
+
 #: socle/templates/socle/reglages_orgues.html
 msgid "Réservations"
 msgstr "Reserveringen"
@@ -13335,6 +13733,18 @@ msgstr "Gebruik aangeboden in het formulier"
 #: socle/templates/socle/reglages_orgues.html
 msgid "Orgue occupé autour d'un office"
 msgstr "Orgel bezet rond een viering"
+
+#: socle/templates/socle/reglages_personnes.html
+msgid "Noms"
+msgstr "Namen"
+
+#: socle/templates/socle/reglages_personnes.html
+msgid "Écrire à plusieurs personnes"
+msgstr "Aan meerdere personen schrijven"
+
+#: socle/templates/socle/reglages_personnes.html
+msgid "Confirmations"
+msgstr "Bevestigingen"
 
 #: socle/templates/socle/reglages_planning.html
 msgid "Charge"
@@ -13374,6 +13784,14 @@ msgstr "Programma's"
 #: socle/templates/socle/reglages_repertoire.html
 msgid "Page de garde des programmes"
 msgstr "Voorblad van de programma's"
+
+#: socle/templates/socle/reglages_repertoire.html
+msgid "En-tête des programmes (PDF)"
+msgstr "Koptekst van de programma's (PDF)"
+
+#: socle/templates/socle/reglages_repertoire.html
+msgid "Page de garde des recueils personnalisés (PDF)"
+msgstr "Titelpagina van de eigen bundels (PDF)"
 
 #: socle/templates/socle/sauvegardes.html
 #: socle/templates/socle/sauvegardes_ajouter.html
@@ -13677,7 +14095,6 @@ msgid "Choisir un autre dossier"
 msgstr "Een andere map kiezen"
 
 #: socle/templates/socle/serveur_email.html socle/views.py
-#: socle/vues_installation.py
 msgid "Serveur d'e-mails"
 msgstr "E-mailserver"
 
@@ -13694,6 +14111,14 @@ msgstr ""
 #: socle/templates/socle/serveur_email.html
 msgid "Le mot de passe enregistré est illisible : ressaisissez-le."
 msgstr "Het opgeslagen wachtwoord is onleesbaar: voer het opnieuw in."
+
+#: socle/templates/socle/serveur_email.html
+msgid "Tester la connexion"
+msgstr "De verbinding testen"
+
+#: socle/templates/socle/serveur_email.html
+msgid "Envoyer un essai"
+msgstr "Een test versturen"
 
 #: socle/templates/socle/supprimer.html
 #, python-format
@@ -14162,14 +14587,20 @@ msgid ""
 "revenir à une version plus ancienne. Gardez-la en attendant qu'elle devienne "
 "stable : la prochaine version de ce canal sera annoncée dans la vue "
 "d'ensemble."
-msgstr "De geïnstalleerde versie (%s) is minder stabiel dan dit kanaal, en u kunt niet terug naar een oudere versie. Houd ze tot ze stabiel wordt: de volgende versie van dit kanaal wordt in het overzicht aangekondigd."
+msgstr ""
+"De geïnstalleerde versie (%s) is minder stabiel dan dit kanaal, en u kunt "
+"niet terug naar een oudere versie. Houd ze tot ze stabiel wordt: de volgende "
+"versie van dit kanaal wordt in het overzicht aangekondigd."
 
 #: socle/versions.py
 msgid ""
 "Ce canal annonce des versions d'essai, non stables : elles peuvent contenir "
 "des erreurs ou abîmer des données. Faites une sauvegarde avant chaque mise à "
 "jour ; on ne peut pas revenir ensuite à une version plus ancienne."
-msgstr "Dit kanaal kondigt testversies aan die niet stabiel zijn: ze kunnen fouten bevatten of gegevens beschadigen. Maak vóór elke update een back-up; daarna kunt u niet terug naar een oudere versie."
+msgstr ""
+"Dit kanaal kondigt testversies aan die niet stabiel zijn: ze kunnen fouten "
+"bevatten of gegevens beschadigen. Maak vóór elke update een back-up; daarna "
+"kunt u niet terug naar een oudere versie."
 
 #: socle/views.py
 #, python-format
@@ -14223,6 +14654,10 @@ msgid ""
 msgstr ""
 "Toestemming ingetrokken. Ze wordt opnieuw gevraagd als de organisatie dat "
 "vereist; neem contact met haar op om uw gegevens te wissen."
+
+#: socle/views.py socle/vues_double_auth.py socle/vues_sauvegarde.py
+msgid "Continuer"
+msgstr "Doorgaan"
 
 #: socle/views.py
 msgid "Cette personne a des droits que vous n'avez pas."
@@ -14367,8 +14802,32 @@ msgid "Niveau"
 msgstr "Niveau"
 
 #: socle/views.py
-msgid "Fonctionnalités expérimentales"
-msgstr "Experimentele functies"
+msgid "Assistant de configuration"
+msgstr "Configuratie-assistent"
+
+#: socle/views.py
+msgid "Régler l'application en répondant à des questions sur vos habitudes."
+msgstr "De toepassing instellen door vragen over uw gewoonten te beantwoorden."
+
+#: socle/views.py
+msgid "Avertissements de sécurité, versions et essai des envois."
+msgstr "Beveiligingswaarschuwingen, versies en verzendtest."
+
+#: socle/views.py
+msgid "Hôte, expéditeur, essai de connexion et d'envoi."
+msgstr "Host, afzender, test van verbinding en verzending."
+
+#: socle/views.py
+msgid "Emplacements, fréquence, phrase secrète et restauration."
+msgstr "Locaties, frequentie, wachtwoordzin en herstel."
+
+#: socle/views.py
+msgid "Connecteur pour assistants (MCP)."
+msgstr "Connector voor assistenten (MCP)."
+
+#: socle/views.py
+msgid "Lien du pied de page"
+msgstr "Link in de voettekst"
 
 #: socle/views.py
 msgid "Seul un administrateur peut changer ce réglage."
@@ -14466,6 +14925,305 @@ msgstr "Account nr. %d"
 #, python-format
 msgid "Extérieur n° %d"
 msgstr "Externe nr. %d"
+
+#: socle/vues_assistant.py
+msgid "Comment vous présentez-vous ?"
+msgstr "Hoe stelt u zich voor?"
+
+#: socle/vues_assistant.py
+msgid "Ces noms s'affichent en haut des pages et dans les e-mails."
+msgstr "Deze namen verschijnen bovenaan de pagina's en in de e-mails."
+
+#: socle/vues_assistant.py
+msgid "Nom de la paroisse ou de l'organisation"
+msgstr "Naam van de parochie of organisatie"
+
+#: socle/vues_assistant.py
+msgid "Nom de l'équipe (facultatif)"
+msgstr "Naam van het team (optioneel)"
+
+#: socle/vues_assistant.py
+msgid "Avez-vous un logo ?"
+msgstr "Hebt u een logo?"
+
+#: socle/vues_assistant.py
+msgid "Quelle couleur vous ressemble ?"
+msgstr "Welke kleur past bij u?"
+
+#: socle/vues_assistant.py
+msgid "Colorer aussi le menu"
+msgstr "Ook het menu kleuren"
+
+#: socle/vues_assistant.py
+msgid "Comment les personnes sont-elles choisies pour un office ?"
+msgstr "Hoe worden personen voor een viering gekozen?"
+
+#: socle/vues_assistant.py
+msgid "Chez vous, une personne est"
+msgstr "Bij u is een persoon"
+
+#: socle/vues_assistant.py
+msgid "Jusqu'où peut-on solliciter une même personne ?"
+msgstr "Hoe vaak mag dezelfde persoon gevraagd worden?"
+
+#: socle/vues_assistant.py
+msgid "Zéro : pas de limite."
+msgstr "Nul: geen limiet."
+
+#: socle/vues_assistant.py
+msgid "Quand faut-il vous alerter et rappeler les choses ?"
+msgstr "Wanneer moet u gewaarschuwd en herinnerd worden?"
+
+#: socle/vues_assistant.py
+msgid "Faites-vous appel à des personnes extérieures, sans compte ?"
+msgstr "Doet u een beroep op externe personen, zonder account?"
+
+#: socle/vues_assistant.py
+msgid "Des mineurs participent-ils aux offices ?"
+msgstr "Nemen minderjarigen deel aan de vieringen?"
+
+#: socle/vues_assistant.py
+msgid "Comment préparez-vous les chants ?"
+msgstr "Hoe bereidt u de liederen voor?"
+
+#: socle/vues_assistant.py
+msgid "Comment se réservent vos orgues ?"
+msgstr "Hoe worden uw orgels gereserveerd?"
+
+#: socle/vues_assistant.py
+msgid "Sans orgue, passez cette question."
+msgstr "Zonder orgel slaat u deze vraag over."
+
+#: socle/vues_assistant.py
+msgid "Quel calendrier liturgique suivez-vous ?"
+msgstr "Welke liturgische kalender volgt u?"
+
+#: socle/vues_assistant.py
+msgid "Qui répond aux questions sur les données personnelles ?"
+msgstr "Wie beantwoordt vragen over persoonsgegevens?"
+
+#: socle/vues_assistant.py
+msgid "Combien de temps gardez-vous les données ?"
+msgstr "Hoe lang bewaart u de gegevens?"
+
+#: socle/vues_assistant.py
+msgid ""
+"Rien n'est effacé automatiquement avant que vous l'ayez validé dans "
+"Réglages › Données personnelles."
+msgstr ""
+"Niets wordt automatisch gewist voordat u dit hebt bevestigd in "
+"Instellingen › Persoonsgegevens."
+
+#: socle/vues_assistant.py
+msgid "Que doivent dire vos mentions légales ?"
+msgstr "Wat moeten uw wettelijke vermeldingen zeggen?"
+
+#: socle/vues_assistant.py
+msgid "Vide : texte par défaut."
+msgstr "Leeg: standaardtekst."
+
+#: socle/vues_assistant.py
+msgid "Comment partent vos e-mails ?"
+msgstr "Hoe worden uw e-mails verzonden?"
+
+#: socle/vues_assistant.py
+msgid ""
+"Le serveur d'envoi se règle et s'essaie sur sa page, où l'enregistrement est "
+"immédiat. Sans lui, aucun e-mail ne part."
+msgstr ""
+"De verzendserver wordt ingesteld en getest op zijn eigen pagina, waar direct "
+"wordt opgeslagen. Zonder die server vertrekt er geen e-mail."
+
+#: socle/vues_assistant.py
+msgid "Régler le serveur d'e-mails"
+msgstr "De e-mailserver instellen"
+
+#: socle/vues_assistant.py
+msgid "Où garder les sauvegardes ?"
+msgstr "Waar moeten de back-ups bewaard worden?"
+
+#: socle/vues_assistant.py
+msgid "Elles se règlent sur leur page, où l'enregistrement est immédiat."
+msgstr "Ze worden op hun eigen pagina ingesteld, waar direct wordt opgeslagen."
+
+#: socle/vues_assistant.py
+msgid "Régler les sauvegardes"
+msgstr "De back-ups instellen"
+
+#: socle/vues_assistant.py
+msgid "À ajouter, un par ligne"
+msgstr "Toe te voegen, één per regel"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Déjà enregistré : %s"
+msgstr "Al opgeslagen: %s"
+
+#: socle/vues_assistant.py
+msgid "Deux noms sont identiques."
+msgstr "Twee namen zijn gelijk."
+
+#: socle/vues_assistant.py
+msgid "Ce nom est déjà porté par un autre."
+msgstr "Deze naam is al in gebruik."
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Nom trop long : %s"
+msgstr "Naam te lang: %s"
+
+#: socle/vues_assistant.py
+msgid "Quel office ? (messe, vêpres…)"
+msgstr "Welke viering? (mis, vespers…)"
+
+#: socle/vues_assistant.py
+msgid "Préparer aussi le planning"
+msgstr "Ook de planning voorbereiden"
+
+#: socle/vues_assistant.py
+msgid "Non"
+msgstr "Nee"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "%d semaines, en brouillon"
+msgstr "%d weken, als concept"
+
+#: socle/vues_assistant.py
+msgid "vide"
+msgstr "leeg"
+
+#: socle/vues_assistant.py
+msgid "Poste"
+msgstr "Taak"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "%(genre)s à ajouter : %(nom)s"
+msgstr "%(genre)s toe te voegen: %(nom)s"
+
+#: socle/vues_assistant.py
+msgid "Importer le calendrier liturgique"
+msgstr "De liturgische kalender importeren"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Lieu introuvable : %s. Revenez à la question sur les offices."
+msgstr "Locatie niet gevonden: %s. Ga terug naar de vraag over de vieringen."
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Type d'office à ajouter : %s"
+msgstr "Toe te voegen soort viering: %s"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Lieu habituel de « %(office)s » : %(lieu)s"
+msgstr "Gebruikelijke locatie van ‘%(office)s’: %(lieu)s"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid "Personnes pour « %(office)s » : %(detail)s"
+msgstr "Personen voor ‘%(office)s’: %(detail)s"
+
+#: socle/vues_assistant.py
+#, python-format
+msgid ""
+"%(office)s le %(jour)s à %(heure)s : %(n)d semaines en brouillon (les "
+"offices déjà là ne sont pas doublés)"
+msgstr ""
+"%(office)s op %(jour)s om %(heure)s: %(n)d weken als concept (bestaande "
+"vieringen worden niet verdubbeld)"
+
+#: socle/vues_assistant.py
+msgid ""
+"Quelques questions sur vos habitudes. Chacune peut être passée. Rien n'est "
+"enregistré avant le récapitulatif, et rien n'est jamais supprimé."
+msgstr ""
+"Enkele vragen over uw gewoonten. Elke vraag kan worden overgeslagen. Er "
+"wordt niets opgeslagen vóór het overzicht, en er wordt nooit iets verwijderd."
+
+#: socle/vues_assistant.py
+msgid "Configurons votre application"
+msgstr "Laten we uw toepassing instellen"
+
+#: socle/vues_assistant.py
+msgid "Commencer"
+msgstr "Beginnen"
+
+#: socle/vues_assistant.py
+msgid "Où se tiennent vos offices ?"
+msgstr "Waar vinden uw vieringen plaats?"
+
+#: socle/vues_assistant.py
+msgid "Une ligne par église ou chapelle."
+msgstr "Eén regel per kerk of kapel."
+
+#: socle/vues_assistant.py
+msgid "De qui avez-vous besoin aux offices ?"
+msgstr "Wie hebt u nodig bij de vieringen?"
+
+#: socle/vues_assistant.py
+msgid "Un poste par ligne : chantre, organiste, animateur…"
+msgstr "Eén taak per regel: cantor, organist, voorzanger…"
+
+#: socle/vues_assistant.py
+msgid ""
+"Une ligne par office qui revient chaque semaine. Sans planning préparé, "
+"seuls les types d'office sont créés. Modifier une ligne n'efface aucun "
+"office existant."
+msgstr ""
+"Eén regel per viering die elke week terugkomt. Zonder voorbereide planning "
+"worden alleen de soorten vieringen aangemaakt. Een regel wijzigen wist geen "
+"bestaande viering."
+
+#: socle/vues_assistant.py
+msgid "Quels sont vos offices habituels ?"
+msgstr "Wat zijn uw gebruikelijke vieringen?"
+
+#: socle/vues_assistant.py
+msgid "Combien de personnes faut-il à chaque office ?"
+msgstr "Hoeveel personen zijn er per viering nodig?"
+
+#: socle/vues_assistant.py
+msgid "Ajoutez d'abord des offices et des postes, ou passez cette question."
+msgstr "Voeg eerst vieringen en taken toe, of sla deze vraag over."
+
+#: socle/vues_assistant.py
+msgid "Importer le calendrier à la fin"
+msgstr "De kalender op het einde importeren"
+
+#: socle/vues_assistant.py
+msgid "Mise en forme Markdown."
+msgstr "Markdown-opmaak."
+
+#: socle/vues_assistant.py
+msgid "Un nouveau logo est choisi. Envoyez-en un autre pour le remplacer."
+msgstr "Er is een nieuw logo gekozen. Stuur een ander om het te vervangen."
+
+#: socle/vues_assistant.py
+msgid "Assistant de configuration appliqué"
+msgstr "Configuratie-assistent toegepast"
+
+#: socle/vues_assistant.py socle/vues_installation.py
+msgid "Instance"
+msgstr "Instantie"
+
+#: socle/vues_assistant.py
+msgid "Changements appliqués."
+msgstr "Wijzigingen toegepast."
+
+#: socle/vues_assistant.py
+msgid "Voici ce qui va changer"
+msgstr "Dit gaat er veranderen"
+
+#: socle/vues_assistant.py
+msgid "Rien ne change."
+msgstr "Er verandert niets."
+
+#: socle/vues_assistant.py
+msgid "Appliquer"
+msgstr "Toepassen"
 
 #: socle/vues_double_auth.py
 msgid "Votre mot de passe de connexion (pour confirmer)"
@@ -14665,7 +15423,10 @@ msgid ""
 "le certificat du serveur est refusé (autorité inconnue, date dépassée ou "
 "autre nom de serveur) : si une autorité interne l'a émis, ajoutez le "
 "certificat de cette autorité"
-msgstr "het certificaat van de server wordt geweigerd (onbekende instantie, verlopen datum of andere servernaam): als een interne instantie het heeft afgegeven, voeg dan het certificaat van die instantie toe"
+msgstr ""
+"het certificaat van de server wordt geweigerd (onbekende instantie, verlopen "
+"datum of andere servernaam): als een interne instantie het heeft afgegeven, "
+"voeg dan het certificaat van die instantie toe"
 
 #: socle/vues_email.py
 msgid "échec du chiffrement : essayez le port 587, ou 465"
@@ -14713,6 +15474,34 @@ msgid "Serveur retiré : aucun e-mail ne part."
 msgstr "Server verwijderd: er wordt geen e-mail verstuurd."
 
 #: socle/vues_installation.py
+msgid ""
+"Ce fichier est trop gros pour être envoyé par le navigateur. Copiez-le sur "
+"le serveur, puis utilisez la commande de restauration."
+msgstr ""
+"Dit bestand is te groot om via de browser te verzenden. Kopieer het naar de "
+"server en gebruik de herstelopdracht."
+
+#: socle/vues_installation.py
+msgid ""
+"Il n'y a pas assez de place sur le serveur pour restaurer cette sauvegarde. "
+"Libérez-en, puis recommencez."
+msgstr ""
+"Er is niet genoeg ruimte op de server om deze back-up te herstellen. Maak "
+"ruimte vrij en begin opnieuw."
+
+#: socle/vues_installation.py
+msgid "Fichier refusé"
+msgstr "Bestand geweigerd"
+
+#: socle/vues_installation.py
+msgid "Rechargez la page dans un instant."
+msgstr "Laad de pagina zo dadelijk opnieuw."
+
+#: socle/vues_installation.py
+msgid "Restauration en cours"
+msgstr "Herstellen bezig"
+
+#: socle/vues_installation.py
 msgid "Jeton d'installation"
 msgstr "Installatietoken"
 
@@ -14725,6 +15514,10 @@ msgstr ""
 "app), of de variabele JETON_INSTALLATION van het .env-bestand."
 
 #: socle/vues_installation.py
+msgid "Jeton incorrect."
+msgstr "Onjuist token."
+
+#: socle/vues_installation.py
 msgid "Mot de passe"
 msgstr "Wachtwoord"
 
@@ -14733,54 +15526,179 @@ msgid "Confirmation du mot de passe"
 msgstr "Bevestiging van het wachtwoord"
 
 #: socle/vues_installation.py
-msgid "Jeton incorrect."
-msgstr "Onjuist token."
-
-#: socle/vues_installation.py
 msgid "Les deux mots de passe diffèrent."
 msgstr "De twee wachtwoorden verschillen."
 
 #: socle/vues_installation.py
-msgid "Compte administrateur"
-msgstr "Beheerdersaccount"
+msgid "Fichier de sauvegarde"
+msgstr "Back-upbestand"
 
 #: socle/vues_installation.py
-msgid "Installation terminée"
-msgstr "Installatie voltooid"
+msgid ""
+"« NOM » dépasse MAX Mo. Copiez-le sur le serveur, puis utilisez la commande "
+"de restauration."
+msgstr ""
+"‘NOM’ is groter dan MAX MB. Kopieer het naar de server en gebruik de "
+"herstelopdracht."
+
+#: socle/vues_installation.py
+msgid ""
+"Un fichier « lmp-….sauvegarde ». Ne restaurez que vos propres sauvegardes."
+msgstr "Een bestand ‘lmp-….sauvegarde’. Herstel alleen uw eigen back-ups."
+
+#: socle/vues_installation.py
+msgid "Phrase secrète des sauvegardes"
+msgstr "Wachtwoordzin van de back-ups"
+
+#: socle/vues_installation.py
+msgid "Celle notée hors du serveur quand les sauvegardes ont été réglées."
+msgstr ""
+"Die u buiten de server hebt genoteerd toen de back-ups werden ingesteld."
+
+#: socle/vues_installation.py
+msgid "Bienvenue"
+msgstr "Welkom"
+
+#: socle/vues_installation.py
+msgid "Que voulez-vous faire ?"
+msgstr "Wat wilt u doen?"
+
+#: socle/vues_installation.py
+msgid "Nouvelle installation"
+msgstr "Nieuwe installatie"
+
+#: socle/vues_installation.py
+msgid "Créer le compte administrateur, puis nommer votre organisation."
+msgstr ""
+"Het beheerdersaccount aanmaken en daarna uw organisatie een naam geven."
+
+#: socle/vues_installation.py
+msgid "Restaurer une sauvegarde"
+msgstr "Een back-up herstellen"
+
+#: socle/vues_installation.py
+msgid "Retrouver une instance existante, avec ses comptes et ses fichiers."
+msgstr "Een bestaande instantie terughalen, met haar accounts en bestanden."
+
+#: socle/vues_installation.py
+msgid "Il prouve que vous avez accès au serveur. Ne le partagez jamais."
+msgstr "Het bewijst dat u toegang hebt tot de server. Deel het nooit."
+
+#: socle/vues_installation.py
+msgid "Quel est le jeton d'installation ?"
+msgstr "Wat is het installatietoken?"
+
+#: socle/vues_installation.py
+msgid "Sauvegarde restaurée par l'assistant d'installation"
+msgstr "Back-up hersteld door de installatie-assistent"
+
+#: socle/vues_installation.py
+msgid ""
+"Sauvegarde restaurée. Connectez-vous avec un compte de cette sauvegarde. Les "
+"envois de sauvegardes sont suspendus : un administrateur les reprend dans "
+"Réglages › Sauvegardes. Les effacements et anonymisations faits à la main "
+"après la date de la sauvegarde sont à refaire."
+msgstr ""
+"Back-up hersteld. Meld u aan met een account uit deze back-up. Het verzenden "
+"van back-ups is opgeschort: een beheerder hervat het in Instellingen › Back-"
+"ups. Wissingen en anonimiseringen die na de datum van de back-up handmatig "
+"zijn gedaan, moeten opnieuw gebeuren."
+
+#: socle/vues_installation.py
+msgid ""
+"Les comptes, les réglages et les fichiers de la sauvegarde remplaceront "
+"cette instance vide. Cela peut prendre plusieurs minutes. Gardez la "
+"CLE_SECRETE de l'ancien fichier .env : sans elle, les mots de passe des "
+"services et la double authentification par application sont perdus."
+msgstr ""
+"De accounts, instellingen en bestanden van de back-up vervangen deze lege "
+"instantie. Dit kan enkele minuten duren. Bewaar de CLE_SECRETE van het "
+"oude .env-bestand: zonder die sleutel gaan de wachtwoorden van de diensten "
+"en de tweestapsverificatie via een app verloren."
+
+#: socle/vues_installation.py
+msgid "Quelle sauvegarde restaurer ?"
+msgstr "Welke back-up wilt u herstellen?"
+
+#: socle/vues_installation.py
+msgid "Restaurer"
+msgstr "Herstellen"
+
+#: socle/vues_installation.py
+msgid "Comment vous appelez-vous ?"
+msgstr "Hoe heet u?"
+
+#: socle/vues_installation.py
+msgid "Votre compte sera administrateur : il aura tous les droits."
+msgstr "Uw account wordt een beheerdersaccount: het krijgt alle rechten."
+
+#: socle/vues_installation.py
+msgid "Quelle est votre adresse e-mail ?"
+msgstr "Wat is uw e-mailadres?"
+
+#: socle/vues_installation.py
+msgid "Elle servira à vous connecter."
+msgstr "Daarmee meldt u zich aan."
 
 #: socle/vues_installation.py
 msgid "Compte administrateur créé par l'assistant d'installation"
 msgstr "Beheerdersaccount aangemaakt door de installatiewizard"
 
 #: socle/vues_installation.py
-msgid ""
-"Bienvenue. Saisissez le jeton d'installation, puis créez le compte "
-"administrateur : il aura tous les droits."
-msgstr ""
-"Welkom. Voer het installatietoken in en maak daarna het beheerdersaccount "
-"aan: het krijgt alle rechten."
+msgid "Quel mot de passe voulez-vous ?"
+msgstr "Welk wachtwoord wilt u?"
 
 #: socle/vues_installation.py
-msgid ""
-"Le nom de l'organisation s'affiche en haut des pages et dans les e-mails."
-msgstr ""
-"De naam van de organisatie staat bovenaan de pagina's en in de e-mails."
+msgid "Le compte administrateur sera créé à cette étape."
+msgstr "Het beheerdersaccount wordt in deze stap aangemaakt."
 
 #: socle/vues_installation.py
-msgid ""
-"Facultatif : sans serveur, aucun e-mail ne part. Un essai enregistre la "
-"saisie, mot de passe compris, même s'il échoue : corrigez-la alors, ou videz "
-"le champ Serveur puis cliquez sur « Continuer » (« Plus tard » n'enregistre "
-"rien). Tout se règle aussi plus tard dans Réglages › Serveur d'e-mails."
-msgstr ""
-"Optioneel: zonder server wordt er geen e-mail verstuurd. Een test slaat de "
-"invoer op, ook het wachtwoord, zelfs als hij mislukt: corrigeer ze dan, of "
-"maak het veld Server leeg en klik op ‘Doorgaan’ (‘Later’ slaat niets op). "
-"Alles kan later ook ingesteld worden in Instellingen › E-mailserver."
+msgid "Créer le compte"
+msgstr "Het account aanmaken"
+
+#: socle/vues_installation.py
+msgid "Comment s'appelle votre organisation ?"
+msgstr "Hoe heet uw organisatie?"
+
+#: socle/vues_installation.py
+msgid "Ce nom s'affiche en haut des pages et dans les e-mails."
+msgstr "Deze naam verschijnt bovenaan de pagina's en in de e-mails."
+
+#: socle/vues_installation.py
+msgid "Dans quelle langue afficher l'application ?"
+msgstr "In welke taal moet de toepassing worden weergegeven?"
+
+#: socle/vues_installation.py
+msgid "Quel est votre fuseau horaire ?"
+msgstr "Wat is uw tijdzone?"
 
 #: socle/vues_installation.py
 msgid "Votre instance est prête."
 msgstr "Uw installatie is klaar."
+
+#: socle/vues_installation.py
+msgid ""
+"Il reste à la configurer : serveur d'e-mails, sauvegardes, calendrier "
+"liturgique, lieux et offices."
+msgstr ""
+"Nog in te stellen: e-mailserver, back-ups, liturgische kalender, locaties en "
+"vieringen."
+
+#: socle/vues_installation.py
+msgid "Configurer l'instance"
+msgstr "De instantie instellen"
+
+#: socle/vues_installation.py
+msgid "Répondre à quelques questions sur vos habitudes."
+msgstr "Enkele vragen over uw gewoonten beantwoorden."
+
+#: socle/vues_installation.py
+msgid "Plus tard"
+msgstr "Later"
+
+#: socle/vues_installation.py
+msgid "Aller à l'accueil. L'assistant reste dans les réglages."
+msgstr "Naar de startpagina. De assistent blijft in de instellingen."
 
 #: socle/vues_sauvegarde.py
 msgid ""
@@ -15151,13 +16069,17 @@ msgstr ""
 msgid ""
 "Votre espace Dropbox. Créez d'abord votre propre application Dropbox, "
 "gratuitement : {} donne les étapes. Aucun mot de passe Dropbox à saisir ici."
-msgstr "Uw Dropbox-ruimte. Maak eerst gratis uw eigen Dropbox-applicatie aan: {} geeft de stappen. U hoeft hier geen Dropbox-wachtwoord in te voeren."
+msgstr ""
+"Uw Dropbox-ruimte. Maak eerst gratis uw eigen Dropbox-applicatie aan: {} "
+"geeft de stappen. U hoeft hier geen Dropbox-wachtwoord in te voeren."
 
 #: socle/vues_sauvegarde.py
 msgid ""
 "Votre espace Google Drive. Créez d'abord votre propre application Google, "
 "gratuitement : {} donne les étapes. Aucun mot de passe Google à saisir ici."
-msgstr "Uw Google Drive-ruimte. Maak eerst gratis uw eigen Google-applicatie aan: {} geeft de stappen. U hoeft hier geen Google-wachtwoord in te voeren."
+msgstr ""
+"Uw Google Drive-ruimte. Maak eerst gratis uw eigen Google-applicatie aan: {} "
+"geeft de stappen. U hoeft hier geen Google-wachtwoord in te voeren."
 
 #: socle/vues_sauvegarde.py
 msgid "la documentation"
@@ -15286,7 +16208,10 @@ msgid ""
 "Google n'a pas donné l'accès, rien n'a été enregistré. Pour réessayer, "
 "cliquez sur « Se connecter avec Google » et acceptez. Si Google bloque "
 "l'accès, vérifiez votre application dans la console Google ({})."
-msgstr "Google heeft geen toegang verleend, er is niets opgeslagen. Om het opnieuw te proberen, klikt u op „Verbinden met Google” en accepteert u. Als Google de toegang blokkeert, controleer dan uw applicatie in de Google-console ({})."
+msgstr ""
+"Google heeft geen toegang verleend, er is niets opgeslagen. Om het opnieuw "
+"te proberen, klikt u op „Verbinden met Google” en accepteert u. Als Google "
+"de toegang blokkeert, controleer dan uw applicatie in de Google-console ({})."
 
 #: socle/vues_sauvegarde.py
 msgid "voir la documentation"
