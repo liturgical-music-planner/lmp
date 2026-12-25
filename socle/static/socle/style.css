@@ -809,3 +809,33 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .assistant .choix .carte { display: grid; gap: .2rem; }
 .assistant .choix .carte:hover { border-color: var(--lien); }
 .assistant .choix span { color: var(--doux); }
+
+/* Écran « Attribution des rôles » : une ligne par office, une colonne par rôle ; une carte par office sur téléphone. */
+.attribution-suivi { display: contents; }
+.attribution-periode { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; margin-block-end: .8rem; }
+.attribution-periode label { font-weight: 600; }
+.attribution-cadre { overflow-x: auto; margin-block: .8rem; border: 1px solid var(--trait); border-radius: 1rem; background: var(--carte); box-shadow: var(--ombre); }
+.attribution :is(th, td) { padding: .5rem .6rem; vertical-align: middle; }
+.attribution thead th { background: var(--creux); color: var(--encre); font-weight: 650; }
+.attribution tbody th { position: sticky; inset-inline-start: 0; z-index: 1; min-inline-size: 14rem; padding-inline-start: 1rem; background: var(--carte); font-weight: 400; }
+.attribution thead th:first-child { padding-inline-start: 1rem; }
+.attribution tbody tr:last-child > * { border-block-end: 0; }
+.attribution tbody th a { color: var(--encre); }
+.attribution tbody th a > span { display: block; color: var(--doux); font-size: .875rem; }
+.attribution tbody th small { display: block; color: var(--doux); }
+.attribution td .p { display: flex; min-inline-size: 8.5rem; min-block-size: 2.2rem; }
+.attribution td .p + .p { margin-block-start: .3rem; }
+.attribution td .p.vide { border: 1px dashed var(--alerte); background: var(--alerte-fond); color: var(--alerte); }
+.attribution td .p:hover { box-shadow: 0 0 0 2px color-mix(in oklab, var(--encre) 35%, transparent); }
+@media (max-width: 47.99rem) {
+  .attribution-cadre { border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .attribution, .attribution tbody, .attribution tr, .attribution :is(th, td) { display: block; }
+  .attribution thead { display: none; }
+  .attribution tr { margin-block-end: .8rem; padding: .4rem .3rem .6rem; border: 1px solid var(--trait); border-radius: 1rem; background: var(--carte); }
+  .attribution tbody th { position: static; }
+  .attribution tbody :is(th, td) { border: 0; }
+  .attribution tbody td { display: grid; grid-template-columns: 8rem 1fr; gap: .3rem .5rem; align-items: center; padding: .2rem .7rem; }
+  .attribution tbody td::before { content: attr(data-f); grid-column: 1; color: var(--doux); }
+  .attribution td > .p { grid-column: 2; min-block-size: var(--cible); margin: 0; }
+  .attribution td:not(:has(.p)) { display: none; }
+}

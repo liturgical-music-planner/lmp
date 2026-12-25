@@ -1,0 +1,24 @@
+{% extends "socle/base.html" %}{% load i18n static socle %}
+{% block titre %}{% translate "Attribution des rôles" %}{% endblock %}
+{% block h1 %}{% translate "Attribution des rôles" %}{% endblock %}
+{% block actions %}
+<div class="groupe" role="group" aria-label="{% translate 'Vue' %}"><a class="b" href="{{ request.get_full_path }}" aria-current="page">{% translate "Grille" %}</a><button type="button" class="b" disabled>{% translate "Par personne" %}</button></div>
+<div id="a-pourvoir" class="attribution-suivi">{% if a_pourvoir %}<button type="button" class="b al" data-qui="vide" aria-pressed="false">{% blocktranslate count n=a_pourvoir %}{{ n }} poste à pourvoir{% plural %}{{ n }} postes à pourvoir{% endblocktranslate %}</button>{% endif %}
+<form method="post" action="{% url 'attribution_prevenir' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="b plein"{% if a_prevenir %} aria-describedby="attribution-qui"{% else %} disabled{% endif %}>{% blocktranslate with n=a_prevenir|length %}Prévenir ({{ n }}){% endblocktranslate %}</button></form></div>
+{% endblock %}
+{% block contenu %}
+<form class="carte attribution-periode" method="get">{{ form.as_div }}<button class="b">{% translate "Afficher" %}</button></form>
+<div id="grille">
+<p class="doux">{% translate "Chaque choix est enregistré aussitôt. Personne n'est prévenu avant « Prévenir »." %}{% if a_prevenir %} <span id="attribution-qui">{% translate "Pas encore prévenus :" %} <b>{{ a_prevenir|join:", " }}</b></span>{% endif %}</p>
+{% if offices %}<div class="attribution-cadre">
+<table class="attribution"><thead><tr><th scope="col">{% translate "Office" %}</th>{% for f in fonctions %}<th scope="col">{{ f }}</th>{% endfor %}</tr></thead>
+<tbody>{% for o in offices %}<tr id="o{{ o.pk }}"{% if o.passe %} class="passe"{% endif %}><th scope="row"><a href="{% url 'office' o.pk %}"><span>{{ o.debut|date:"D j F"|capfirst }}, {{ o.heure }}</span> <b>{{ o }}</b></a>{% if o.lieu %}<small>{{ o.lieu }}</small>{% endif %}{% if not o.publie %} <span class="e">{% translate "Brouillon" %}</span>{% endif %}{% if o.passe %} <span class="e">{% translate "Passé" %}</span>{% endif %}</th>
+{% for f, postes in o.par_fonction %}<td data-f="{{ f }}">{% for p in postes %}{% include "planning/_poste.html" with rang=None %}{% empty %}<span class="doux" aria-hidden="true">–</span>{% endfor %}</td>{% endfor %}</tr>
+{% endfor %}</tbody></table></div>
+<p class="doux">{% translate "« ? » après un nom : pas encore confirmé." %}</p>
+{% elif form.is_valid %}<p class="carte">{% translate "Aucun office sur cette période." %}</p>{% endif %}
+</div>
+<div id="bulle" popover="manual"></div>
+<div id="affecter" popover role="dialog" aria-label="{% translate "Changer l'affectation" %}"></div>
+<script src="{% static 'planning/planning.js' %}" data-plus="{% translate 'de plus, voir toute l’équipe' %}" data-vide="{% translate 'dont au moins un poste à pourvoir' %}"></script>
+{% endblock %}

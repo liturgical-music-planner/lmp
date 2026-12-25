@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from django.apps import apps
 from django.contrib.auth.models import Group, Permission
+from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
 from django.urls import reverse
@@ -16,13 +17,13 @@ from socle import donnees
 from socle.apps import MAITRE, TECHNIQUE
 from socle.droits import droits, titulaires
 from socle.models import LIMITES, Instance, Journal, Lieu, Notification, Utilisateur
-from socle.tests import Base
+from socle.tests import Base, avec_mail
 
 from . import masse
 from .apps import installer
 from .charge import depassements
 from .langues import plusieurs_langues, une_lecture_par_page
-from .models import LANGUES, Absence, Candidature, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
+from .models import LANGUES, Absence, AvisEnAttente, Candidature, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
 from .forms import OfficeCreationForm
 
 CHEF = "Chantre principal / chef de chœur"
@@ -1797,3 +1798,139 @@ class MasseTests(AffectationBase):
         reponse = self.client.get(reverse("planning") + "?view=month&date=2100-03-01&select=1")
         self.assertContains(reponse, 'name="o" value="%d"' % self.pks[0])
         self.assertContains(reponse, reverse("masse_affecter"))
+
+
+class AttributionTests(AffectationBase):
+    """Écran des rôles : chaque choix est enregistré sans prévenir, « Prévenir » envoie un seul message par personne."""
+
+    PERIODE = "?from=2100-03-01&to=2100-03-31"
+
+    def setUp(self):
+        super().setUp()
+        self.creer("2100-03-14")
+        Office.objects.update(publie=True)
+        Notification.objects.all().delete()
+        self.postes = list(Poste.objects.filter(fonction=self.poste.fonction).order_by("office__debut"))
+        self.bea = self.compte("bea@exemple.org", modele="Organiste")
+        self.poste.fonction.personnes.add(self.bea)
+
+    def choisir(self, titulaire, rang=0):
+        poste = self.postes[rang]
+        reponse = self.client.post(reverse("poste_affecter_attente", args=[poste.pk]), {"titulaire": f"u{titulaire.pk}" if titulaire else ""})
+        poste.refresh_from_db()
+        return reponse
+
+    def prevenir(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse("attribution_prevenir"))
+
+    def page(self, suite=PERIODE):
+        return self.client.get(reverse("attribution") + suite)
+
+    def test_grille(self):
+        [office] = [o for o in self.creer("2100-04-01") if o.debut.month == 4]
+        reponse = self.page()
+        self.assertEqual(len(reponse.context["offices"]), 2)
+        self.assertNotIn(office, reponse.context["offices"])
+        self.assertContains(reponse, reverse("poste_affecter_attente", args=[self.poste.pk]))
+        self.assertNotContains(reponse, f'"{reverse("poste_affecter", args=[self.poste.pk])}"')
+        self.assertContains(self.client.get(reverse("planning") + "?date=2100-03-07"), reverse("attribution"))
+        self.assertContains(self.client.get(reverse("planning") + "?date=2100-03-07"), f'"{reverse("poste_affecter", args=[self.poste.pk])}"')
+        formulaire = self.client.get(reverse("poste_affecter_attente", args=[self.poste.pk]))
+        self.assertContains(formulaire, f'hx-post="{reverse("poste_affecter_attente", args=[self.poste.pk])}"')
+
+    def test_periode(self):
+        self.assertEqual(self.page("").status_code, 200)
+        self.assertContains(self.page("?from=2100-03-01&to=2102-03-01"), "Un an au plus.")
+        self.assertEqual(self.page("?from=nimporte&to=").context["offices"], [])
+
+    def test_un_seul_message_par_personne(self):
+        for rang in (0, 1):
+            self.choisir(self.ana, rang)
+        self.assertEqual(self.postes[0].personne, self.ana)
+        self.assertEqual((self.avis(self.ana), mail.outbox), ([], []))
+        self.assertContains(self.page(), "Prévenir (1)")
+        with avec_mail():
+            self.prevenir()
+            self.prevenir()  # rien de plus
+        textes = "Votre présence est prévue : Messe, dimanche 7 mars 2100, 10:30 ; Messe, dimanche 14 mars 2100, 10:30"
+        self.assertEqual(self.avis(self.ana), [textes])
+        [message] = mail.outbox
+        self.assertEqual(message.to, [self.ana.email])
+        self.assertIn(textes, message.body)
+        self.assertContains(self.page(), "Prévenir (0)")
+
+    def test_retrait_et_ajout(self):
+        self.affecter(self.ana)
+        Notification.objects.all().delete()
+        self.choisir(self.bea)
+        self.choisir(self.ana, 1)
+        self.prevenir()
+        [texte] = self.avis(self.ana)
+        self.assertIn("Votre présence est prévue : Messe, dimanche 14 mars", texte)
+        self.assertIn("Votre présence n'est plus prévue : Messe, dimanche 7 mars", texte)
+        self.assertEqual(self.avis(self.bea), ["Votre présence est prévue : Messe, dimanche 7 mars 2100, 10:30"])
+        self.assertEqual(mail.outbox, [])  # aucun serveur d'e-mails réglé
+
+    def test_choix_annule_n_envoie_rien(self):
+        self.affecter(self.ana)
+        Notification.objects.all().delete()
+        self.choisir(self.bea)
+        self.choisir(self.ana)
+        self.assertFalse(AvisEnAttente.objects.exists())
+        self.prevenir()
+        self.assertFalse(Notification.objects.exists())
+
+    def test_rien_pour_soi_ni_pour_un_brouillon(self):
+        self.choisir(self.responsable)
+        Office.objects.update(publie=False)
+        self.choisir(self.ana, 1)
+        self.assertEqual(self.postes[1].personne, self.ana)
+        self.assertFalse(AvisEnAttente.objects.exists())
+
+    def test_notifications_coupees(self):
+        Utilisateur.objects.filter(pk=self.ana.pk).update(sans_notifications=[Notification.Genre.PRESENCE])
+        self.choisir(self.ana)
+        with avec_mail():
+            self.prevenir()
+        self.assertEqual((self.avis(self.ana), mail.outbox), ([], []))
+
+    def test_retrait_puis_office_supprime(self):
+        """Elle se croit encore attendue : la suppression doit lui être dite."""
+        self.affecter(self.ana)
+        Notification.objects.all().delete()
+        self.choisir(None)
+        self.client.post(reverse("office_supprimer", args=[self.office.pk]))
+        self.assertEqual(self.avis(self.ana), ["Office supprimé : Messe, dimanche 7 mars 2100, 10:30"])
+
+    def test_office_annule(self):
+        self.choisir(self.ana)
+        Office.objects.update(annule=True)
+        self.prevenir()
+        self.assertEqual(self.avis(self.ana), [])
+
+    def test_serveur_en_panne(self):
+        self.choisir(self.ana)
+        self.choisir(self.bea, 1)
+        with avec_mail(), mock.patch("planning.avis.envoyer_compte", side_effect=ConnectionRefusedError("ana@exemple.org")) as envoi:
+            with self.assertLogs("planning.avis", "ERROR") as journal:
+                self.prevenir()
+        self.assertEqual(envoi.call_count, 1)  # on n'attend pas pour chacun
+        self.assertNotIn("@", "".join(journal.output))
+        self.assertEqual((len(self.avis(self.ana)), len(self.avis(self.bea))), (1, 1))
+
+    def test_droits(self):
+        self.choisir(self.ana)
+        self.entrer(self.ana)
+        self.assertEqual(self.page().status_code, 403)
+        self.assertEqual(self.prevenir().status_code, 403)
+        self.assertEqual(self.choisir(self.bea).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("planning")), reverse("attribution"))
+        self.assertEqual((self.postes[0].personne, self.avis(self.ana)), (self.ana, []))
+
+    def test_menage_des_offices_passes(self):
+        self.choisir(self.ana)
+        Office.objects.update(debut=make_aware(datetime(2020, 1, 1, 10)), fin=make_aware(datetime(2020, 1, 1, 11)))
+        Instance.objects.update(rappels_le=None)
+        self.page()
+        self.assertFalse(AvisEnAttente.objects.exists())

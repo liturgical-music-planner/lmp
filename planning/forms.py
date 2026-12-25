@@ -618,6 +618,14 @@ class PublicationForm(NomsUrl, forms.Form):
         return d
 
 
+class AttributionForm(PublicationForm):
+    def clean(self):
+        d = super().clean()
+        if not self.errors and (d["au"] - d["du"]).days > 366:
+            raise ValidationError({"au": _("Un an au plus.")})
+        return d
+
+
 class SuppressionPeriodeForm(PublicationForm):
     type = forms.ModelMultipleChoiceField(TypeOffice.objects, label=gettext_lazy("Types d'office"), widget=Pastilles)
     field_order = ["type"]

@@ -20,7 +20,7 @@ from socle.models import Instance, Notification
 
 from .calendrier_aelf import lancer_si_du
 from .complements import RAPPELS
-from .models import Office, Poste
+from .models import AvisEnAttente, Office, Poste
 
 
 class RappelsMiddleware:
@@ -46,6 +46,7 @@ def rappeler():
         instance = Instance.objects.get()
         purger(instance)
         call_command("erase_data", stdout=StringIO())  # sans effet tant que l'aperçu n'est pas validé
+        AvisEnAttente.objects.filter(office__fin__lte=now()).delete()  # office passé : plus rien à annoncer
         recapituler()
         transaction.on_commit(lancer_si_due)
         transaction.on_commit(lancer_si_du)

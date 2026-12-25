@@ -1,4 +1,4 @@
-{% load i18n socle %}{% if poste.est_passe %}{% confirmer "modifier_passe" _("Vous modifiez quelque chose de passé : l'action sera enregistrée.") as passe %}{% endif %}<form {{ passe }} method="post" action="{% url 'poste_affecter' poste.pk %}" hx-post="{% url 'poste_affecter' poste.pk %}" hx-target="#grille" hx-select="#grille" hx-select-oob="#messages,#a-pourvoir" hx-swap="outerHTML show:none">{% csrf_token %}<input type="hidden" name="next" value="{{ suite }}">
+{% load i18n socle %}{% if poste.est_passe %}{% confirmer "modifier_passe" _("Vous modifiez quelque chose de passé : l'action sera enregistrée.") as passe %}{% endif %}<form {{ passe }} method="post" action="{{ request.path }}" hx-post="{{ request.path }}" hx-target="#grille" hx-select="#grille" hx-select-oob="#messages,#a-pourvoir" hx-swap="outerHTML show:none">{% csrf_token %}<input type="hidden" name="next" value="{{ suite }}">
 <p><b>{{ office.resume }}</b></p>
 <label for="{{ form.titulaire.id_for_label }}">{{ poste.fonction }}</label>
 {{ form.titulaire }}

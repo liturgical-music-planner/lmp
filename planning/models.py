@@ -506,6 +506,20 @@ class Candidature(models.Model):
         return f"{self.titulaire} ({self.fonction}), {self.office.resume()}"
 
 
+class AvisEnAttente(models.Model):
+    """Changement fait sur l'écran des rôles et pas encore annoncé : ce que la personne croit tenir à cet office."""
+
+    journal_sans = True  # l'affectation elle-même est inscrite
+
+    office = models.ForeignKey(Office, models.CASCADE)
+    personne = models.ForeignKey(Utilisateur, models.CASCADE)
+    fonctions = models.JSONField(default=list)  # clés triées des fonctions tenues au dernier avis ; vide : aucune
+
+    class Meta:
+        default_permissions = ()
+        constraints = [models.UniqueConstraint(fields=["office", "personne"], name="avis_en_attente_unique")]
+
+
 class AbsenceQuerySet(models.QuerySet):
     def pendant(self, office):
         """Absences demandées ou validées qui touchent cet office."""

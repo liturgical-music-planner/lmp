@@ -33,7 +33,7 @@ from socle.views import droit, envoyer_lien, formulaire, ranger, retenir, suppri
 
 from . import aelf, calendrier_aelf
 from .acces import creer, trouver
-from .avis import avertir, avis_absence, avertir_responsables, avertir_valideurs
+from .avis import affecter_en_silence, avertir, avis_absence, avertir_responsables, avertir_valideurs
 from .charge import debut_semaine, depassements, par_personne
 from .complements import ACCES, complements, refus
 from .forms import (
@@ -57,7 +57,7 @@ from .forms import (
 from .ics import agenda
 from .liturgie import calendrier, choix, date_dans
 from .mois import detail, preparer, tableau
-from .models import Absence, Candidature, Celebration, Exterieur, Fonction, GroupeOffice, JourAelf, Lien, Office, Poste, TypeOffice, doublons_email, droits_a_proposer, motif_blocage, sans_accord
+from .models import Absence, AvisEnAttente, Candidature, Celebration, Exterieur, Fonction, GroupeOffice, JourAelf, Lien, Office, Poste, TypeOffice, doublons_email, droits_a_proposer, motif_blocage, sans_accord
 
 
 def office_visible(request, pk):
@@ -384,8 +384,8 @@ def ouvert_aux_volontaires(utilisateur, office):
 
 @require_http_methods(["GET", "POST"])
 @droit("planning.affecter")
-def poste_affecter(request, pk):
-    """GET : petit formulaire affiché par-dessus le planning."""
+def poste_affecter(request, pk, attente=False):
+    """GET : petit formulaire affiché par-dessus le planning. `attente` : personne n'est prévenu tout de suite (écran des rôles)."""
     if request.method == "POST":
         verrou()
     poste = get_object_or_404(Poste, pk=pk)
@@ -398,6 +398,8 @@ def poste_affecter(request, pk):
     form = AffectationForm(request.POST, poste=poste, bloquants=bloquants, alertes=alertes)
     if not form.is_valid():
         messages.error(request, _("Affectation impossible : cette personne n'est pas disponible pour ce poste."))
+    elif form.choisi() != poste.titulaire and attente:
+        affecter_en_silence(request.user, poste, form.choisi())
     elif form.choisi() != poste.titulaire:
         ancien = poste.personne
         poste.affecter(form.choisi())
@@ -605,11 +607,13 @@ def enregistrer_sans_conflit(request, form):
 
 
 def concernes(offices):
-    """Couples (personne, office) : personnes affectées et volontaires."""
+    """Couples (personne, office) : personnes affectées, volontaires, et celles qui ignorent encore leur retrait."""
     postes = Poste.objects.exclude(personne=None).filter(office__in=offices)
     candidatures = Candidature.objects.filter(office__in=offices)
     couples = {(p.personne, p.office) for p in postes.select_related("personne", "office__type")}
     couples |= {(c.personne, c.office) for c in candidatures.exclude(personne=None).select_related("personne", "office__type")}
+    retraits = AvisEnAttente.objects.filter(office__in=offices).exclude(fonctions=[])
+    couples |= {(a.personne, a.office) for a in retraits.select_related("personne", "office__type")}
     return couples
 
 
