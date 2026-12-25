@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 09:17+0100\n"
+"POT-Creation-Date: 2026-12-25 11:52+0100\n"
 "Language-Team: en\n"
 "Language: en\n"
 "MIME-Version: 1.0\n"
@@ -2304,6 +2304,11 @@ msgid "%(lecture)s : %(reference)s"
 msgstr "%(lecture)s: %(reference)s"
 
 #: planning/aelf.py
+#, python-format
+msgid "Premières vêpres : %s"
+msgstr "First Vespers: %s"
+
+#: planning/aelf.py
 msgid "Les lectures ne sont pas affichées sur ce site de démonstration."
 msgstr "The readings are not shown on this demonstration site."
 
@@ -3422,7 +3427,9 @@ msgstr ""
 msgid ""
 "Office passé : personnes affectées et notes effacées après (l'office et son "
 "programme restent)"
-msgstr "Past service: people assigned and notes erased after (the service and its programme remain)"
+msgstr ""
+"Past service: people assigned and notes erased after (the service and its "
+"programme remain)"
 
 #: planning/effacement.py
 msgid "Absences passées, à supprimer"
@@ -8464,7 +8471,9 @@ msgstr "Place in this service"
 msgid ""
 "Quelqu'un a modifié ce programme entre-temps : votre dernier choix n'est pas "
 "enregistré."
-msgstr "Someone changed this programme in the meantime: your last choice has not been saved."
+msgstr ""
+"Someone changed this programme in the meantime: your last choice has not "
+"been saved."
 
 #: repertoire/templates/repertoire/_maker_etat.html
 msgid "Recharger"
@@ -9162,7 +9171,9 @@ msgstr "Every choice is saved at once, as a draft: nobody is notified."
 msgid ""
 "Ce programme est publié : rien n'est enregistré avant « Enregistrer », et "
 "les personnes affectées seront alors prévenues."
-msgstr "This programme is published: nothing is saved before “Save”, and the people assigned will then be notified."
+msgstr ""
+"This programme is published: nothing is saved before “Save”, and the people "
+"assigned will then be notified."
 
 #: repertoire/templates/repertoire/maker_office.html
 msgid "Voir l'office"
@@ -11444,6 +11455,27 @@ msgid "Donnée à chaque nouvel office quand la case ci-dessus est décochée."
 msgstr "Given to every new service when the box above is unticked."
 
 #: socle/models.py
+msgid "« chanté récemment » : depuis moins de (semaines)"
+msgstr "« sung recently »: less than (weeks) ago"
+
+#: socle/models.py
+msgid ""
+"À la composition d'un programme, un chant chanté dans les semaines qui "
+"précèdent l'office descend dans la liste."
+msgstr ""
+"When building a programme, a song sung in the weeks before the office moves "
+"down the list."
+
+#: socle/models.py
+msgid "« bien connu » : à partir de (fois chanté)"
+msgstr "« well known »: from (times sung)"
+
+#: socle/models.py
+msgid ""
+"À la composition d'un programme, un chant bien connu remonte dans la liste."
+msgstr "When building a programme, a well-known song moves up the list."
+
+#: socle/models.py
 msgid "zone du calendrier AELF"
 msgstr "AELF calendar region"
 
@@ -13590,7 +13622,11 @@ msgid ""
 "connexion, sécurité des formulaires, préférence d'affichage du menu, vues "
 "choisies sur les écrans des rôles et de préparation des programmes et "
 "appareil mémorisé. Il n'utilise ni publicité ni mesure d'audience."
-msgstr "This site uses only the cookies needed for it to work: sign-in, form security, menu display preference, views chosen on the role and programme preparation screens, and remembered device. It uses no advertising or audience measurement."
+msgstr ""
+"This site uses only the cookies needed for it to work: sign-in, form "
+"security, menu display preference, views chosen on the role and programme "
+"preparation screens, and remembered device. It uses no advertising or "
+"audience measurement."
 
 #: socle/templates/socle/page_legale.html
 msgid "Contact :"
@@ -14955,6 +14991,14 @@ msgstr ""
 #: socle/views.py
 msgid "Email modifié"
 msgstr "E-mail address changed"
+
+#: socle/views.py
+msgid "L'adresse e-mail de votre compte a été modifiée."
+msgstr "The e-mail address of your account has been changed."
+
+#: socle/views.py
+msgid "Changement de l'adresse e-mail de votre compte"
+msgstr "Change of the e-mail address of your account"
 
 #: socle/views.py
 msgid "Vous ne pouvez pas désactiver votre propre compte."

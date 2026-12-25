@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 09:17+0100\n"
+"POT-Creation-Date: 2026-12-25 11:52+0100\n"
 "Language-Team: de\n"
 "Language: de\n"
 "MIME-Version: 1.0\n"
@@ -2320,6 +2320,11 @@ msgid "%(lecture)s : %(reference)s"
 msgstr "%(lecture)s: %(reference)s"
 
 #: planning/aelf.py
+#, python-format
+msgid "Premières vêpres : %s"
+msgstr "Erste Vesper: %s"
+
+#: planning/aelf.py
 msgid "Les lectures ne sont pas affichées sur ce site de démonstration."
 msgstr "Die Lesungen werden auf dieser Demonstrationsseite nicht angezeigt."
 
@@ -3440,7 +3445,9 @@ msgstr ""
 msgid ""
 "Office passé : personnes affectées et notes effacées après (l'office et son "
 "programme restent)"
-msgstr "Vergangener Gottesdienst: eingeteilte Personen und Notizen werden gelöscht nach (Gottesdienst und Programm bleiben erhalten)"
+msgstr ""
+"Vergangener Gottesdienst: eingeteilte Personen und Notizen werden gelöscht "
+"nach (Gottesdienst und Programm bleiben erhalten)"
 
 #: planning/effacement.py
 msgid "Absences passées, à supprimer"
@@ -5406,7 +5413,9 @@ msgstr "Rolle"
 msgid ""
 "Chaque choix est enregistré aussitôt. Personne n'est prévenu avant "
 "« Prévenir »."
-msgstr "Jede Auswahl wird sofort gespeichert. Niemand wird vor „Benachrichtigen“ benachrichtigt."
+msgstr ""
+"Jede Auswahl wird sofort gespeichert. Niemand wird vor „Benachrichtigen“ "
+"benachrichtigt."
 
 #: planning/templates/planning/attribution.html
 msgid "Pas encore prévenus :"
@@ -5446,7 +5455,8 @@ msgstr "Keine Stelle"
 
 #: planning/templates/planning/attribution.html
 msgid "« ? » après un nom : pas encore confirmé. « ! » avant un nom : alerte."
-msgstr "„?“ nach einem Namen: noch nicht bestätigt. „!“ vor einem Namen: Warnung."
+msgstr ""
+"„?“ nach einem Namen: noch nicht bestätigt. „!“ vor einem Namen: Warnung."
 
 #: planning/templates/planning/attribution.html
 #: planning/templates/planning/planning.html
@@ -8524,7 +8534,9 @@ msgstr "In diesen Gottesdienst einfügen"
 msgid ""
 "Quelqu'un a modifié ce programme entre-temps : votre dernier choix n'est pas "
 "enregistré."
-msgstr "Jemand hat dieses Programm inzwischen geändert: Ihre letzte Auswahl wurde nicht gespeichert."
+msgstr ""
+"Jemand hat dieses Programm inzwischen geändert: Ihre letzte Auswahl wurde "
+"nicht gespeichert."
 
 #: repertoire/templates/repertoire/_maker_etat.html
 msgid "Recharger"
@@ -9221,13 +9233,17 @@ msgstr "Dieses Programm wird durch das PDF dieses Gottesdienstes verdeckt."
 #: repertoire/templates/repertoire/maker_office.html
 msgid ""
 "Chaque choix est enregistré aussitôt, en brouillon : personne n'est prévenu."
-msgstr "Jede Auswahl wird sofort als Entwurf gespeichert: Niemand wird benachrichtigt."
+msgstr ""
+"Jede Auswahl wird sofort als Entwurf gespeichert: Niemand wird "
+"benachrichtigt."
 
 #: repertoire/templates/repertoire/maker_office.html
 msgid ""
 "Ce programme est publié : rien n'est enregistré avant « Enregistrer », et "
 "les personnes affectées seront alors prévenues."
-msgstr "Dieses Programm ist veröffentlicht: Vor „Speichern“ wird nichts gespeichert, danach werden die eingeteilten Personen benachrichtigt."
+msgstr ""
+"Dieses Programm ist veröffentlicht: Vor „Speichern“ wird nichts gespeichert, "
+"danach werden die eingeteilten Personen benachrichtigt."
 
 #: repertoire/templates/repertoire/maker_office.html
 msgid "Voir l'office"
@@ -9247,7 +9263,9 @@ msgstr "Zurück zur Vorbereitung"
 
 #: repertoire/templates/repertoire/maker_publier.html
 msgid "Chaque personne affectée reçoit un seul avis pour tous ces offices."
-msgstr "Jede eingeteilte Person erhält eine einzige Benachrichtigung für alle diese Gottesdienste."
+msgstr ""
+"Jede eingeteilte Person erhält eine einzige Benachrichtigung für alle diese "
+"Gottesdienste."
 
 #: repertoire/templates/repertoire/maker_publier.html
 msgid "Publier les programmes cochés"
@@ -11576,6 +11594,29 @@ msgstr ""
 "ist."
 
 #: socle/models.py
+msgid "« chanté récemment » : depuis moins de (semaines)"
+msgstr "„kürzlich gesungen“: vor weniger als (Wochen)"
+
+#: socle/models.py
+msgid ""
+"À la composition d'un programme, un chant chanté dans les semaines qui "
+"précèdent l'office descend dans la liste."
+msgstr ""
+"Bei der Zusammenstellung eines Programms rutscht ein Lied, das in den Wochen "
+"vor dem Gottesdienst gesungen wurde, in der Liste nach unten."
+
+#: socle/models.py
+msgid "« bien connu » : à partir de (fois chanté)"
+msgstr "„gut bekannt“: ab (mal gesungen)"
+
+#: socle/models.py
+msgid ""
+"À la composition d'un programme, un chant bien connu remonte dans la liste."
+msgstr ""
+"Bei der Zusammenstellung eines Programms rutscht ein gut bekanntes Lied in "
+"der Liste nach oben."
+
+#: socle/models.py
 msgid "zone du calendrier AELF"
 msgstr "Region des AELF-Kalenders"
 
@@ -13773,7 +13814,12 @@ msgid ""
 "connexion, sécurité des formulaires, préférence d'affichage du menu, vues "
 "choisies sur les écrans des rôles et de préparation des programmes et "
 "appareil mémorisé. Il n'utilise ni publicité ni mesure d'audience."
-msgstr "Diese Website verwendet nur Cookies, die für ihren Betrieb erforderlich sind: Anmeldung, Sicherheit der Formulare, Anzeigeeinstellung des Menüs, gewählte Ansichten auf den Bildschirmen für die Rollen und die Programmvorbereitung sowie das gemerkte Gerät. Sie verwendet weder Werbung noch Reichweitenmessung."
+msgstr ""
+"Diese Website verwendet nur Cookies, die für ihren Betrieb erforderlich "
+"sind: Anmeldung, Sicherheit der Formulare, Anzeigeeinstellung des Menüs, "
+"gewählte Ansichten auf den Bildschirmen für die Rollen und die "
+"Programmvorbereitung sowie das gemerkte Gerät. Sie verwendet weder Werbung "
+"noch Reichweitenmessung."
 
 #: socle/templates/socle/page_legale.html
 msgid "Contact :"
@@ -15157,6 +15203,14 @@ msgstr ""
 #: socle/views.py
 msgid "Email modifié"
 msgstr "E-Mail geändert"
+
+#: socle/views.py
+msgid "L'adresse e-mail de votre compte a été modifiée."
+msgstr "Die E-Mail-Adresse Ihres Kontos wurde geändert."
+
+#: socle/views.py
+msgid "Changement de l'adresse e-mail de votre compte"
+msgstr "Änderung der E-Mail-Adresse Ihres Kontos"
 
 #: socle/views.py
 msgid "Vous ne pouvez pas désactiver votre propre compte."

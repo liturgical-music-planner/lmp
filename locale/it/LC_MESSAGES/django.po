@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 09:17+0100\n"
+"POT-Creation-Date: 2026-12-25 11:52+0100\n"
 "Language-Team: it\n"
 "Language: it\n"
 "MIME-Version: 1.0\n"
@@ -2316,6 +2316,11 @@ msgid "%(lecture)s : %(reference)s"
 msgstr "%(lecture)s: %(reference)s"
 
 #: planning/aelf.py
+#, python-format
+msgid "Premières vêpres : %s"
+msgstr "Primi vespri: %s"
+
+#: planning/aelf.py
 msgid "Les lectures ne sont pas affichées sur ce site de démonstration."
 msgstr "Le letture non sono mostrate su questo sito dimostrativo."
 
@@ -3436,7 +3441,9 @@ msgstr ""
 msgid ""
 "Office passé : personnes affectées et notes effacées après (l'office et son "
 "programme restent)"
-msgstr "Celebrazione passata: persone assegnate e note cancellate dopo (la celebrazione e il suo programma restano)"
+msgstr ""
+"Celebrazione passata: persone assegnate e note cancellate dopo (la "
+"celebrazione e il suo programma restano)"
 
 #: planning/effacement.py
 msgid "Absences passées, à supprimer"
@@ -5393,7 +5400,8 @@ msgstr "Ruolo"
 msgid ""
 "Chaque choix est enregistré aussitôt. Personne n'est prévenu avant "
 "« Prévenir »."
-msgstr "Ogni scelta viene salvata subito. Nessuno viene avvisato prima di «Avvisa»."
+msgstr ""
+"Ogni scelta viene salvata subito. Nessuno viene avvisato prima di «Avvisa»."
 
 #: planning/templates/planning/attribution.html
 msgid "Pas encore prévenus :"
@@ -8501,7 +8509,9 @@ msgstr "Inserire in questa celebrazione"
 msgid ""
 "Quelqu'un a modifié ce programme entre-temps : votre dernier choix n'est pas "
 "enregistré."
-msgstr "Qualcuno ha modificato questo programma nel frattempo: la vostra ultima scelta non è stata salvata."
+msgstr ""
+"Qualcuno ha modificato questo programma nel frattempo: la vostra ultima "
+"scelta non è stata salvata."
 
 #: repertoire/templates/repertoire/_maker_etat.html
 msgid "Recharger"
@@ -9199,7 +9209,9 @@ msgstr "Ogni scelta viene salvata subito, come bozza: nessuno viene avvisato."
 msgid ""
 "Ce programme est publié : rien n'est enregistré avant « Enregistrer », et "
 "les personnes affectées seront alors prévenues."
-msgstr "Questo programma è pubblicato: nulla viene salvato prima di «Salva», e le persone assegnate saranno allora avvisate."
+msgstr ""
+"Questo programma è pubblicato: nulla viene salvato prima di «Salva», e le "
+"persone assegnate saranno allora avvisate."
 
 #: repertoire/templates/repertoire/maker_office.html
 msgid "Voir l'office"
@@ -9219,7 +9231,8 @@ msgstr "Torna alla preparazione"
 
 #: repertoire/templates/repertoire/maker_publier.html
 msgid "Chaque personne affectée reçoit un seul avis pour tous ces offices."
-msgstr "Ogni persona assegnata riceve un solo avviso per tutte queste celebrazioni."
+msgstr ""
+"Ogni persona assegnata riceve un solo avviso per tutte queste celebrazioni."
 
 #: repertoire/templates/repertoire/maker_publier.html
 msgid "Publier les programmes cochés"
@@ -11509,6 +11522,28 @@ msgstr ""
 "deselezionata."
 
 #: socle/models.py
+msgid "« chanté récemment » : depuis moins de (semaines)"
+msgstr "« cantato di recente »: da meno di (settimane)"
+
+#: socle/models.py
+msgid ""
+"À la composition d'un programme, un chant chanté dans les semaines qui "
+"précèdent l'office descend dans la liste."
+msgstr ""
+"Nella composizione di un programma, un canto cantato nelle settimane che "
+"precedono la celebrazione scende nell'elenco."
+
+#: socle/models.py
+msgid "« bien connu » : à partir de (fois chanté)"
+msgstr "« ben noto »: a partire da (volte cantato)"
+
+#: socle/models.py
+msgid ""
+"À la composition d'un programme, un chant bien connu remonte dans la liste."
+msgstr ""
+"Nella composizione di un programma, un canto ben noto sale nell'elenco."
+
+#: socle/models.py
 msgid "zone du calendrier AELF"
 msgstr "zona del calendario AELF"
 
@@ -13684,7 +13719,11 @@ msgid ""
 "connexion, sécurité des formulaires, préférence d'affichage du menu, vues "
 "choisies sur les écrans des rôles et de préparation des programmes et "
 "appareil mémorisé. Il n'utilise ni publicité ni mesure d'audience."
-msgstr "Questo sito utilizza solo i cookie necessari al suo funzionamento: accesso, sicurezza dei moduli, preferenza di visualizzazione del menu, viste scelte nelle schermate dei ruoli e di preparazione dei programmi e dispositivo memorizzato. Non utilizza pubblicità né misurazione del pubblico."
+msgstr ""
+"Questo sito utilizza solo i cookie necessari al suo funzionamento: accesso, "
+"sicurezza dei moduli, preferenza di visualizzazione del menu, viste scelte "
+"nelle schermate dei ruoli e di preparazione dei programmi e dispositivo "
+"memorizzato. Non utilizza pubblicità né misurazione del pubblico."
 
 #: socle/templates/socle/page_legale.html
 msgid "Contact :"
@@ -15058,6 +15097,14 @@ msgstr ""
 #: socle/views.py
 msgid "Email modifié"
 msgstr "E-mail modificata"
+
+#: socle/views.py
+msgid "L'adresse e-mail de votre compte a été modifiée."
+msgstr "L'indirizzo e-mail del vostro account è stato modificato."
+
+#: socle/views.py
+msgid "Changement de l'adresse e-mail de votre compte"
+msgstr "Modifica dell'indirizzo e-mail del vostro account"
 
 #: socle/views.py
 msgid "Vous ne pouvez pas désactiver votre propre compte."

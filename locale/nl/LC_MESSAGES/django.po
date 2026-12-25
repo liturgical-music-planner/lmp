@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 09:17+0100\n"
+"POT-Creation-Date: 2026-12-25 11:52+0100\n"
 "Language-Team: nl\n"
 "Language: nl\n"
 "MIME-Version: 1.0\n"
@@ -2309,6 +2309,11 @@ msgid "%(lecture)s : %(reference)s"
 msgstr "%(lecture)s: %(reference)s"
 
 #: planning/aelf.py
+#, python-format
+msgid "Premières vêpres : %s"
+msgstr "Eerste vespers: %s"
+
+#: planning/aelf.py
 msgid "Les lectures ne sont pas affichées sur ce site de démonstration."
 msgstr "De lezingen worden niet getoond op deze demonstratiesite."
 
@@ -3429,7 +3434,9 @@ msgstr ""
 msgid ""
 "Office passé : personnes affectées et notes effacées après (l'office et son "
 "programme restent)"
-msgstr "Voorbije viering: toegewezen personen en notities gewist na (de viering en haar programma blijven)"
+msgstr ""
+"Voorbije viering: toegewezen personen en notities gewist na (de viering en "
+"haar programma blijven)"
 
 #: planning/effacement.py
 msgid "Absences passées, à supprimer"
@@ -5390,7 +5397,9 @@ msgstr "Taak"
 msgid ""
 "Chaque choix est enregistré aussitôt. Personne n'est prévenu avant "
 "« Prévenir »."
-msgstr "Elke keuze wordt meteen opgeslagen. Niemand wordt verwittigd vóór „Verwittigen“."
+msgstr ""
+"Elke keuze wordt meteen opgeslagen. Niemand wordt verwittigd vóór "
+"„Verwittigen“."
 
 #: planning/templates/planning/attribution.html
 msgid "Pas encore prévenus :"
@@ -8500,7 +8509,9 @@ msgstr "In deze viering plaatsen"
 msgid ""
 "Quelqu'un a modifié ce programme entre-temps : votre dernier choix n'est pas "
 "enregistré."
-msgstr "Iemand heeft dit programma intussen gewijzigd: uw laatste keuze is niet opgeslagen."
+msgstr ""
+"Iemand heeft dit programma intussen gewijzigd: uw laatste keuze is niet "
+"opgeslagen."
 
 #: repertoire/templates/repertoire/_maker_etat.html
 msgid "Recharger"
@@ -9197,13 +9208,16 @@ msgstr "Dit programma is verborgen door de pdf van deze viering."
 #: repertoire/templates/repertoire/maker_office.html
 msgid ""
 "Chaque choix est enregistré aussitôt, en brouillon : personne n'est prévenu."
-msgstr "Elke keuze wordt meteen als concept opgeslagen: niemand wordt verwittigd."
+msgstr ""
+"Elke keuze wordt meteen als concept opgeslagen: niemand wordt verwittigd."
 
 #: repertoire/templates/repertoire/maker_office.html
 msgid ""
 "Ce programme est publié : rien n'est enregistré avant « Enregistrer », et "
 "les personnes affectées seront alors prévenues."
-msgstr "Dit programma is gepubliceerd: niets wordt opgeslagen vóór „Opslaan“, en dan worden de toegewezen personen verwittigd."
+msgstr ""
+"Dit programma is gepubliceerd: niets wordt opgeslagen vóór „Opslaan“, en dan "
+"worden de toegewezen personen verwittigd."
 
 #: repertoire/templates/repertoire/maker_office.html
 msgid "Voir l'office"
@@ -9223,7 +9237,8 @@ msgstr "Terug naar de voorbereiding"
 
 #: repertoire/templates/repertoire/maker_publier.html
 msgid "Chaque personne affectée reçoit un seul avis pour tous ces offices."
-msgstr "Elke toegewezen persoon krijgt één enkele melding voor al deze vieringen."
+msgstr ""
+"Elke toegewezen persoon krijgt één enkele melding voor al deze vieringen."
 
 #: repertoire/templates/repertoire/maker_publier.html
 msgid "Publier les programmes cochés"
@@ -11519,6 +11534,29 @@ msgstr ""
 "Toegekend aan elke nieuwe viering wanneer het vakje hierboven is uitgevinkt."
 
 #: socle/models.py
+msgid "« chanté récemment » : depuis moins de (semaines)"
+msgstr "« recent gezongen »: minder dan (weken) geleden"
+
+#: socle/models.py
+msgid ""
+"À la composition d'un programme, un chant chanté dans les semaines qui "
+"précèdent l'office descend dans la liste."
+msgstr ""
+"Bij het samenstellen van een programma zakt een lied dat in de weken vóór de "
+"dienst gezongen is, lager in de lijst."
+
+#: socle/models.py
+msgid "« bien connu » : à partir de (fois chanté)"
+msgstr "« goed bekend »: vanaf (keer gezongen)"
+
+#: socle/models.py
+msgid ""
+"À la composition d'un programme, un chant bien connu remonte dans la liste."
+msgstr ""
+"Bij het samenstellen van een programma schuift een goed bekend lied hoger in "
+"de lijst."
+
+#: socle/models.py
 msgid "zone du calendrier AELF"
 msgstr "zone van de AELF-kalender"
 
@@ -13695,7 +13733,11 @@ msgid ""
 "connexion, sécurité des formulaires, préférence d'affichage du menu, vues "
 "choisies sur les écrans des rôles et de préparation des programmes et "
 "appareil mémorisé. Il n'utilise ni publicité ni mesure d'audience."
-msgstr "Deze site gebruikt alleen cookies die nodig zijn voor de werking: aanmelden, beveiliging van formulieren, weergavevoorkeur van het menu, gekozen weergaven op de schermen voor de taken en de voorbereiding van programma’s en onthouden apparaat. Hij gebruikt geen reclame of bezoekersmeting."
+msgstr ""
+"Deze site gebruikt alleen cookies die nodig zijn voor de werking: aanmelden, "
+"beveiliging van formulieren, weergavevoorkeur van het menu, gekozen "
+"weergaven op de schermen voor de taken en de voorbereiding van programma’s "
+"en onthouden apparaat. Hij gebruikt geen reclame of bezoekersmeting."
 
 #: socle/templates/socle/page_legale.html
 msgid "Contact :"
@@ -15067,6 +15109,14 @@ msgstr ""
 #: socle/views.py
 msgid "Email modifié"
 msgstr "E-mailadres gewijzigd"
+
+#: socle/views.py
+msgid "L'adresse e-mail de votre compte a été modifiée."
+msgstr "Het e-mailadres van uw account is gewijzigd."
+
+#: socle/views.py
+msgid "Changement de l'adresse e-mail de votre compte"
+msgstr "Wijziging van het e-mailadres van uw account"
 
 #: socle/views.py
 msgid "Vous ne pouvez pas désactiver votre propre compte."
