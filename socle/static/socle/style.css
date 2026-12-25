@@ -527,6 +527,12 @@ summary { cursor: pointer; color: var(--doux); font-size: .875rem; padding-block
 .saisie .gestes { display: flex; grid-area: 1 / 2; }
 .saisie .choisir { max-block-size: 19rem; overflow-y: auto; }
 @media (max-width: 47.99rem) { .saisie .plier { inline-size: 2.1rem; } }
+/* Programme : sur petit écran, les boutons passent sous la ligne pour laisser toute la largeur au moment. */
+@media (max-width: 47.99rem) {
+  .programme .saisie .moment { grid-column: 1 / -1; }
+  .programme .saisie .gestes { grid-area: auto; grid-column: 1 / -1; justify-content: flex-end; }
+}
+@media (min-width: 48rem) { .programme .saisie > li { grid-template-columns: 14rem 1fr auto; } }
 @media (min-width: 48rem) {
   .programme ol:not(.saisie) > li { grid-template-columns: 11rem 1fr; }
   .saisie > li { grid-template-columns: 11rem 1fr auto; }

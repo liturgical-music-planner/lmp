@@ -1547,6 +1547,7 @@ class DoubleAuthTests(Base):
         self.assertRedirects(reponse, reverse("verification"))
 
     def test_activation_application_et_kit(self):
+        self.enterContext(patch("time.time", return_value=time.time()))  # le code à 6 chiffres change toutes les 30 s
         compte = self.entrer(self.compte("ana@exemple.org"))
         self.assertContains(self.client.post(reverse("double_auth_activer"), {"mot_de_passe": "faux", "moyen": "application"}), "Mot de passe incorrect")
         self.assertRedirects(
