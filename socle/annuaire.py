@@ -37,7 +37,7 @@ def _recueillir(user):
     sources = []
     if user.has_perm("socle.voir_utilisateurs"):
         sources.append(("utilisateur", _("Utilisateur"), [
-            Fiche("utilisateur", str(u), u.email, u.telephone, reverse("utilisateur_modifier", args=[u.pk]) if user.has_perm("socle.modifier_utilisateur") else "")
+            Fiche("utilisateur", str(u), u.email, u.telephone, reverse("utilisateur_voir", args=[u.pk]))
             for u in Utilisateur.objects.filter(is_active=True)
         ]))
     if user.has_perm("planning.gerer_exterieurs"):

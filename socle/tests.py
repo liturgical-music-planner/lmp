@@ -71,7 +71,7 @@ from .emails import ETATS, MODELES, apercu, composer, envoyer, envoyer_compte, l
 from django.core.mail.backends import smtp
 
 from .forms import RUBRIQUES, ProfilForm, ServeurEmailForm, UtilisateurForm
-from .views import chercher_reglages
+from .views import cartes_reglages, chercher_reglages, mots_cles
 from . import double_auth as da
 from .double_auth import ChoixForm
 from .droits import catalogue, dernier_administrateur, droits, peut_gerer, titulaires
@@ -632,6 +632,28 @@ class ReglagesTests(Base):
             pages[url] = pages.get(url) or self.client.get(url).content.decode()
             with self.subTest(adresse):
                 self.assertIn(f'id="{ancre}"', pages[url])
+
+    def test_mots_cles_caches(self):
+        chef = self.compte("chef@exemple.org")
+        chef.is_superuser = True
+        chef.save()
+        for q in ("attribution", "proposition", "volontaire"):
+            self.assertIn(reverse("reglages_planning") + "#id_mode_affectation", [u for _l, _p, u in chercher_reglages(chef, q)], q)
+        self.assertIn(reverse("reglages_sauvegardes"), [u for _l, _p, u in chercher_reglages(chef, "backup")])
+        # Chaque carte et chaque champ a ses mots cachés.
+        self.assertEqual([c[0] for c in cartes_reglages(chef) if not mots_cles(c[0])], [])
+        champs = [nom for cle in RUBRIQUES for nom in RUBRIQUES[cle][2](instance=Instance.objects.get()).fields]
+        champs += ServeurEmailForm(reglage=ReglageEmail()).base_fields
+        self.assertEqual([nom for nom in champs if not mots_cles(nom)], [])
+
+    def test_cartes_groupees(self):
+        chef = self.compte("chef@exemple.org")
+        chef.is_superuser = True
+        chef.save()
+        self.entrer(chef)
+        contexte = self.client.get(reverse("reglages")).context
+        rangees = [c[0] for _titre, pages in contexte["groupes"] for c in pages]
+        self.assertEqual(sorted(rangees + [contexte["vue"][0], contexte["assistant"][0]]), sorted(c[0] for c in contexte["cartes"]))
 
     def test_recherche_limitee_aux_droits(self):
         ana = self.compte("ana@exemple.org", "regler_identite")
@@ -2430,6 +2452,27 @@ class AnnuaireTests(Base):
         self.assertEqual(len(r.context["fiches"][0]["types"]), 2)
         r = self.page(self.compte("f@a.fr", "voir_annuaire", "voir_utilisateurs", "gerer_exterieurs"), types="guest")
         self.assertEqual([f["nom"] for f in r.context["fiches"]], ["Marie Dupont"])
+
+
+    def test_la_ligne_d_un_utilisateur_mene_a_sa_fiche(self):
+        r = self.page(self.compte("g@a.fr", "voir_annuaire", "voir_utilisateurs", "modifier_utilisateur"))
+        self.assertContains(r, reverse("utilisateur_voir", args=[self.marie.pk]))
+        self.assertNotContains(r, reverse("utilisateur_modifier", args=[self.marie.pk]))
+
+
+class RetourFicheTests(Base):
+    def test_retour_a_la_fiche_apres_modification(self):
+        cible = self.compte("cible@a.fr")
+        droits = ("modifier_utilisateur", "attribuer_droits", "gerer_competences")
+        self.entrer(self.compte("a@a.fr", "voir_utilisateurs", *droits))
+        fiche = reverse("utilisateur_voir", args=[cible.pk])
+        champs = {"email": cible.email, "prenom": "Cible", "nom": "Test", "couleur": cible.couleur}
+        self.assertRedirects(self.client.post(reverse("utilisateur_modifier", args=[cible.pk]), champs), fiche)
+        self.assertRedirects(self.client.post(reverse("utilisateur_droits", args=[cible.pk]), {}), fiche)
+        self.assertRedirects(self.client.post(reverse("competences", args=[cible.pk]), {}), fiche)
+        # Sans le droit de voir les utilisateurs : l'accueil.
+        self.entrer(self.compte("b@a.fr", *droits))
+        self.assertRedirects(self.client.post(reverse("competences", args=[cible.pk]), {}), reverse("accueil"), fetch_redirect_response=False)
 
 
 class EmailUniqueTests(Base):

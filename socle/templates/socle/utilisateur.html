@@ -1,9 +1,8 @@
 {% extends "socle/base.html" %}{% load i18n socle %}
 {% block titre %}{{ u }}{% endblock %}
 {% block h1 %}{{ u }}{% endblock %}
-{% block actions %}<a class="b" href="{% url 'utilisateurs' %}">{% translate "Utilisateurs" %}</a>{% endblock %}
 {% block contenu %}
-<div class="carte">
+<div class="carte fiche-compte">
 <p><span class="p" style="{{ u.style }}">{{ u }}</span>{% if u.is_superuser %} <b class="e oui">{% translate "Administrateur" %}</b>{% endif %}{% if not u.is_active %} <b class="e">{% translate "désactivé" %}</b>{% endif %}{% if u.salarie %} <b class="e">{% translate "salarié" %}</b>{% endif %}{% if u.mineur_actuel %} <b class="e">{% translate "mineur" %}</b>{% endif %}</p>
 <p><a href="mailto:{{ u.email }}">{{ u.email }}</a>{% if u.telephone %} · {{ u.telephone }}{% endif %}{% if u.telephone_pro %} · {{ u.telephone_pro }}{% endif %}</p>
 <p>{% for g in u.groups.all %}{{ g.name }}{% if not forloop.last %}, {% endif %}{% empty %}{% translate "Aucun modèle de droits" %}{% endfor %}</p>

@@ -661,6 +661,12 @@ summary { cursor: pointer; color: var(--doux); font-size: .875rem; padding-block
 .recherche-reglages { margin-block-end: 1rem; }
 .recherche-reglages input { flex: 1 1 14rem; max-inline-size: 30rem; }
 .resultats li { padding-block: .35rem; }
+.reglages-vue { display: block; color: var(--encre); border: 2px solid var(--lien); margin-block: 1rem 2rem; }
+main > h2.reglages-groupe { margin-block: 1.5rem 0; }
+.reglages-themes { margin-block-start: .6rem; }
+.reglages-themes h3 { margin: 0; font-size: 1.0625rem; line-height: 1.3; font-weight: 650; }
+.reglages-assistant { margin-block-start: 2.5rem; font-size: .875rem; }
+.fiche-compte + .actions { margin-block-start: .9rem; }
 .champs > div { scroll-margin-block: 6rem; }
 .champs > div:has(:target) { outline: 2px solid var(--lien); outline-offset: 4px; border-radius: .4rem; }
 details.carte { padding-block: .4rem; }

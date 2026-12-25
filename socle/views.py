@@ -28,7 +28,7 @@ from .annuaire import fiches as annuaire_fiches, rechercher, sans
 from .droits import catalogue, code, dernier_administrateur, ecarts, journaliser, par_categorie, peut_gerer
 from .emails import MODELES, apercu, composer, envoyer_compte, envoyer_message, exemple, mail_configure
 from . import debit, depart, donnees, export, versions
-from .forms import DESCRIPTIONS, RUBRIQUES, DroitsForm, EmailsForm, ImageForm, ModeleForm, NomPrenomForm, OubliForm, ProfilForm, ServeurEmailForm, UtilisateurForm, effacer_logo
+from .forms import DESCRIPTIONS, MOTS_CLES, RUBRIQUES, DroitsForm, EmailsForm, ImageForm, ModeleForm, NomPrenomForm, OubliForm, ProfilForm, ServeurEmailForm, UtilisateurForm, effacer_logo
 from .liens import chemin_acces, generateur
 from .langues import langue_de, plus_tard
 from .models import ImageMediatheque, Instance, Journal, Lieu, ReglageEmail, SecondFacteur, Utilisateur, trier
@@ -40,6 +40,11 @@ def droit(nom):
 
 def formulaire(request, form, titre, retour, gabarit="socle/formulaire.html", bouton=""):
     return render(request, gabarit, {"form": form, "titre": titre, "retour": resolve_url(retour), "bouton": bouton})
+
+
+def retour_fiche(request, pk):
+    """Adresse de la fiche d'un compte, ou l'accueil sans le droit de la voir."""
+    return reverse("utilisateur_voir", args=[pk]) if request.user.has_perm("socle.voir_utilisateurs") else reverse("accueil")
 
 
 def supprimer(request, objet, retour, detail=""):
@@ -248,7 +253,7 @@ def utilisateurs(request):
 @droit("socle.voir_utilisateurs")
 def utilisateur_voir(request, pk):
     """Consultation d'une personne : toutes les actions sur son compte, chacune avec son droit."""
-    return render(request, "socle/utilisateur.html", {"u": get_object_or_404(Utilisateur, pk=pk)})
+    return render(request, "socle/utilisateur.html", {"u": get_object_or_404(Utilisateur, pk=pk), "retour": reverse("utilisateurs")})
 
 
 @droit("socle.voir_annuaire")
@@ -298,8 +303,8 @@ def utilisateur_modifier(request, pk):
                     gettext_lazy("Changement de l'adresse e-mail de votre compte"), adresse=form.initial["email"],
                 )
         messages.success(request, _("Modifications enregistrées."))
-        return redirect("utilisateurs")
-    return formulaire(request, form, _("Modifier un utilisateur"), "utilisateurs")
+        return redirect(retour_fiche(request, pk))
+    return formulaire(request, form, _("Modifier un utilisateur"), retour_fiche(request, pk))
 
 
 @require_POST
@@ -357,8 +362,8 @@ def utilisateur_droits(request, pk):
             form.save()
             journaliser(request.user, gettext_lazy("Droits modifiés"), cible, form.detail(), niveau=Journal.Niveau.WARNING)
         messages.success(request, _("Droits enregistrés."))
-        return redirect("utilisateur_droits", pk)
-    return render(request, "socle/droits.html", {"form": form, "cible": cible, "retour": resolve_url("utilisateurs")})
+        return redirect(retour_fiche(request, pk))
+    return render(request, "socle/droits.html", {"form": form, "cible": cible, "retour": retour_fiche(request, pk)})
 
 
 def telecharger(request, personne):
@@ -530,15 +535,29 @@ def _libelles(form):
             yield nom, str(champ.label)
 
 
+GROUPES_REGLAGES = (
+    (gettext_lazy("Application"), ("identite", "general")),
+    (gettext_lazy("Modules"), ("planning", "repertoire", "orgues")),
+    (gettext_lazy("Personnes et données"), ("personnes", "donnees", "securite")),
+    (gettext_lazy("Envois"), ("emails", "serveur_email")),
+    (gettext_lazy("Maintenance"), ("sauvegardes", "journal", "versions", "experimental")),
+)
+
+
+def mots_cles(nom):
+    """Mots cachés d'une carte ou d'un champ ; les champs répétés (`sujet_x`, `duree_x`, `lien_0_url`) partagent ceux de leur préfixe."""
+    return str(MOTS_CLES.get(nom) or MOTS_CLES.get(nom.partition("_")[0], ""))
+
+
 def chercher_reglages(utilisateur, q):
-    """[(libellé, page, adresse)] : les pages et les champs permis dont le libellé contient chaque mot de la recherche."""
+    """[(libellé, page, adresse)] : les pages et les champs permis dont le libellé ou les mots cachés contiennent chaque mot de la recherche."""
     mots = sans(q).split()
     if not mots:
         return []
     trouves = []
     for nom, titre, description in cartes_reglages(utilisateur):
         url, cle = reverse(nom), nom.removeprefix("reglages_")
-        if all(m in sans(f"{titre} {description}") for m in mots):
+        if all(m in sans(f"{titre} {description} {mots_cles(nom)}") for m in mots):
             trouves.append((titre, "", url))
         if cle in RUBRIQUES:
             champs = _libelles(_formulaire(cle, utilisateur))
@@ -546,7 +565,7 @@ def chercher_reglages(utilisateur, q):
             champs = _libelles(ServeurEmailForm(reglage=ReglageEmail.objects.first() or ReglageEmail()))
         else:
             continue
-        trouves += [(libelle, titre, f"{url}#id_{champ}") for champ, libelle in champs if all(m in sans(f"{libelle} {titre}") for m in mots)]
+        trouves += [(libelle, titre, f"{url}#id_{champ}") for champ, libelle in champs if all(m in sans(f"{libelle} {titre} {mots_cles(champ)}") for m in mots)]
     return trouves
 
 
@@ -562,8 +581,12 @@ def reglages(request, rubrique=None):
         if not permises and not request.user.is_superuser:
             raise PermissionDenied
         q = request.GET.get("q", "").strip()[:100]
+        cartes = cartes_reglages(request.user)
+        par_nom = {c[0]: c for c in cartes}
+        groupes = [(titre, [par_nom[f"reglages_{c}"] for c in cles if f"reglages_{c}" in par_nom]) for titre, cles in GROUPES_REGLAGES]
         return render(request, "socle/reglages_accueil.html", {
-            "cartes": cartes_reglages(request.user), "q": q, "trouves": chercher_reglages(request.user, q),
+            "cartes": cartes, "q": q, "trouves": chercher_reglages(request.user, q),
+            "vue": par_nom.get("reglages_verifications"), "assistant": par_nom.get("assistant"), "groupes": [g for g in groupes if g[1]],
             "rappel_donnees": _rappel_donnees(request.user, Instance.objects.get()),
         })
     if rubrique not in permises:

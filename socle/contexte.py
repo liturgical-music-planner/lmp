@@ -21,11 +21,11 @@ MENU = [
     ]),
     (_("Organisation"), [
         ("utilisateurs", _("Utilisateurs"), "socle.voir_utilisateurs", ("utilisateur", "competences", "ecrire", "exterieur")),
+        ("fonctions", _("Fonctions"), "planning.gerer_types", ("fonction",)),
         ("annuaire", _("Annuaire"), "socle.voir_annuaire", ("annuaire",)),
         ("exterieurs", _("Extérieurs"), "planning.gerer_exterieurs", ("exterieur",)),  # sinon, un onglet d'« Utilisateurs »
         ("types", _("Structure des offices"), "planning.gerer_types", ("type", "groupe", "classement", "moment", "temps")),
         ("classement", _("Structure des offices"), "repertoire.gerer_repertoire", ("type", "classement", "moment", "temps")),  # sinon, un onglet de « types »
-        ("fonctions", _("Fonctions"), "planning.gerer_types", ("fonction",)),
         ("lieux", _("Lieux"), "socle.gerer_lieux", ("lieu",)),
         ("calendrier", _("Calendrier liturgique"), "planning.gerer_calendrier", ("calendrier", "celebration")),
     ]),

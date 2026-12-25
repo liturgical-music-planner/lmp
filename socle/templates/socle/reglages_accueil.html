@@ -3,13 +3,15 @@
 {% block h1 %}{% translate "Réglages" %}{% endblock %}
 {% block contenu %}
 {% include "socle/_reglages_alertes.html" %}
-<form class="ligne recherche-reglages" method="get" role="search">
+<form class="ligne recherche-reglages" method="get" role="search" hx-get="{% url 'reglages' %}" hx-trigger="input delay:300ms, submit" hx-target="#liste" hx-select="#liste" hx-swap="outerHTML" hx-replace-url="true" hx-sync="this:replace">
 <input type="search" name="q" value="{{ q }}" maxlength="100" aria-label="{% translate 'Chercher un réglage' %}" placeholder="{% translate 'Chercher un réglage' %}">
-<button class="b">{% translate "Chercher" %}</button>
 </form>
-{% if q %}<section class="carte" aria-labelledby="resultats"><h2 id="resultats">{% translate "Résultats" %}</h2>
+<div id="liste">{% if q %}<section class="carte" aria-labelledby="resultats"><h2 id="resultats">{% translate "Résultats" %}</h2>
 <ul class="resultats">{% for libelle, page, adresse in trouves %}<li><a href="{{ adresse }}">{{ libelle }}</a>{% if page %} <span class="doux">{{ page }}</span>{% endif %}</li>
 {% empty %}<li>{% translate "Aucun réglage trouvé." %}</li>{% endfor %}</ul>
-</section>{% endif %}
-<ul class="themes">{% for nom, titre, description in cartes %}<li><a class="carte" href="{% url nom %}"><h2>{{ titre }}</h2><p class="doux">{{ description }}</p></a></li>{% endfor %}</ul>
+</section>{% endif %}</div>
+{% if vue %}<a class="carte reglages-vue" href="{% url vue.0 %}"><h2>{{ vue.1 }}</h2><p class="doux">{{ vue.2 }}</p></a>{% endif %}
+{% for titre, pages in groupes %}<h2 class="reglages-groupe">{{ titre }}</h2>
+<ul class="themes reglages-themes">{% for nom, titre_carte, description in pages %}<li><a class="carte" href="{% url nom %}"><h3>{{ titre_carte }}</h3><p class="doux">{{ description }}</p></a></li>{% endfor %}</ul>{% endfor %}
+{% if assistant %}<p class="reglages-assistant"><a href="{% url assistant.0 %}">{{ assistant.1 }}</a> <span class="doux">{{ assistant.2 }}</span></p>{% endif %}
 {% endblock %}

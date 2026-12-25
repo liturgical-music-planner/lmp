@@ -29,7 +29,7 @@ from socle.emails import mail_configure
 from socle.forms import CouleurInput, Pastilles, PastilleUnique
 from socle.langues import NN, langue_de, plus_tard
 from socle.models import LIMITES, PALETTE, Instance, Journal, Notification, Utilisateur, trier
-from socle.views import droit, envoyer_lien, formulaire, ranger, retenir, supprimer
+from socle.views import droit, envoyer_lien, formulaire, ranger, retenir, retour_fiche, supprimer
 
 from . import aelf, calendrier_aelf
 from .acces import creer, trouver
@@ -1028,7 +1028,7 @@ def competences(request, pk):
         choix = request.POST.get("droits")
         if (octroyer or retirer) and choix not in ("oui", "non"):
             return render(request, "planning/competences_droits.html", {
-                "form": form, "titre": _("Fonctions de %s") % personne, "retour": reverse("utilisateurs"),
+                "form": form, "titre": _("Fonctions de %s") % personne, "retour": retour_fiche(request, pk),
                 "octroyer": octroyer, "retirer": retirer, "personne": personne,
             })
         with transaction.atomic():
@@ -1040,8 +1040,8 @@ def competences(request, pk):
                 noms = ", ".join([f"+{code(p)}" for p in octroyer] + [f"-{code(p)}" for p in retirer])
                 journaliser(request.user, gettext_lazy("Droits modifiés par les fonctions"), personne, noms, niveau=Journal.Niveau.WARNING)
         messages.success(request, _("Fonctions enregistrées."))
-        return redirect("utilisateurs" if request.user.has_perm("socle.voir_utilisateurs") else "accueil")
-    return formulaire(request, form, _("Fonctions de %s") % personne, "utilisateurs")
+        return redirect(retour_fiche(request, pk))
+    return formulaire(request, form, _("Fonctions de %s") % personne, retour_fiche(request, pk))
 
 
 @droit("socle.voir_utilisateurs")
