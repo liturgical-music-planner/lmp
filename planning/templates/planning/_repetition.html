@@ -1,0 +1,14 @@
+{% load i18n %}<section class="carte repet" style="max-inline-size:48rem"><h2>{% translate "Répétition" %}</h2>
+{% with choisi=form.repetition.value|default:"" %}<fieldset><legend class="cache">{% translate "Répéter" %}</legend><div class="choix">
+<label class="pilule"><input type="radio" name="repetition" value=""{% if not choisi %} checked{% endif %}>{% translate "Une fois" %}</label>
+<label class="pilule"><input type="radio" name="repetition" value="personnalisee"{% if choisi == "personnalisee" %} checked{% endif %}>{% translate "Certains jours" %}</label>
+<label class="pilule"><input type="radio" name="repetition" value="mois"{% if choisi == "mois" %} checked{% endif %}>{% translate "Chaque mois" %}</label>
+</div></fieldset>{% endwith %}{{ form.repetition.errors }}
+<fieldset class="repet-certains"><legend>{% translate "Jours de la semaine" %}</legend><div class="choix">
+{% for b in form.jours_semaine %}<label class="pilule" title="{{ b.choice_label }}">{{ b.tag }}<span aria-hidden="true">{{ b.choice_label|first }}</span><span class="cache">{{ b.choice_label }}</span></label>{% endfor %}
+<button type="button" class="b" data-jours="0123456">{% translate "Tous" %}</button> <button type="button" class="b" data-jours="012345" title="{% translate 'Du lundi au samedi' %}">{% translate "Semaine" %}</button></div>
+<div class="helptext">{{ form.jours_semaine.help_text }}</div>{{ form.jours_semaine.errors }}</fieldset>
+<div class="repet-mois">{{ form.mensuel.as_field_group }}</div>
+<div class="repet-suite"><div class="champs"><div><label for="{{ form.intervalle.id_for_label }}">{% translate "Tous les" %}</label><span>{{ form.intervalle }} <span class="repet-unite repet-semaines">{% translate "semaines (vide : 1)" %}</span><span class="repet-unite repet-par-mois">{% translate "mois (vide : 1)" %}</span></span>{{ form.intervalle.errors }}</div></div>
+<div class="rangee"><div>{{ form.jusqu_au.as_field_group }}</div><div>{{ form.occurrences.as_field_group }}</div></div></div>
+<div hx-post="{% url 'office_apercu' %}" hx-trigger="load, change from:closest form delay:200ms" hx-target="this" hx-swap="innerHTML" aria-live="polite">{% include "planning/_repetition_resume.html" %}</div></section>

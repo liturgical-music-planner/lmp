@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.planning, name="planning"),
     path("publish/", views.publier, name="publier"),
     path("services/new/", views.office_creer, name="office_creer"),
+    path("services/new/preview/", views.office_apercu, name="office_apercu"),
     path("services/<int:pk>/", views.office, name="office"),
     path("services/<int:pk>/edit/", views.office_modifier, name="office_modifier"),
     path("services/<int:pk>/cancel/", views.office_annuler, name="office_annuler"),

@@ -600,6 +600,15 @@ def office_creer(request):
     return formulaire(request, form, _("Nouvel office"), request.session.get("retour") or "planning", "planning/formulaire_equipe.html")
 
 
+@require_POST
+@droit("planning.creer_office")
+def office_apercu(request):
+    """Résumé en clair de la série, avant de la créer : rien n'est enregistré."""
+    form = OfficeCreationForm(request.POST)
+    form.is_valid()
+    return render(request, "planning/_repetition_resume.html", {"form": form})
+
+
 @droit("planning.modifier_office")
 def office_modifier(request, pk):
     verrou()

@@ -14,7 +14,7 @@ from socle.forms import NomsUrl, PastilleUnique, Pastilles
 from socle.models import Instance, Utilisateur, trier
 
 from .langues import plusieurs_langues
-from .liturgie import ANTICIPEE, anticipee_par_defaut, calendrier, genres
+from .liturgie import ANTICIPEE, anticipee_par_defaut, calendrier, genres, paques
 from .models import DUREE, LANGUES, Absence, AvisEnAttente, BesoinType, Candidature, Exterieur, Fonction, Office, Poste, TypeOffice, cle, competents
 
 JOUR_MIN, JOUR_MAX = date(1900, 1, 1), date(2200, 12, 31)
@@ -25,6 +25,7 @@ def rang(jour):
 
 
 PERSONNALISEE = "personnalisee"
+MENSUELLE = "mois"
 UNITES = [("jour", gettext_lazy("jours")), ("semaine", gettext_lazy("semaines")), ("mois", gettext_lazy("mois"))]
 
 
@@ -280,9 +281,10 @@ class OfficeCreationForm(BesoinsForm):
         label=gettext_lazy("Répéter"),
         required=False,
         choices=[
-            ("", gettext_lazy("Ne pas répéter")),
-            *((cle, texte) for cle, (texte, _r) in REPETITIONS.items()),
-            (PERSONNALISEE, gettext_lazy("Personnalisé (réglages plus bas)")),
+            ("", gettext_lazy("Une fois")),
+            *((cle, texte) for cle, (texte, _r) in REPETITIONS.items()),  # assistant et connecteur ; l'écran : les trois autres
+            (PERSONNALISEE, gettext_lazy("Certains jours")),
+            (MENSUELLE, gettext_lazy("Chaque mois")),
         ],
     )
     jusqu_au = champ_date(
@@ -300,7 +302,6 @@ class OfficeCreationForm(BesoinsForm):
         required=False,
         min_value=1,
         max_value=99,
-        help_text=gettext_lazy("Répétition personnalisée."),
     )
     unite = forms.ChoiceField(
         label=gettext_lazy("Tous les (unité)"), required=False, choices=UNITES, widget=PastilleUnique
@@ -323,6 +324,7 @@ class OfficeCreationForm(BesoinsForm):
             ("dernier", gettext_lazy("Le dernier (ex. le dernier dimanche)")),
         ],
         widget=PastilleUnique,
+        initial="date",
     )
     moments = forms.ModelMultipleChoiceField(
         None,
@@ -347,6 +349,7 @@ class OfficeCreationForm(BesoinsForm):
         from repertoire.models import Moment  # le planning ne dépend du répertoire que pour ce choix
 
         super().__init__(*args, **kwargs)
+        self.offices, self.saints = [], []  # saints : (jour, nom, coché) d'une série de messes
         self.fields["moments"].queryset = Moment.objects.all()
         for champ in self.fonctions:  # vide : le besoin du type
             self.fields[champ].required, self.fields[champ].initial = False, None
@@ -377,9 +380,24 @@ class OfficeCreationForm(BesoinsForm):
     def principaux(self):
         return [c for c in super().principaux() if c.name not in (*self.REPETITION, "moments")]
 
-    def repetition_ouverte(self):
-        """Les réglages personnalisés restent dépliés quand ils servent."""
-        return self["repetition"].value() == PERSONNALISEE
+    def restreints(self):
+        """Les moments du programme qui ne sont prévus que certains jours, avec leur règle."""
+        from repertoire.models import LigneType
+
+        envoyes = self.data.getlist("moments")
+        lignes = LigneType.objects.filter(programme__type=self.cleaned_data.get("type")).select_related("moment").order_by("ordre")
+        return [f"{x.moment} ({x.regle})" for x in lignes if x.regle and (not envoyes or str(x.moment_id) in envoyes)]
+
+    def sans_jours_saints(self, dates):
+        """Une série de messes saute le Vendredi et le Samedi saints, sauf ceux cochés."""
+        noms, voulus = {2: _("Vendredi saint"), 1: _("Samedi saint")}, self.data.getlist("saints")
+        self.saints = [
+            (j, nom, j.isoformat() in voulus) for j in dates if (nom := noms.get((paques(j.year) - j).days))
+        ]
+        exclus = {j for j, _nom, coche in self.saints if not coche}
+        if not (dates := [j for j in dates if j not in exclus]):
+            raise ValidationError(_("Aucun office à créer : cochez au moins un des jours saints."))
+        return dates
 
     def defauts(self):
         """Pour chaque type, les textes d'aide et l'ordre du programme, que `creation.js` suit selon le type choisi."""
@@ -403,7 +421,10 @@ class OfficeCreationForm(BesoinsForm):
             return d
         dates = [d["date"]]
         if d["repetition"]:
-            dates = self.dates(d["date"], d["jusqu_au"], d["occurrences"], self.regle(d), d["repetition"] != PERSONNALISEE)
+            libre = d["repetition"] in (PERSONNALISEE, MENSUELLE)
+            dates = self.dates(d["date"], d["jusqu_au"], d["occurrences"], self.regle(d), not libre)
+            if len(dates) > 1 and d["type"].office_aelf == TypeOffice.OfficeAelf.MESSE:
+                dates = self.sans_jours_saints(dates)
         serie = uuid4() if len(dates) > 1 else None
         liturgie = calendrier(dates[0], dates[-1] + timedelta(days=1)) if d["anticipee"] and d["type"].choix_celebration else {}
         d["moments"] = self.ordre_propre(d["type"], d["moments"])
@@ -434,9 +455,9 @@ class OfficeCreationForm(BesoinsForm):
         return [] if modele and moments == list(modele.moments) else moments
 
     def regle(self, d):
-        if d["repetition"] != PERSONNALISEE:
+        if d["repetition"] not in (PERSONNALISEE, MENSUELLE):
             return REPETITIONS[d["repetition"]][1]
-        n, unite = d["intervalle"] or 1, d["unite"] or "semaine"
+        n, unite = d["intervalle"] or 1, "mois" if d["repetition"] == MENSUELLE else d["unite"] or "semaine"
         jours = {int(j) for j in d["jours_semaine"]}
         mois = d["mensuel"] or "date"
         return lambda debut, j: regle_personnalisee(debut, j, n, unite, jours, mois)

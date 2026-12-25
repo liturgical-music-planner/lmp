@@ -3,9 +3,7 @@
 {% if form.instance.pk and form.instance.est_passe %}{% confirmer "modifier_passe" _("Vous modifiez quelque chose de passé : l'action sera enregistrée.") as passe %}{% endif %}
 <form class="blocs" {{ passe }} method="post">{% csrf_token %}{{ form.non_field_errors }}
 <section class="carte champs">{% for champ in form.principaux %}<div>{{ champ.as_field_group }}{% if champ.name == "groupe" %}<a class="b" href="{% url 'groupe_creer' %}?retour={{ form.instance.pk|default:'type' }}">{% translate "Nouveau groupe" %}</a>{% endif %}</div>{% endfor %}</section>
-{% if form.REPETITION %}<section class="carte" style="max-inline-size:48rem"><h2>{% translate "Répétition" %}</h2><div class="champs"><div>{{ form.repetition.as_field_group }}</div></div>
-<div class="rangee"><div>{{ form.jusqu_au.as_field_group }}</div><div>{{ form.occurrences.as_field_group }}</div></div>
-<details{% if form.repetition_ouverte %} open{% endif %}><summary class="b">{% translate "Réglages personnalisés" %}</summary><div class="rangee"><div>{{ form.intervalle.as_field_group }}</div><div>{{ form.unite.as_field_group }}</div><div>{{ form.jours_semaine.as_field_group }}</div><div>{{ form.mensuel.as_field_group }}</div></div></details></section>{% endif %}
+{% if form.REPETITION %}{% include "planning/_repetition.html" %}{% endif %}
 {% if form.equipe %}<section class="carte champs"><h2>{% translate "Équipe" %}</h2><p class="doux">{% translate "Nombre de personnes attendues pour chaque fonction." %}</p>
 {% for champ in form.equipe %}<div>{{ champ.as_field_group }}{% if champ.selon_le_jour %}<details{% if champ.selon_le_jour.instance.regle or champ.selon_le_jour.errors %} open{% endif %}><summary>{% translate "Selon le jour" %}</summary>{% include "planning/_regle.html" with regle=champ.selon_le_jour %}</details>{% endif %}</div>{% endfor %}
 {% if form.regles %}<p class="doux">{% translate "« Selon le jour » vaut pour les offices créés ensuite. « Sauf » ne s'applique ni aux solennités ni aux fêtes." %}</p>{% endif %}</section>{% endif %}

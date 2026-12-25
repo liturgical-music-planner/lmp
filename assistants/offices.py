@@ -90,7 +90,7 @@ def voir_office(compte, id):
 
 @outil(
     "Créer un office",
-    "Crée un office, ou une série, en brouillon. Ce qui manque reprend le type d'office : durée, lieu, titre, langues, besoins et programme (selon le jour liturgique).",
+    "Crée un office, ou une série, en brouillon. Ce qui manque reprend le type d'office : durée, lieu, titre, langues, besoins et programme (selon le jour liturgique). Une série de messes saute le Vendredi et le Samedi saints.",
     droit="planning.creer_office", ecrit=True,
     parametres=CHAMPS | {
         "moments": {"type": "array", "maxItems": 100, "items": {"type": "string"}, "description": "Moments du programme, par leur nom, dans l'ordre."},

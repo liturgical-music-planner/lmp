@@ -35,6 +35,12 @@
     suivre();
     liste.dispatchEvent(new Event("change", { bubbles: true })); // formulaire modifié, pas encore enregistré
   });
+  // Raccourcis « Tous » et « Semaine » de la répétition.
+  document.querySelectorAll("[data-jours]").forEach(b => b.addEventListener("click", () => {
+    const cases = [...document.querySelectorAll('[name="jours_semaine"]')];
+    cases.forEach(c => { c.checked = b.dataset.jours.includes(c.value); });
+    cases[0].dispatchEvent(new Event("change", { bubbles: true }));
+  }));
   choix.addEventListener("change", maj);
   maj();
 }

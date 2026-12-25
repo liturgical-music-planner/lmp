@@ -246,9 +246,9 @@ class LanguesTests(PlanningBase):
         page = self.client.get(reverse("office_creer")).content.decode()
         self.assertNotIn("quantième", page)
         self.assertIn('class="rangee"', page)
-        self.assertNotIn('<details open><summary class="b">', page)  # personnalisé : replié tant qu'il ne sert pas
+        self.assertIn('name="repetition" value="" checked', page)
         donnees = {"type": self.messe.pk, "date": "2027-03-07", "heure": "10:30", "repetition": "personnalisee"}
-        self.assertIn('<details open><summary class="b">', self.client.post(reverse("office_creer"), donnees).content.decode())
+        self.assertContains(self.client.post(reverse("office_creer"), donnees), 'value="personnalisee" checked')
 
     def fichier(self, chemin):
         from django.conf import settings
@@ -1692,6 +1692,26 @@ class LotF4Tests(PlanningBase):
 
     def test_nombre_d_occurrences_avec_une_repetition_ordinaire(self):
         self.assertEqual(jours(self.creer(repetition="semaine", occurrences=2)), ["2027-03-07", "2027-03-14"])
+
+    def test_chaque_mois(self):
+        offices = self.creer(repetition="mois", mensuel="rang", intervalle=2, jusqu_au="2027-08-01")
+        self.assertEqual(jours(offices), ["2027-03-07", "2027-05-02", "2027-07-04"])
+
+    def test_jours_saints_decoches_par_defaut(self):
+        TypeOffice.objects.filter(pk=self.messe.pk).update(office_aelf="messes")
+        serie = {"repetition": "personnalisee", "jours_semaine": ["3", "4", "5"], "jusqu_au": "2027-03-27"}
+        self.assertEqual(jours(self.creer("2027-03-25", **serie)), ["2027-03-25"])
+        Office.objects.all().delete()
+        offices = self.creer("2027-03-25", saints=["2027-03-27"], **serie)
+        self.assertEqual(jours(offices), ["2027-03-25", "2027-03-27"])
+
+    def test_apercu_sans_rien_creer(self):
+        TypeOffice.objects.filter(pk=self.messe.pk).update(office_aelf="messes")
+        donnees = {"type": self.messe.pk, "date": "2027-03-25", "heure": "10:30", "repetition": "personnalisee", "jours_semaine": ["3", "4"], "jusqu_au": "2027-04-02"}
+        reponse = self.client.post(reverse("office_apercu"), donnees)
+        self.assertContains(reponse, "3 offices seront créés.")
+        self.assertContains(reponse, 'value="2027-03-26"')
+        self.assertFalse(Office.objects.exists())
 
     def test_pas_de_fin_refuse(self):
         self.assertEqual(self.creer(repetition="personnalisee", unite="jour"), [])
