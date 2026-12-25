@@ -10,7 +10,7 @@
 <ul class="fiches" data-liste>
 {% for f in fiches %}
 <li><div class="t">
-<strong>{{ f.nom }}</strong>{% if f.doublon %} <b class="e" title="{% translate 'Probablement la même personne' %}">{% translate "doublon probable" %}</b>{% endif %}
+<strong>{% if f.url %}<a class="etendu" href="{{ f.url }}">{% endif %}{{ f.nom }}{% if f.doublon %} <b class="e" title="{% translate 'Probablement la même personne' %}">{% translate "doublon probable" %}</b>{% endif %}{% if f.url %}</a>{% endif %}</strong>
 <span>{% for libelle, url in f.liens %}{% if url %}<a class="e" href="{{ url }}">{{ libelle }}</a>{% else %}<b class="e">{{ libelle }}</b>{% endif %} {% endfor %}</span>
 <span>{% for e in f.emails %}<a href="mailto:{{ e }}">{{ e }}</a> {% endfor %}{% for t in f.telephones %}<a href="tel:{{ t|cut:' ' }}">{{ t }}</a> {% endfor %}</span>
 </div></li>

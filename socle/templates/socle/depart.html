@@ -1,10 +1,13 @@
 {% extends "socle/base.html" %}{% load i18n %}
-{% block titre %}{% translate "Anonymiser" %}{% endblock %}
-{% block h1 %}{% blocktranslate %}Anonymiser {{ personne }}{% endblocktranslate %}{% endblock %}
+{% block titre %}{% if exterieur %}{% translate "Supprimer" %}{% else %}{% translate "Anonymiser" %}{% endif %}{% endblock %}
+{% block h1 %}{% if exterieur %}{% blocktranslate with objet=personne %}Supprimer « {{ objet }} » ?{% endblocktranslate %}{% else %}{% blocktranslate %}Anonymiser {{ personne }}{% endblocktranslate %}{% endif %}{% endblock %}
 {% block contenu %}
-<p>{% translate "Seront effacés, définitivement : nom, prénom, e-mail, téléphones, motifs d'absence, liens d'accès, notifications, double authentification, sessions, coordonnées saisies dans ses demandes d'orgue. Le compte est désactivé." %}</p>
+{% if exterieur %}<p>{% translate "La fiche d'une personne qui a déjà servi (office ou réservation d'orgue) n'est pas supprimée mais anonymisée : elle disparaît des listes, et l'historique (offices, affectations, réservations) reste, avec « Ancien membre » à la place du nom." %}</p>
+<p>{% translate "Seront effacés, définitivement : nom, e-mail, téléphone, fonctions, liens d'accès, autorisation parentale, coordonnées saisies dans ses demandes d'orgue." %}</p>
+<p>{% translate "Ses affectations et ses réservations d'orgue à venir ne sont pas retirées : elles restent sous « Ancien membre ». Pour les libérer, retirez-les d'abord." %}{% if a_venir %} <strong>{% blocktranslate %}Affectations à venir : {{ a_venir }}.{% endblocktranslate %}</strong>{% endif %}</p>
+{% else %}<p>{% translate "Seront effacés, définitivement : nom, prénom, e-mail, téléphones, motifs d'absence, liens d'accès, notifications, double authentification, sessions, coordonnées saisies dans ses demandes d'orgue. Le compte est désactivé." %}</p>
 <p>{% translate "L'historique (offices, affectations, programmes) reste, avec « Ancien membre » à la place du nom." %}</p>
-{% if erreur %}<p class="erreur">{% translate "Cochez la case pour confirmer." %}</p>{% endif %}
+{% endif %}{% if erreur %}<p class="erreur">{% translate "Cochez la case pour confirmer." %}</p>{% endif %}
 <form method="post">{% csrf_token %}<p><label><input type="checkbox" name="confirme" value="1" required> {% translate "Je confirme : cette opération est irréversible." %}</label></p>
 <button class="b plein">{% translate "Effacer les données de cette personne" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></form>
 {% endblock %}

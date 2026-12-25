@@ -29,6 +29,7 @@ from planning.rappels import rappeler
 from planning.tests import PlanningBase
 from socle.export import exporter
 from socle import debit, donnees
+from socle.depart import anonymiser
 from socle.droits import droits
 from socle.models import Instance, Journal, Lieu, Notification, Utilisateur
 from socle.tests import avec_mail
@@ -699,6 +700,13 @@ class FiltresTests(OrguesBase):
 
 
 class ExterieurTests(OrguesBase):
+    def test_fiche_anonymisee_hors_du_choix_sauf_sur_ses_creneaux(self):
+        paul = Exterieur.objects.create(nom="Paul")
+        r = self.reserver(self.gestion, exterieur=paul.pk)
+        anonymiser(paul)
+        self.assertNotIn(paul, self.lire("reservation_creer").context["form"].fields["exterieur"].queryset)
+        self.assertIn(paul, self.lire("reservation_modifier", r.pk).context["form"].fields["exterieur"].queryset)
+
     def test_ses_creneaux_seulement(self):
         Orgue.objects.update(consignes="Clé à la sacristie")
         paul, jean = Exterieur.objects.create(nom="Paul"), Exterieur.objects.create(nom="Jean")

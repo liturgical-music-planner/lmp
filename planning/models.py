@@ -16,6 +16,7 @@ from django.utils.formats import date_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop as N
 
+from socle.langues import traductions
 from socle.models import Chargee, Coloree, Instance, Lieu, Mineure, Ordonnee, Utilisateur, trier
 
 from .langues import plusieurs_langues
@@ -418,6 +419,12 @@ class Exterieur(Coloree, Chargee, Mineure):
         ordering = ["nom", "pk"]
         default_permissions = ()
         permissions = [("gerer_exterieurs", N("Gérer les extérieurs et leurs coordonnées"))]
+
+    @classmethod
+    def presents(cls):
+        """Sans les fiches anonymisées (`socle.depart`), gardées pour l'historique seulement."""
+        # shortcut: reconnues à leur nom, sans coordonnées ; un champ dédié si ce nom ou ses traductions changent.
+        return cls.objects.exclude(nom__in=traductions("Ancien membre"), email="", telephone="")
 
     @property
     def fond(self):

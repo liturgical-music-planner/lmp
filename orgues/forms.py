@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy
 from PIL import Image, ImageOps
 
 from planning.forms import champ_date, champ_heure
+from planning.models import Exterieur
 from socle import donnees
 from socle.forms import NomsUrl, PastilleUnique
 from socle.models import trier
@@ -49,6 +50,8 @@ class ReservationForm(forms.ModelForm):
             if nom == "personne":
                 champ.queryset = champ.queryset.filter(Q(is_active=True) | Q(pk=self.instance.personne_id))
                 champ.help_text = gettext_lazy("Pour vous-même, laissez vides ce champ et les suivants.")
+            else:
+                champ.queryset = Exterieur.presents() | Exterieur.objects.filter(pk=self.instance.exterieur_id)
             champ.choices = [("", "–"), *((p.pk, str(p)) for p in trier(champ.queryset))]
 
     def clean(self):

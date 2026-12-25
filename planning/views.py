@@ -7,7 +7,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, ProtectedError
+from django.db.models.deletion import Collector
 from django import forms
 from django.forms import modelform_factory
 from django.http import Http404, HttpResponse
@@ -29,7 +30,7 @@ from socle.emails import mail_configure
 from socle.forms import CouleurInput, Pastilles, PastilleUnique
 from socle.langues import NN, langue_de, plus_tard
 from socle.models import LIMITES, PALETTE, Instance, Journal, Notification, Utilisateur, trier
-from socle.views import droit, envoyer_lien, formulaire, ranger, retenir, retour_fiche, supprimer
+from socle.views import depart_exterieur, droit, envoyer_lien, formulaire, ranger, retenir, retour_fiche, supprimer
 
 from . import aelf, calendrier_aelf
 from .acces import creer, trouver
@@ -987,7 +988,7 @@ def fonction_supprimer(request, pk):
 def exterieurs(request):
     for adresse, noms in doublons_email(comptes=request.user.has_perm("socle.voir_utilisateurs")):
         messages.warning(request, _("Même e-mail pour plusieurs personnes : %(e)s (%(n)s).") % {"e": adresse, "n": ", ".join(noms)})
-    return render(request, "planning/exterieurs.html", {"exterieurs": trier(Exterieur.objects.prefetch_related("competences", "lien_set"))})
+    return render(request, "planning/exterieurs.html", {"exterieurs": trier(Exterieur.presents().prefetch_related("competences", "lien_set"))})
 
 
 @droit("planning.gerer_exterieurs")
@@ -1012,7 +1013,16 @@ def exterieur_editer(request, pk=None):
 
 @droit("planning.gerer_exterieurs")
 def exterieur_supprimer(request, pk):
-    return supprimer(request, get_object_or_404(Exterieur, pk=pk), "exterieurs")
+    """Fiche jamais utilisée : effacée. Sinon anonymisée, avec le droit et la confirmation propres à cette action."""
+    objet = get_object_or_404(Exterieur, pk=pk)
+    try:
+        Collector(objet._state.db).collect([objet])  # ce que la suppression emporterait, sans rien supprimer
+    except ProtectedError:
+        if not request.user.has_perm("socle.effacer_donnees_personne"):
+            raise PermissionDenied(_("« %s » a déjà servi (office ou réservation d'orgue) : effacer ses données demande un droit que vous n'avez pas.") % objet)
+        return depart_exterieur(request, pk)
+    detail = _("Cette fiche n'a jamais servi : elle sera effacée définitivement, avec ses liens d'accès, ses propositions et son autorisation parentale s'il y en a.")
+    return supprimer(request, objet, "exterieurs", detail)
 
 
 @droit("planning.gerer_competences")

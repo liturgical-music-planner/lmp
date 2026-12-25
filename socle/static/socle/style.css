@@ -171,6 +171,11 @@ main > h2, #liste > h2, #sommaire > h2 { margin-block-start: 1.75rem; }
 .fiches strong { font-weight: 600; }
 .fiches .t > span, .fiches .t > small { display: block; color: var(--doux); font-size: .875rem; }
 .fiches .t ul { padding-inline-start: 1.1rem; list-style: disc; }
+/* Ligne entière cliquable : le lien du nom s'étend, les autres liens restent au-dessus. */
+.fiches > li:has(.etendu) { position: relative; }
+.fiches .etendu::after { content: ""; position: absolute; inset: 0; }
+.fiches > li:has(.etendu) a:not(.etendu), .fiches .etendu [title] { position: relative; z-index: 1; }
+.fiches > li:hover .etendu { text-decoration: underline; }
 .fiches .actions .b { min-block-size: calc(var(--cible) - .35rem); padding-inline: .85rem; font-size: .875rem; }
 .b > .icone { display: none; }
 .serre .b > .icone { display: block; }

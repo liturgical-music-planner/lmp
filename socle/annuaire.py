@@ -33,6 +33,8 @@ def _recueillir(user):
     Exterieur, Facteur, Reservation, Signalement = (
         apps.get_model(m) for m in ("planning.Exterieur", "orgues.Facteur", "orgues.Reservation", "orgues.Signalement")
     )
+    from orgues.models import EFFACE  # ce module dépend de celui-ci
+
     gerer_orgues = user.has_perm("orgues.gerer_orgues")
     sources = []
     if user.has_perm("socle.voir_utilisateurs"):
@@ -42,7 +44,7 @@ def _recueillir(user):
         ]))
     if user.has_perm("planning.gerer_exterieurs"):
         sources.append(("exterieur", _("Extérieur"), [
-            Fiche("exterieur", e.nom, e.email, e.telephone, reverse("exterieur_modifier", args=[e.pk])) for e in Exterieur.objects.all()
+            Fiche("exterieur", e.nom, e.email, e.telephone, reverse("exterieur_modifier", args=[e.pk])) for e in Exterieur.presents()
         ]))
     if gerer_orgues:
         sources.append(("facteur", _("Facteur"), [Fiche("facteur", f.nom, tel=f.contact, url=reverse("facteur_modifier", args=[f.pk])) for f in Facteur.objects.all()]))
@@ -52,9 +54,12 @@ def _recueillir(user):
     if user.has_perm("orgues.voir_reservants"):
         # Utilisateurs et extérieurs sont déjà listés ; ne restent que les demandeurs saisis à la main.
         demandeurs = {}
-        for r in Reservation.objects.filter(personne=None, exterieur=None).exclude(groupe="").order_by("-pk"):
+        ouvrir = gerer_orgues and user.has_perm("orgues.voir_orgues")  # droits de la page d'une réservation, qui ignore les refusées
+        for r in Reservation.objects.filter(personne=None, exterieur=None).exclude(groupe__in=["", EFFACE]).order_by("-pk"):
             cle = sans(r.email) if r.email and gerer_orgues else sans(r.groupe)
-            demandeurs.setdefault(cle, Fiche("demandeur", r.groupe, r.email if gerer_orgues else "", r.contact if gerer_orgues else ""))
+            fiche = demandeurs.setdefault(cle, Fiche("demandeur", r.groupe, r.email if gerer_orgues else "", r.contact if gerer_orgues else ""))
+            if ouvrir and not fiche.url and not r.refusee:
+                fiche.url = reverse("reservation", args=[r.pk])
         sources.append(("demandeur", _("Demandeur d'orgue"), list(demandeurs.values())))
     return sources
 
@@ -77,14 +82,16 @@ def fiches(user):
         if fiche.email:
             par_email.setdefault(sans(fiche.email), g)
         par_nom.setdefault(sans(fiche.nom), g)
-    lignes = []
+    lignes, ordre = [], list(libelles)
     for g in groupes:
+        liens = [(libelles[f.type], f.url) for f in sorted(g, key=lambda f: ordre.index(f.type))]
         lignes.append({
             "nom": g[0].nom,
             "emails": list(dict.fromkeys(f.email for f in g if f.email)),
             "telephones": list(dict.fromkeys(f.tel for f in g if f.tel)),
             "types": [f.type for f in g],
-            "liens": [(libelles[f.type], f.url) for f in g],
+            "liens": liens,
+            "url": next((url for _l, url in liens if url), ""),  # la ligne entière ouvre la première fiche
             "doublon": len({f.type for f in g}) > 1,
         })
     return lignes, [(c, l) for c, l, _x in sources]

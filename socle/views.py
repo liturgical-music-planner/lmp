@@ -792,7 +792,7 @@ def lieu_supprimer(request, pk):
     return supprimer(request, get_object_or_404(Lieu, pk=pk), "lieux")
 
 
-def depart_personne(request, personne, journal, retour):
+def depart_personne(request, personne, journal, retour, **contexte):
     """Confirmation (GET) puis anonymisation (POST avec case cochée). Le droit est vérifié par l'appelant."""
     if request.method == "POST" and request.POST.get("confirme") == "1":
         with transaction.atomic():
@@ -803,7 +803,7 @@ def depart_personne(request, personne, journal, retour):
         journaliser(request.user, gettext_lazy("Départ d'une personne"), journal, niveau=Journal.Niveau.WARNING)
         messages.success(request, _("Données effacées. L'historique reste, sous le nom « Ancien membre »."))
         return redirect(retour)
-    return render(request, "socle/depart.html", {"personne": personne, "retour": resolve_url(retour), "erreur": request.method == "POST"})
+    return render(request, "socle/depart.html", {"personne": personne, "retour": resolve_url(retour), "erreur": request.method == "POST"} | contexte)
 
 
 @droit("socle.effacer_donnees_personne")
@@ -816,4 +816,6 @@ def depart_compte(request, pk):
 
 @droit("socle.effacer_donnees_personne")
 def depart_exterieur(request, pk):
-    return depart_personne(request, get_object_or_404(apps.get_model("planning", "Exterieur"), pk=pk), _("Extérieur n° %d") % pk, "exterieurs")
+    personne = get_object_or_404(apps.get_model("planning", "Exterieur"), pk=pk)
+    a_venir = personne.poste_set.filter(office__annule=False, office__fin__gte=now()).count()
+    return depart_personne(request, personne, _("Extérieur n° %d") % pk, "exterieurs", exterieur=True, a_venir=a_venir)

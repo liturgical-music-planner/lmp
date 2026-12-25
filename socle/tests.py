@@ -59,12 +59,13 @@ from PIL import Image as Pil
 
 from socle import debit, donnees, dropbox, google, nextcloud, s3, sauvegarde, verifications, versions
 from config.urls import urlpatterns as modules
-from orgues.models import Entretien, Facteur, Orgue, Reservation, Signalement, Usage
+from orgues.models import EFFACE, Entretien, Facteur, Orgue, Reservation, Signalement, Usage
 from planning.acces import creer
 from planning.models import Autorisation, Lien, Absence, Celebration, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
 from repertoire.models import Chant, Import, Moment, Partition, Programme, Recueil, RecueilPersonnalise, Reference, Temps
 from oauth2_provider.models import AccessToken, Application, Grant, RefreshToken
 
+from .depart import anonymiser
 from .apps import MAITRE, NOUVEAUX, TECHNIQUE, installer, separer_reglages
 from .fuseau import activer_fuseau
 from .emails import ETATS, MODELES, apercu, composer, envoyer, envoyer_compte, lien_valide, mail_configure, reglages, rendre, verifier_html
@@ -2459,6 +2460,35 @@ class AnnuaireTests(Base):
         self.assertContains(r, reverse("utilisateur_voir", args=[self.marie.pk]))
         self.assertNotContains(r, reverse("utilisateur_modifier", args=[self.marie.pk]))
 
+    def test_la_ligne_ouvre_la_premiere_fiche(self):
+        # Sans nom de famille commun : regroupés par e-mail, l'extérieur vient avant le compte dans l'ordre des noms.
+        Exterieur.objects.update(nom="Aaa")
+        r = self.page(self.compte("h@a.fr", "voir_annuaire", "voir_utilisateurs", "gerer_exterieurs"), types="guest")
+        (ligne,) = r.context["fiches"]
+        self.assertEqual(ligne["url"], reverse("utilisateur_voir", args=[self.marie.pk]))
+        self.assertContains(r, 'class="etendu" href="%s"' % ligne["url"])
+        self.assertContains(r, 'class="e" href="%s"' % reverse("exterieur_modifier", args=[Exterieur.objects.get().pk]))
+
+    def test_demandeur_mene_a_sa_derniere_reservation_ouvrable(self):
+        premiere = Reservation.objects.get()
+        champs = {"orgue": premiere.orgue, "debut": premiere.debut, "fin": premiere.fin, "groupe": "Chorale X", "email": "chorale@x.fr"}
+        derniere = Reservation.objects.create(**champs)
+        Reservation.objects.create(**champs, refusee=True)  # sans page
+        Reservation.objects.create(**champs | {"groupe": EFFACE, "email": ""})
+        r = self.page(self.compte("i@a.fr", "voir_annuaire", "voir_reservants", "gerer_orgues", "voir_orgues"), types="requester")
+        (ligne,) = r.context["fiches"]
+        self.assertEqual(ligne["url"], reverse("reservation", args=[derniere.pk]))
+        self.assertEqual(self.client.get(ligne["url"]).status_code, 200)
+        for n, droits in enumerate([("voir_orgues",), ("gerer_orgues",)]):  # la page lui serait refusée
+            r = self.page(self.compte(f"j{n}@a.fr", "voir_annuaire", "voir_reservants", *droits), types="requester")
+            self.assertEqual([f["url"] for f in r.context["fiches"]], [""])
+            self.assertNotContains(r, 'class="etendu"')
+
+    def test_fiches_anonymisees_absentes(self):
+        anonymiser(Exterieur.objects.get())
+        r = self.page(self.compte("k@a.fr", "voir_annuaire", "gerer_exterieurs"))
+        self.assertEqual(r.context["fiches"], [])
+
 
 class RetourFicheTests(Base):
     def test_retour_a_la_fiche_apres_modification(self):
@@ -2824,6 +2854,42 @@ class DepartTests(Base):
         self.assertEqual((ext.nom, ext.email, ext.telephone), ("Ancien membre", "", ""))
         poste_ext.refresh_from_db()
         self.assertEqual(poste_ext.exterieur, ext)
+
+    def test_supprimer_un_exterieur_deja_utilise_l_anonymise(self):
+        _cible, ext, _p, poste_ext, _d = self.monter()
+        adresse = reverse("exterieur_supprimer", args=[ext.pk])
+        self.entrer(self.compte("sans@x.fr", "gerer_exterieurs"))
+        for reponse in (self.client.get(adresse), self.client.post(adresse, {"confirme": "1"})):
+            self.assertContains(reponse, "a déjà servi", status_code=403)
+        self.entrer(self.compte("efface@x.fr", "effacer_donnees_personne"))
+        self.assertEqual(self.client.post(adresse, {"confirme": "1"}).status_code, 403)
+        self.entrer(self.compte("rh@x.fr", "gerer_exterieurs", "effacer_donnees_personne"))
+        page = self.client.get(adresse)
+        self.assertContains(page, "anonymisée")
+        self.assertContains(page, "Affectations à venir : 1.")
+        self.client.post(adresse)  # case non cochée, ou fiche servie depuis l'ouverture de la confirmation : rien
+        ext.refresh_from_db()
+        self.assertEqual(ext.nom, "Dupont")
+        self.assertRedirects(self.client.post(adresse, {"confirme": "1"}), reverse("exterieurs"))
+        poste_ext.refresh_from_db()
+        self.assertEqual((poste_ext.exterieur, poste_ext.exterieur.nom), (ext, "Ancien membre"))
+        self.assertEqual(list(self.client.get(reverse("exterieurs")).context["exterieurs"]), [])
+
+    def test_supprimer_un_exterieur_jamais_utilise_l_efface(self):
+        neuf = Exterieur.objects.create(nom="Jamais venu")
+        adresse = reverse("exterieur_supprimer", args=[neuf.pk])
+        self.entrer(self.compte("sans@x.fr", "gerer_exterieurs"))
+        self.assertContains(self.client.get(adresse), "jamais servi")
+        self.assertTrue(Exterieur.objects.filter(pk=neuf.pk).exists())
+        self.assertRedirects(self.client.post(adresse), reverse("exterieurs"))
+        self.assertFalse(Exterieur.objects.filter(pk=neuf.pk).exists())
+
+    def test_fiche_anonymisee_reconnue_dans_chaque_langue(self):
+        garde = Exterieur.objects.create(nom="Ancien membre", telephone="0600000000")
+        for langue in ("fr", "en", "de"):
+            Instance.objects.update(langue=langue)
+            anonymiser(Exterieur.objects.create(nom="Dupont", email="d@x.fr"))
+        self.assertEqual(list(Exterieur.presents()), [garde])
 
     def test_depart_refuse(self):
         cible, ext, *_ = self.monter()
