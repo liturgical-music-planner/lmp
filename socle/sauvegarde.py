@@ -26,6 +26,7 @@ import tempfile
 import unicodedata
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager, suppress
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -47,7 +48,7 @@ from django.urls import reverse
 from django.utils.crypto import salted_hmac
 from django.utils.timezone import localdate, localtime, now
 from django.utils.translation import gettext as _
-from django.utils.translation import override
+from django.utils.translation import get_language, override
 
 from .chiffrement import chiffrer, dechiffrer
 from .emails import envoyer_compte, mail_configure
@@ -55,6 +56,7 @@ from .langues import langue_de, plus_tard
 from .models import EmplacementSauvegarde, Notification, ReglageSauvegarde, Utilisateur
 
 MAGIE = b"MUSAUV1\n"
+DELAI_LISTE = 10  # secondes : une page attend la liste des sauvegardes de tous les emplacements
 COUT = 17  # scrypt n = 2**17 (128 Mo de mémoire)
 BLOC = 1024 * 1024
 ENTETE = len(MAGIE) + 1 + 16 + 16
@@ -300,6 +302,25 @@ def lister(emplacement):
     with _erreurs():
         noms = destination(emplacement).noms()
     return sorted((n for n in noms if (m := NOM.fullmatch(n)) and not m[2]), reverse=True)
+
+
+def lister_ensemble(emplacements):
+    """(noms, erreur) de chacun, demandés tous à la fois : l'appelant attend DELAI_LISTE secondes au plus, quel que soit leur nombre."""
+    langue = get_language()  # propre à chaque fil
+
+    def demander(emplacement):
+        with override(langue):
+            try:
+                return lister(emplacement), None
+            except ErreurSauvegarde as erreur:
+                return [], erreur
+
+    fils = ThreadPoolExecutor(max(len(emplacements), 1))
+    demandes = [fils.submit(demander, e) for e in emplacements]
+    fils.shutdown(wait=False)  # une demande trop lente finit seule, à son propre délai, sans être attendue
+    wait(demandes, DELAI_LISTE)
+    trop_long = ErreurSauvegarde(_injoignable(TimeoutError("timed out")))
+    return [d.result() if d.done() else ([], trop_long) for d in demandes]
 
 
 def verifier_destination(emplacement):

@@ -9,12 +9,12 @@ from django.utils.timezone import now
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
-from socle.models import Instance, Utilisateur, trier
+from socle.models import Instance
 
 from .avis import avertir
 from .charge import controler
-from .models import Candidature, Exterieur, Office, Poste
-from .views import conflits, supprimer_offices, verrou
+from .models import Candidature, Exterieur, Office, Poste, cle, competents
+from .views import conflits_de, supprimer_offices, verrou
 
 
 @dataclass
@@ -42,24 +42,15 @@ def selectionner(acteur, pks, series=False):
     choisis = visibles.filter(pk__in=[pk for pk in map(str, pks) if pk.isdecimal()])
     if series:
         choisis = choisis | visibles.filter(serie__in=choisis.exclude(serie=None).values("serie"), fin__gt=now())
-    return list(choisis.select_related("type", "lieu").order_by("debut", "pk"))
-
-
-def cle(titulaire):
-    return f"{'e' if isinstance(titulaire, Exterieur) else 'u'}{titulaire.pk}"
-
-
-def competents(fonction):
-    """{clé: personne} de ceux qui peuvent tenir cette fonction, comme à l'affectation d'un seul poste."""
-    personnes = trier(fonction.competents(Utilisateur).filter(is_active=True))
-    return {cle(t): t for t in [*personnes, *trier(fonction.competents(Exterieur))]}
+    return list(choisis.select_related("type", "lieu").order_by("debut", "pk").prefetch_related("poste_set"))
 
 
 def ligne(office, fonction, titulaire, bloquants, alertes, double):
     l = Ligne(office, alertes=list(alertes.get(titulaire, [])))
-    postes = list(office.poste_set.select_related("personne", "exterieur"))
-    siens = [p for p in postes if p.titulaire == titulaire]
-    l.poste = next((p for p in postes if p.fonction_id == fonction.pk and not p.titulaire), None)
+    postes = office.poste_set.all()  # préchargés pour une sélection ; par clés, sans lire chaque personne
+    champ = "exterieur_id" if isinstance(titulaire, Exterieur) else "personne_id"
+    siens = [p for p in postes if getattr(p, champ) == titulaire.pk]
+    l.poste = next((p for p in postes if p.fonction_id == fonction.pk and not (p.personne_id or p.exterieur_id)), None)
     if any(p.fonction_id == fonction.pk for p in siens):
         l.deja, l.motif = True, _("déjà prévu")
     elif office.annule:
@@ -73,13 +64,14 @@ def ligne(office, fonction, titulaire, bloquants, alertes, double):
     return l
 
 
-def plan_affectation(offices, fonction, titulaire, indisponibilites=None):
-    """Une ligne par office, sans rien enregistrer. `indisponibilites` : {office.pk: conflits(office)} déjà calculés."""
-    instance = Instance.objects.get()
+def plan_affectation(offices, fonction, titulaire, indisponibilites=None, instance=None):
+    """Une ligne par office, sans rien enregistrer. `indisponibilites`, `instance` : déjà lus, pour plusieurs personnes."""
+    instance = instance or Instance.objects.get()
+    indisponibilites = indisponibilites or conflits_de(offices)
     ferme = isinstance(titulaire, Exterieur) or instance.mode_affectation == Instance.Mode.OFFICE  # confirmé d'emblée
     lignes, retenus = [], []
     for office in offices:
-        bloquants, alertes = indisponibilites[office.pk] if indisponibilites else conflits(office)
+        bloquants, alertes = indisponibilites[office.pk]
         l = ligne(office, fonction, titulaire, bloquants, alertes, instance.double_poste)
         if l.possible and any(o.debut < office.fin and o.fin > office.debut for o in retenus):
             if ferme:
@@ -92,33 +84,35 @@ def plan_affectation(offices, fonction, titulaire, indisponibilites=None):
     return lignes
 
 
-def services_de(titulaire, offices):
-    """{pk: office} de ce que la personne tient déjà autour de la période choisie."""
+def services(offices):
+    """{clé d'une personne: {pk: office}} de ce que chacun tient déjà autour de la période choisie."""
+    resultat = {}
     if not offices:
-        return {}
-    champ = "exterieur" if isinstance(titulaire, Exterieur) else "personne"
+        return resultat
     periode = (offices[0].debut - timedelta(days=8), offices[-1].debut + timedelta(days=8))
-    postes = Poste.objects.filter(**{champ: titulaire}, office__annule=False, office__debut__range=periode)
-    return {p.office_id: p.office for p in postes.select_related("office")}
+    postes = Poste.objects.exclude(personne=None, exterieur=None).filter(office__annule=False, office__debut__range=periode)
+    for p in postes.select_related("office"):
+        resultat.setdefault(f"e{p.exterieur_id}" if p.exterieur_id else f"u{p.personne_id}", {})[p.office_id] = p.office
+    return resultat
 
 
 def avertir_charge(lignes, titulaire):
     """Ajoute aux lignes les règles de charge dépassées, la sélection comptée tout entière."""
     instance = Instance.objects.get()
-    services = services_de(titulaire, [l.office for l in lignes])
-    services |= {l.office.pk: l.office for l in lignes if l.possible}
+    siens = services([l.office for l in lignes]).get(cle(titulaire), {})
+    siens |= {l.office.pk: l.office for l in lignes if l.possible}
     limites = titulaire.limites(instance)
     for l in lignes:
         if l.possible:
-            l.alertes += controler(l.office, services.values(), limites, instance)
+            l.alertes += controler(l.office, siens.values(), limites, instance)
 
 
 def candidats(offices, fonction):
     """Personnes de la fonction, les plus disponibles puis les moins chargées d'abord."""
-    indisponibilites = {o.pk: conflits(o) for o in offices}
+    indisponibilites, charge, instance = conflits_de(offices), services(offices), Instance.objects.get()
     resultat = []
     for c, titulaire in competents(fonction).items():
-        lignes = plan_affectation(offices, fonction, titulaire, indisponibilites)
+        lignes = plan_affectation(offices, fonction, titulaire, indisponibilites, instance)
         utiles = [l for l in lignes if l.deja or not l.sans_place]
         resultat.append(
             {
@@ -126,7 +120,7 @@ def candidats(offices, fonction):
                 "titulaire": titulaire,
                 "dispo": sum(l.possible or l.deja for l in utiles),
                 "total": len(utiles),
-                "charge": len(services_de(titulaire, offices)),
+                "charge": len(charge.get(c, {})),
             }
         )
     return sorted(resultat, key=lambda x: (-x["dispo"], x["charge"]))  # tri stable : puis l'ordre alphabétique

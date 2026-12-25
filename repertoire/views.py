@@ -8,7 +8,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Case, Count, F, IntegerField, OuterRef, Subquery, When
+from django.db.models import Case, Count, F, IntegerField, OuterRef, Prefetch, Subquery, Value, When, prefetch_related_objects
 from django.db.models.functions import Cast
 from django.forms import modelform_factory
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseBadRequest, StreamingHttpResponse
@@ -568,11 +568,20 @@ def recueil_perso_pdf(request, pk):
 
 def ligne_perso(chant, choisies=None):
     """Une ligne du formulaire. `choisies` : partitions cochées ; None pour un ajout, qui coche la principale."""
-    partitions = list(chant.partition_set.filter(etat=Partition.Etat.PUBLIEE).select_related("reference__recueil").prefetch_related("fonctions"))
-    principale = partition_commune(chant)
-    if choisies is None:
-        choisies = {principale.pk} if principale else set()
-    return {"chant": chant, "partitions": partitions, "principale": principale, "choisies": choisies}
+    return lignes_perso([(chant, choisies)])[0]
+
+
+def lignes_perso(choix):
+    """`ligne_perso` de chaque (chant, partitions cochées), en quelques requêtes pour tout le recueil."""
+    publiees = Partition.objects.filter(etat=Partition.Etat.PUBLIEE).select_related("reference__recueil").prefetch_related("fonctions")
+    prefetch_related_objects([chant for chant, _choisies in choix], Prefetch("partition_set", publiees, "publiees"), "reference_set__recueil")
+    lignes = []
+    for chant, choisies in choix:
+        principale = next((p for p in chant.publiees if not p.fonctions.all()), None)  # comme `partition_commune`
+        if choisies is None:
+            choisies = {principale.pk} if principale else set()
+        lignes.append({"chant": chant, "partitions": chant.publiees, "principale": principale, "choisies": choisies})
+    return lignes
 
 
 @droit("repertoire.gerer_repertoire")
@@ -583,7 +592,7 @@ def recueil_perso_editer(request, pk=None):
         ids = list(dict.fromkeys(n for n in map(nombre, request.POST.getlist("chant")) if n))
         trouves = Chant.objects.in_bulk(ids)
         cochees = {nombre(v) for v in request.POST.getlist("score")}
-        lignes = [ligne_perso(trouves[n], cochees) for n in ids if n in trouves]
+        lignes = lignes_perso([(trouves[n], cochees) for n in ids if n in trouves])
         if len(lignes) > CHANTS_MAX:
             form.add_error(None, _("%d chants au plus par recueil : retirez-en, ou partagez-le en deux recueils.") % CHANTS_MAX)
         if form.is_valid():
@@ -596,7 +605,7 @@ def recueil_perso_editer(request, pk=None):
             messages.success(request, _("Recueil enregistré."))
             return redirect("recueil_perso", objet.pk)
     else:
-        lignes = [ligne_perso(x.chant, {p.pk for p in x.partitions_choisies}) for x in objet.lignes()] if pk else []
+        lignes = lignes_perso([(x.chant, {p.pk for p in x.partitions_choisies}) for x in objet.lignes()]) if pk else []
     retour = reverse("recueil_perso", args=[pk]) if pk else reverse("recueils")
     return render(request, "repertoire/recueil_perso_formulaire.html", {"form": form, "lignes": lignes, "objet": objet, "retour": retour})
 
@@ -745,8 +754,15 @@ def depots(request):
         return redirect("depots")
     attente = Depot.objects.filter(auteur=request.user)
     lignes = list(attente[:LOT])
+    proches = {d.pk: [] for d in lignes}
+    if lignes:  # une seule requête pour tout le lot
+        premiers, *autres = (Chant.objects.ressemblants(d.titre).annotate(depot=Value(d.pk))[:5] for d in lignes)
+        trouves = sorted(premiers.union(*autres, all=True), key=lambda c: (-c.ressemblance, c.pk))
+        prefetch_related_objects(trouves, "reference_set__recueil")
+        for c in trouves:
+            proches[c.depot].append(c)
     for d in lignes:
-        d.proches = list(Chant.objects.ressemblants(d.titre).prefetch_related("reference_set__recueil")[:5])
+        d.proches = proches[d.pk]
         surs = [c for c in d.proches if c.ressemblance > 0.85]
         d.choisi = surs[0] if len(surs) == 1 else None  # des homonymes : à la personne de choisir
     contexte = {"lignes": lignes, "reste": attente.count() - len(lignes), "retour": reverse("chants")}

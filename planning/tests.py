@@ -10,7 +10,8 @@ from django.contrib.auth.models import Group, Permission
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
-from django.db import transaction
+from django.db import connection, transaction
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils.timezone import localtime, make_aware, now
 
@@ -28,6 +29,7 @@ from .charge import depassements
 from .langues import plusieurs_langues, une_lecture_par_page
 from .models import LANGUES, Absence, AvisEnAttente, Candidature, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
 from .forms import OfficeCreationForm
+from .views import ouverts_exterieur, peut_postuler
 
 CHEF = "Chantre principal / chef de chœur"
 
@@ -737,6 +739,15 @@ class AffectationTests(AffectationBase):
         self.assertFalse(self.poste.confirme)
         self.assertEqual(self.avis(self.ana)[1:], [f"Office modifié : Fête, dimanche 7 mars 2100, {h}" for h in ("10:30", "11:00")])
 
+    def test_page_sans_rapport_avec_le_nombre_de_postes(self):
+        url = reverse("office", args=[self.office.pk])
+        self.poste.affecter(self.ana)
+        n = self.requetes(url)
+        for i in range(4):
+            self.poste.fonction.personnes.add(personne := self.compte(f"p{i}@exemple.org"))
+            self.office.poste_set.create(fonction=self.poste.fonction, personne=personne if i % 2 else None)
+        self.assertEqual(self.requetes(url), n)
+
     def test_volontariat(self):
         self.entrer(self.ana)
         self.assertEqual(self.proposer(), 404)  # mode non actif
@@ -1138,6 +1149,36 @@ class PropositionsTests(AffectationBase):
     def traiter(self, reponse):
         url = reverse("candidature_traiter", args=[self.candidature.pk])
         return self.client.post(url, {"reponse": reponse})
+
+    def test_requetes_sans_rapport_avec_le_nombre_d_offices(self):
+        exterieur = Exterieur.objects.create(nom="Passage")
+        exterieur.competences.add(self.poste.fonction)
+        Instance.objects.update(exterieurs_se_proposent=True)
+
+        def mesurer():
+            with CaptureQueriesContext(connection) as requetes:
+                ouverts = ouverts_exterieur(exterieur)
+            self.entrer(self.ana)
+            accueil = self.requetes(reverse("accueil"))
+            self.entrer(self.responsable)
+            return accueil, len(requetes), len(ouverts)
+
+        self.creer("2100-04-04")
+        Office.objects.update(publie=True)
+        accueil, acces, ouverts = mesurer()
+        self.creer("2100-04-11", repetition="semaine", jusqu_au="2100-05-30")
+        Office.objects.update(publie=True)
+        self.assertEqual(mesurer(), (accueil, acces, ouverts + 8))
+
+    def test_fonction_incluse_de_proche_en_proche(self):
+        a, b = (Fonction.objects.create(nom=nom) for nom in ("Incluante", "Entre-deux"))
+        a.inclut.add(b)
+        b.inclut.add(self.poste.fonction)
+        bob = self.compte("bob@exemple.org", "se_proposer")
+        poste = Poste.objects.get(pk=self.poste.pk)
+        self.assertFalse(peut_postuler(bob, poste))
+        a.personnes.add(bob)
+        self.assertTrue(peut_postuler(bob, poste))
 
     def test_accepter_affecte_et_previent(self):
         self.assertRedirects(self.traiter("oui"), reverse("office", args=[self.office.pk]))
@@ -1826,6 +1867,21 @@ class MasseTests(AffectationBase):
         self.envoyer("masse_affecter", **donnees)  # l'office de l'absence est exclu même s'il est envoyé
         self.assertEqual(self.tenus(self.ana), [self.pks[0], self.pks[2]])
         self.assertEqual(self.avis(self.ana), ["Votre présence est prévue à 2 offices."])
+
+    def test_requetes_sans_rapport_avec_le_nombre_de_personnes_ni_d_offices(self):
+        def mesurer(pks):
+            offices = masse.selectionner(self.responsable, pks)
+            with CaptureQueriesContext(connection) as requetes:
+                trouves = masse.candidats(offices, self.fonction)
+            return len(requetes), len(trouves), offices
+
+        n, personnes, _offices = mesurer(self.pks[:1])
+        for i in range(4):
+            self.fonction.personnes.add(self.compte(f"p{i}@exemple.org"))
+        plus, toutes, offices = mesurer(self.pks)
+        self.assertEqual((plus, toutes), (n, personnes + 4))
+        with self.assertNumQueries(0):
+            self.assertTrue(masse.ligne(offices[0], self.fonction, self.ana, {}, {}, False).possible)
 
     def test_ligne_decochee(self):
         self.envoyer("masse_affecter", o=self.pks[2:], role=self.fonction.pk, person=f"u{self.ana.pk}")

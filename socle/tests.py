@@ -15,6 +15,7 @@ import ssl
 import urllib.error
 import tarfile
 import tempfile
+import threading
 import time
 from io import StringIO
 from urllib.parse import parse_qsl, unquote, urlsplit
@@ -49,6 +50,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.db.migrations.recorder import MigrationRecorder
 from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import get_resolver, reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
@@ -127,6 +129,13 @@ class Base(TestCase):
     def entrer(self, compte):
         self.client.force_login(compte)
         return compte
+
+    def requetes(self, url):
+        """Nombre de requêtes SQL d'une page, une fois les caches remplis."""
+        self.client.get(url)
+        with CaptureQueriesContext(connection) as requetes:
+            self.assertEqual(self.client.get(url).status_code, 200)
+        return len(requetes)
 
 
 class ConnexionTests(Base):
@@ -3830,6 +3839,28 @@ class EcransSauvegardeTests(BaseSauvegarde):
         for attendu in (2, 2):
             sauvegarde._noter_echecs({local: "disque plein", webdav: "refus"})
             self.assertEqual(self.admin.notification_set.count(), attendu)
+
+    def test_emplacements_lus_ensemble_et_jamais_attendus_longtemps(self):
+        self.entrer(self.admin)
+        ReglageSauvegarde.charger()
+        ReglageSauvegarde.objects.update(cle="x")
+        for mode in ("local", "webdav", "s3"):
+            EmplacementSauvegarde.objects.create(mode=mode)
+        ensemble, fin = threading.Barrier(3), threading.Event()
+
+        def lister(emplacement):
+            ensemble.wait(5)  # l'un après l'autre, le premier attendrait les autres en vain
+            if emplacement.mode == "s3":
+                fin.wait(5)
+            return [f"lmp-de-{emplacement.mode}"]
+
+        with mock.patch.object(sauvegarde, "lister", lister), mock.patch.object(sauvegarde, "DELAI_LISTE", 1):
+            page = self.client.get(reverse("reglages_sauvegardes"))
+            fin.set()
+        self.assertContains(page, "lmp-de-local")
+        self.assertContains(page, "lmp-de-webdav")
+        self.assertNotContains(page, "lmp-de-s3")
+        self.assertContains(page, "le serveur est injoignable", count=1)
 
     def test_phrase_malgre_un_emplacement_injoignable(self):
         self.entrer(self.admin)

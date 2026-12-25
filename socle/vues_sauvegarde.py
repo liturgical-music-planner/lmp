@@ -401,13 +401,13 @@ def page(request, gabarit, **contexte):
 @administrateur
 def etat(request, reglage):
     emplacements = EmplacementSauvegarde.objects.all()
-    for e in emplacements:
+    for e, (noms, erreur) in zip(emplacements, sauvegarde.lister_ensemble(emplacements)):
         e.alerte = sauvegarde.alerte_emplacement(reglage, e)
         e.dossier = dropbox.separer(e.url)[1] if e.mode in ("dropbox", "google") else ""
-        try:
-            e.liste = [(nom, sauvegarde.commande_restauration(nom, e.mode)) for nom in sauvegarde.lister(e)]
-        except sauvegarde.ErreurSauvegarde as erreur:
+        if erreur:
             e.erreur = str(erreur)
+        else:
+            e.liste = [(nom, sauvegarde.commande_restauration(nom, e.mode)) for nom in noms]
     return page(
         request, "sauvegardes", reglage=reglage, emplacements=emplacements,
         en_cours=sauvegarde.en_cours(reglage), suspension=sauvegarde.suspension(), reste_a_ajouter=len(emplacements) < len(MODES),
@@ -655,10 +655,9 @@ def phrase(request, reglage):
         messages.error(request, texte)
         return redirect("reglages_sauvegardes")
     existantes, injoignables = 0, []
-    for e in emplacements:
-        try:
-            existantes += len(sauvegarde.lister(e))
-        except sauvegarde.ErreurSauvegarde as erreur:
+    for e, (noms, erreur) in zip(emplacements, sauvegarde.lister_ensemble(emplacements)):
+        existantes += len(noms)
+        if erreur:
             injoignables.append(_("%(emplacement)s est inaccessible : %(erreur)s") % {"emplacement": e, "erreur": erreur})
     for texte in injoignables:
         messages.warning(request, texte)

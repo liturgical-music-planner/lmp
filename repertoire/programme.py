@@ -194,7 +194,8 @@ def depart(acces, copier=None):
     """Lignes à afficher : celles du programme copié, du programme enregistré, ou du programme type."""
     source = copier or acces.programme
     if source:
-        return list(source.ligne_set.select_related("moment", "chant", "partition"))
+        lignes = source.ligne_set.select_related("moment", "chant", "partition__reference__recueil")
+        return list(lignes.prefetch_related("chant__reference_set__recueil"))  # sans partition, le titre montre la référence du chant
     modele = ProgrammeType.objects.filter(type=acces.office.type).first()
     return [Ligne(moment=m, partagee=bool(m.partage_id)) for m in modele.moments.all()] if modele else [Ligne()]
 

@@ -16,7 +16,7 @@ from django.utils.formats import date_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop as N
 
-from socle.models import Chargee, Coloree, Instance, Lieu, Mineure, Ordonnee, Utilisateur
+from socle.models import Chargee, Coloree, Instance, Lieu, Mineure, Ordonnee, Utilisateur, trier
 
 from .langues import plusieurs_langues
 
@@ -124,6 +124,25 @@ class Fonction(Ordonnee):
             nouvelles = set(Fonction.objects.filter(inclut__in=nouvelles).values_list("pk", flat=True)) - fonctions
             fonctions = fonctions | nouvelles
         return modele.objects.filter(pk__in=modele.objects.filter(competences__in=fonctions).values("pk"))
+
+
+def cle(titulaire):
+    return f"{'e' if isinstance(titulaire, Exterieur) else 'u'}{titulaire.pk}"
+
+
+def competents(fonction):
+    """{clé: personne} de ceux qu'on peut affecter à cette fonction : comptes actifs, puis extérieurs."""
+    personnes = trier([*fonction.competents(Utilisateur).filter(is_active=True), *fonction.competents(Exterieur)])
+    return {cle(t): t for t in sorted(personnes, key=lambda t: isinstance(t, Exterieur))}
+
+
+def fonctions_tenables(personne):
+    """Clés des fonctions que cette personne peut tenir : `Fonction.competents`, lu dans l'autre sens."""
+    fonctions = nouvelles = set(personne.competences.values_list("pk", flat=True))
+    while nouvelles:
+        nouvelles = set(Fonction.objects.filter(incluse_dans__in=nouvelles).values_list("pk", flat=True)) - fonctions
+        fonctions = fonctions | nouvelles
+    return fonctions
 
 
 def synchroniser(compte):
@@ -796,7 +815,10 @@ def motif_blocage(titulaire):
     if not isinstance(titulaire, (Utilisateur, Exterieur)) or not titulaire.mineur_actuel:
         return None
     champ = "personne" if isinstance(titulaire, Utilisateur) else "exterieur"
-    a = Autorisation.objects.filter(**{champ: titulaire}).first()
+    return motif_accord(Autorisation.objects.filter(**{champ: titulaire}).first())  # relue : c'est le dernier garde-fou
+
+
+def motif_accord(a):
     if not a:
         return str(_("mineur : autorisation des responsables manquante"))
     if a.retiree_le:
@@ -808,6 +830,6 @@ def sans_accord():
     manques = {}
     for modele in (Utilisateur, Exterieur):
         for p in modele.objects.filter(mineur=True).select_related("autorisation"):
-            if motif := motif_blocage(p):
+            if p.mineur_actuel and (motif := motif_accord(getattr(p, "autorisation", None))):
                 manques[p] = motif
     return manques

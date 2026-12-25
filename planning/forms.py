@@ -15,7 +15,7 @@ from socle.models import Instance, Utilisateur, trier
 
 from .langues import plusieurs_langues
 from .liturgie import ANTICIPEE, anticipee_par_defaut, calendrier
-from .models import DUREE, LANGUES, Absence, AvisEnAttente, Candidature, Exterieur, Fonction, Office, Poste, TypeOffice
+from .models import DUREE, LANGUES, Absence, AvisEnAttente, Candidature, Exterieur, Fonction, Office, Poste, TypeOffice, cle, competents
 
 JOUR_MIN, JOUR_MAX = date(1900, 1, 1), date(2200, 12, 31)
 
@@ -543,45 +543,53 @@ class ChoixPersonne(forms.Select):
         return option
 
 
+def proposables(postes):
+    """{fonction: (volontaires, {clé: personne qui peut la tenir})} pour ces postes d'un même office : lu une fois par fonction."""
+    volontaires = {}
+    for c in Candidature.objects.filter(office__in={p.office_id for p in postes}).exclude(personne=None).select_related("personne"):
+        volontaires.setdefault(c.fonction_id, []).append(c.personne)
+    return {f.pk: (volontaires.get(f.pk, []), competents(f)) for f in {p.fonction for p in postes}}
+
+
 class AffectationForm(forms.Form):
     """Choisir qui tient un poste : volontaires d'abord, puis comptes actifs et extérieurs."""
 
     # La valeur affichée est renvoyée aussi : un poste resté tel quel n'efface pas ce qu'un autre responsable a changé.
     titulaire = forms.ChoiceField(required=False, widget=ChoixPersonne, show_hidden_initial=True)
 
-    def __init__(self, *args, poste, bloquants, alertes, equipe=False, **kwargs):
-        """`equipe` : toute l'équipe est réglée en même temps, les doublons se contrôlent alors sur l'ensemble."""
+    def __init__(self, *args, poste, bloquants, alertes, equipe=None, **kwargs):
+        """`equipe` : `proposables` de toute l'équipe, réglée en même temps ; les doublons se contrôlent alors sur l'ensemble."""
         super().__init__(*args, auto_id=f"poste_{poste.pk}_%s", prefix=f"poste{poste.pk}" if equipe else None, **kwargs)
         self.poste = poste
         if equipe:
             self.fields["titulaire"].widget.attrs |= {"form": "equipe", "data-fonction": poste.fonction_id}
-        autres = Poste.objects.none() if equipe else Poste.objects.filter(office=poste.office_id).exclude(pk=poste.pk)
-        if Instance.objects.get().double_poste:  # mais jamais deux fois le même
-            autres = autres.filter(fonction=poste.fonction_id)
-        volontaires = [c.personne for c in poste.candidatures().exclude(personne=None).select_related("personne")]
-        # La personne en place reste proposée, même si elle a perdu la fonction ou son compte.
-        personnes = poste.fonction.competents(Utilisateur).filter(is_active=True)
-        personnes = personnes | Utilisateur.objects.filter(pk=poste.personne_id)
-        personnes = personnes.exclude(pk__in=autres.exclude(personne=None).values("personne"))
-        exterieurs = poste.fonction.competents(Exterieur) | Exterieur.objects.filter(pk=poste.exterieur_id)
-        exterieurs = exterieurs.exclude(pk__in=autres.exclude(exterieur=None).values("exterieur"))
-        self.titulaires = {f"u{p.pk}": p for p in trier(personnes)} | {f"e{e.pk}": e for e in trier(exterieurs)}
+        volontaires, self.titulaires = (equipe or proposables([poste]))[poste.fonction_id]
         actuel = poste.titulaire
+        # La personne en place reste proposée, même si elle a perdu la fonction ou son compte.
+        if actuel and cle(actuel) not in self.titulaires:
+            tous = trier([*self.titulaires.values(), actuel])
+            self.titulaires = {cle(t): t for t in sorted(tous, key=lambda t: isinstance(t, Exterieur))}
+        if not equipe:
+            autres = Poste.objects.filter(office=poste.office_id).exclude(pk=poste.pk)
+            if Instance.objects.get().double_poste:  # mais jamais deux fois le même
+                autres = autres.filter(fonction=poste.fonction_id)
+            pris = {p.titulaire for p in autres.select_related("personne", "exterieur")}
+            self.titulaires = {c: t for c, t in self.titulaires.items() if t not in pris}
         self.indisponibles = [
             f"{t} ({', '.join(bloquants[t])})" for t in self.titulaires.values() if t in bloquants and t != actuel
         ]
-        self.titulaires = {cle: t for cle, t in self.titulaires.items() if t not in bloquants or t == actuel}
+        self.titulaires = {c: t for c, t in self.titulaires.items() if t not in bloquants or t == actuel}
         groupes = {_("Volontaires"): [], _("Utilisateurs"): [], _("Extérieurs"): []}
-        for cle, titulaire in self.titulaires.items():
+        for c, titulaire in self.titulaires.items():
             groupe = (
-                _("Volontaires") if titulaire in volontaires else _("Utilisateurs") if cle[0] == "u" else _("Extérieurs")
+                _("Volontaires") if titulaire in volontaires else _("Utilisateurs") if c[0] == "u" else _("Extérieurs")
             )
-            groupes[groupe].append((cle, " – ".join([str(titulaire), *alertes.get(titulaire, [])])))
+            groupes[groupe].append((c, " – ".join([str(titulaire), *alertes.get(titulaire, [])])))
         self.fields["titulaire"].choices = [("", _("À pourvoir")), *((g, c) for g, c in groupes.items() if c)]
-        self.fields["titulaire"].widget.styles = {cle: t.style for cle, t in self.titulaires.items()}
+        self.fields["titulaire"].widget.styles = {c: t.style for c, t in self.titulaires.items()}
         self.fields["titulaire"].label = poste.fonction.nom
         self.alertes = bloquants.get(actuel, []) + alertes.get(actuel, [])
-        self.initial["titulaire"] = next((cle for cle, t in self.titulaires.items() if t == actuel), "")
+        self.initial["titulaire"] = next((c for c, t in self.titulaires.items() if t == actuel), "")
 
     def champ(self):
         return self["titulaire"].as_widget() + self["titulaire"].as_hidden({"form": "equipe"}, only_initial=True)

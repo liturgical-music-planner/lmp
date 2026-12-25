@@ -572,7 +572,9 @@ class Depot(models.Model):
 
     def ranger(self, chant, libelle):
         """Le fichier ne bouge pas : il passe à la partition."""
-        partition = Partition.objects.create(chant=chant, fichier=self.fichier.name, pages=self.pages, libelle=libelle)
+        partition = Partition(chant=chant, fichier=self.fichier.name, pages=self.pages, libelle=libelle)
+        partition.relever_ensuite = True  # un lot entier : ses paroles ne font pas attendre la page
+        partition.save()
         self.fichier = ""
         self.delete()
         return partition
@@ -640,9 +642,10 @@ def relever_paroles(instance, **kwargs):
     """Remplit les paroles encore vides. Jamais depuis une partition personnelle : la fiche est commune."""
     chant = Chant.objects.filter(pk=instance.chant_id, paroles="")
     if instance.etat == Partition.Etat.PUBLIEE and chant.exists():
-        if texte := relever(lambda: pages_de(instance), titre=instance.chant.titre):
+        ensuite = getattr(instance, "relever_ensuite", False)
+        if not ensuite and (texte := relever(lambda: pages_de(instance), titre=instance.chant.titre)):
             chant.update(paroles=texte, paroles_relevees=True)
-        elif ocr_possible():  # un scan : plusieurs secondes par page, hors de la requête
+        elif ensuite or ocr_possible():  # un scan : plusieurs secondes par page, hors de la requête
             transaction.on_commit(lambda: FILE.submit(relever_scan, instance.pk))
 
 
@@ -650,7 +653,7 @@ def relever_scan(pk):
     try:
         partitions = Partition.objects.filter(pk=pk, etat=Partition.Etat.PUBLIEE, chant__paroles="")
         if p := partitions.select_related("chant", "reference__recueil").first():
-            if texte := relever(lambda: pages_de(p), ocr=True, titre=p.chant.titre):
+            if texte := relever(lambda: pages_de(p), titre=p.chant.titre) or relever(lambda: pages_de(p), ocr=True, titre=p.chant.titre):
                 Chant.objects.filter(pk=p.chant_id, paroles="").update(paroles=texte, paroles_relevees=True)
     finally:
         connections.close_all()  # ce fil a sa propre connexion

@@ -43,10 +43,10 @@ from planning.noms import simple
 from .langues import LANGUES, PAR_NOM
 from . import importation
 from .livret import feuille, sur_une_page
-from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps
+from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps, relever_scan
 from .paroles import Mot, composer, ocr_possible, relever
 from .pdf import assembler, pages
-from .programme import LIGNES_MAX
+from .programme import LIGNES_MAX, Acces, depart
 from .views import RELEVES, poids
 from .programme import jour_liturgique, temps_du_jour
 
@@ -662,6 +662,17 @@ class ParolesTests(RepertoireBase):
         self.envoyer("chant_partition", chant.pk, fichier=self.grave(self.PROSE, self.PROSE))
         self.assertEqual((self.paroles(chant), chant.paroles_relevees), ("Corrigées", False))
 
+    def test_depot_en_lot_releve_apres_la_page(self):
+        depot = Depot.objects.create(auteur=self.maitre, titre="Te rogamus", fichier=self.grave(self.PROSE, self.PROSE), pages=1)
+        with mock.patch("repertoire.models.FILE") as file, self.captureOnCommitCallbacks(execute=True):
+            self.envoyer("depots_ranger", **{f"titre_{depot.pk}": "Te rogamus"})
+        chant = Chant.objects.get()
+        self.assertEqual(self.paroles(chant), "")
+        file.submit.assert_called_once_with(relever_scan, chant.partition_set.get().pk)
+        with mock.patch("repertoire.models.connections"):  # celle du test reste ouverte
+            relever_scan(chant.partition_set.get().pk)
+        self.assertIn("Hâte-toi", self.paroles(chant))
+
     def test_partition_personnelle(self):
         """La fiche est commune : rien n'y entre d'une partition privée, avant sa publication."""
         chant = Chant.objects.create(titre="Te rogamus")
@@ -846,6 +857,15 @@ class RecueilPersonnaliseTests(RepertoireBase):
     def creer(self):
         self.envoyer("recueil_perso_creer", titre="Veillée", lieu="Chapelle", date="2026-12-24", chant=[self.salve.pk, self.ave.pk], score=[self.orgue.pk])
         return RecueilPersonnalise.objects.get()
+
+    def test_requetes_sans_rapport_avec_le_nombre_de_chants(self):
+        url = reverse("recueil_perso_modifier", args=[self.creer().pk])
+        n = self.requetes(url)
+        for i in range(4):
+            chant = Chant.objects.create(titre=f"Chant {i}")
+            Recueil.objects.create(nom=f"R{i}", sigle=f"R{i}").reference_set.create(chant=chant, numero="1")
+            ChantRecueil.objects.create(recueil=RecueilPersonnalise.objects.get(), ordre=10 + i, chant=chant)
+        self.assertLessEqual(self.requetes(url), n + 1)  # les recueils des références, une fois
 
     def contenu(self, recueil):
         return [(x.chant.titre, [p.nom for p in x.partitions_choisies]) for x in recueil.lignes()]
@@ -1160,6 +1180,19 @@ class LecteurTests(RepertoireBase):
 
 
 class DepotTests(RepertoireBase):
+    def test_requetes_sans_rapport_avec_le_nombre_de_fichiers(self):
+        def deposer(titre):
+            Recueil.objects.create(nom=titre, sigle=titre).reference_set.create(chant=Chant.objects.create(titre=titre), numero="1")
+            Depot.objects.create(auteur=self.maitre, titre=titre, fichier="x.pdf", pages=1)
+
+        deposer("Ave Maria")
+        n = self.requetes(reverse("depots"))
+        for titre in ("Salve Regina", "Kyrie", "Gloria"):
+            deposer(titre)
+        self.assertEqual(self.requetes(reverse("depots")), n)
+        lignes = self.lire("depots").context["lignes"]
+        self.assertEqual([[c.titre for c in d.proches] for d in lignes], [["Ave Maria"], ["Salve Regina"], ["Kyrie"], ["Gloria"]])
+
     def test_lot(self):
         ave = Chant.objects.create(titre="Ave Maria")
         noms = ["012_Ave  Maria.pdf", "Salve.pdf", "Salve (orgue).pdf", "inutile.pdf"]
@@ -1227,6 +1260,16 @@ class ProgrammeBase(RepertoireBase):
 
 
 class ProgrammeTests(ProgrammeBase):
+    def test_references_des_chants_lues_ensemble(self):
+        recueil = Recueil.objects.create(nom="Recueil", sigle="RR")
+        for chant in (self.ave, self.salve):
+            recueil.reference_set.create(chant=chant, numero=chant.titre)
+        self.composer((self.entree, self.ave, "", ""), (self.envoi, self.salve, "", ""))
+        acces = Acces(self.office, self.maitre)
+        self.assertTrue(acces.programme)
+        with self.assertNumQueries(3):
+            self.assertEqual([str(x.chant.premiere_reference) for x in depart(acces)], ["RR Ave Maria", "RR Salve Regina"])
+
     def test_programme_type_puis_composition(self):
         page = self.lire("programme_composer", self.office.pk)
         self.assertEqual(page.context["lignes"][0].moment, self.entree)

@@ -12,7 +12,7 @@ from socle.depart import anonymiser
 from socle.export import exporter
 from socle.models import Instance, Journal, Lieu, Notification
 
-from .models import Autorisation, Candidature, Exterieur, Poste, motif_blocage
+from .models import Autorisation, Candidature, Exterieur, Poste, motif_blocage, sans_accord
 from .tests import AffectationBase
 
 PDF = b"%PDF-1.4 signe"
@@ -42,6 +42,15 @@ class MineursTests(AffectationBase):
             self.poste.affecter(self.enfant)
         page = self.client.get(reverse("poste_affecter", args=[self.poste.pk]))
         self.assertContains(page, "autorisation des responsables manquante")
+
+    def test_deux_requetes_pour_tous_les_mineurs(self):
+        self.deposer()
+        petits = [self.enfant, *(Exterieur.objects.create(nom=nom, mineur=True, majeur_le=self.enfant.majeur_le) for nom in "ABC")]
+        Exterieur.objects.create(nom="Grand", mineur=True, majeur_le=localdate())
+        with self.assertNumQueries(2):
+            trouves = sans_accord()
+        self.assertEqual(trouves, {p: motif for p in petits if (motif := motif_blocage(p))})
+        self.assertEqual(len(trouves), 3)
 
     def test_candidature_bloquee_puis_permise(self):
         self.client.force_login(self.enfant)

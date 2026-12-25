@@ -53,11 +53,12 @@ from .forms import (
     SuppressionPeriodeForm,
     TransfertForm,
     TypeForm,
+    proposables,
 )
 from .ics import agenda
 from .liturgie import calendrier, choix, date_dans
 from .mois import detail, preparer, tableau
-from .models import Absence, AvisEnAttente, Candidature, Celebration, Exterieur, Fonction, GroupeOffice, JourAelf, Lien, Office, Poste, TypeOffice, doublons_email, droits_a_proposer, motif_blocage, prepare_programmes, sans_accord
+from .models import Absence, AvisEnAttente, Candidature, Celebration, Exterieur, Fonction, GroupeOffice, JourAelf, Lien, Office, Poste, TypeOffice, doublons_email, droits_a_proposer, fonctions_tenables, motif_blocage, prepare_programmes, sans_accord
 
 
 def office_visible(request, pk):
@@ -164,7 +165,7 @@ def accueil(request):
         vacants = postes.vacants().filter(office__in=visibles)
         if not request.user.has_perm("planning.affecter"):  # une personne ne voit que ce où elle peut postuler
             proposes = set(Candidature.objects.filter(personne=request.user).values_list("office", "fonction"))
-            vacants = vacants.filter(pk__in=[p.pk for p in vacants if (p.office_id, p.fonction_id) not in proposes and peut_postuler(request.user, p)])
+            vacants = vacants.filter(pk__in=[p.pk for p in postulables(request.user, vacants) if (p.office_id, p.fonction_id) not in proposes])
         if premier := vacants.first():  # ceux du premier mois concerné, comme dans le planning du mois
             debut = localtime(premier.office.debut)
             vacants = vacants.filter(office__debut__year=debut.year, office__debut__month=debut.month)
@@ -259,16 +260,18 @@ def office(request, pk):
     if affecte:
         avec_charge(alertes, objet)
     ouvert = ouvert_aux_volontaires(request.user, objet) and request.user not in bloquants
-    besoins = {}
-    for poste in objet.poste_set.select_related("fonction", "personne", "exterieur"):
+    besoins, tenables = {}, fonctions_tenables(request.user)
+    postes = list(objet.poste_set.select_related("fonction", "personne", "exterieur"))
+    proposes = proposables(postes) if affecte else None
+    for poste in postes:
         volontaires = candidatures.get(poste.fonction_id, [])
         besoin = besoins.setdefault(
             poste.fonction,
             {"postes": [], "volontaires": volontaires, "vacant": None}
             | {"propose": any(c.personne_id == request.user.pk for c in volontaires)}
-            | {"competent": poste.fonction.competents(Utilisateur).filter(pk=request.user.pk).exists()},
+            | {"competent": poste.fonction_id in tenables},
         )
-        form = AffectationForm(poste=poste, bloquants=bloquants, alertes=alertes, equipe=True) if affecte else None
+        form = AffectationForm(poste=poste, bloquants=bloquants, alertes=alertes, equipe=proposes) if affecte else None
         besoin["postes"].append((poste, form))
         if form and not poste.titulaire:
             besoin["indisponibles"] = form.indisponibles
@@ -339,23 +342,43 @@ def verrou():
 
 def conflits(office):
     """Pour chaque personne indisponible à cette heure : (empêchements qui bloquent, simples alertes)."""
-    bloquants, alertes = {}, {}
-    for absence in Absence.objects.pendant(office).select_related("personne"):
-        if absence.etat == Absence.Etat.VALIDEE:
-            bloquants.setdefault(absence.personne, []).append(_("absence validée"))
-        else:
-            alertes.setdefault(absence.personne, []).append(_("absence demandée"))
-    ailleurs = Poste.objects.exclude(office=office).filter(
-        office__annule=False, office__debut__lt=office.fin, office__fin__gt=office.debut
+    return conflits_de([office])[office.pk]
+
+
+def conflits_de(offices, compte=None):
+    """{office.pk: conflits(office)}, en quatre requêtes quel que soit leur nombre. `compte` : pour cette seule personne."""
+    if not offices:
+        return {}
+    periode = Office(debut=min(o.debut for o in offices), fin=max(o.fin for o in offices))
+    absences = Absence.objects.pendant(periode)
+    ailleurs = Poste.objects.exclude(personne=None, exterieur=None).filter(
+        office__annule=False, office__debut__lt=periode.fin, office__fin__gt=periode.debut
     )
-    for poste in ailleurs.select_related("office__type", "personne", "exterieur"):
-        if poste.titulaire:
-            texte = _("déjà pris : %s") if poste.confirme else _("à confirmer ailleurs : %s")
-            texte %= f"{poste.office} {localtime(poste.office.debut):%H:%M}"
-            (bloquants if poste.confirme else alertes).setdefault(poste.titulaire, []).append(texte)
-    for personne, motif in sans_accord().items():
-        bloquants.setdefault(personne, []).append(motif)
-    return bloquants, alertes
+    if compte:
+        absences, ailleurs = absences.filter(personne=compte), ailleurs.filter(personne=compte)
+        motif = motif_blocage(compte)
+        manques = {compte: motif} if motif else {}
+    else:
+        manques = sans_accord()
+    absences = [(a.debut, a.fin, a) for a in absences.select_related("personne")]
+    ailleurs = [(p.office.debut, p.office.fin, p) for p in ailleurs.select_related("office__type", "personne", "exterieur")]
+    resultat = {}
+    for office in offices:
+        bloquants, alertes = resultat[office.pk] = {}, {}
+        for debut, fin, absence in absences:
+            if debut < office.fin and fin > office.debut:
+                if absence.etat == Absence.Etat.VALIDEE:
+                    bloquants.setdefault(absence.personne, []).append(_("absence validée"))
+                else:
+                    alertes.setdefault(absence.personne, []).append(_("absence demandée"))
+        for debut, fin, poste in ailleurs:
+            if debut < office.fin and fin > office.debut and poste.office_id != office.pk:
+                texte = _("déjà pris : %s") if poste.confirme else _("à confirmer ailleurs : %s")
+                texte %= f"{poste.office} {localtime(debut):%H:%M}"
+                (bloquants if poste.confirme else alertes).setdefault(poste.titulaire, []).append(texte)
+        for personne, motif in manques.items():
+            bloquants.setdefault(personne, []).append(motif)
+    return resultat
 
 
 def avec_charge(alertes, office):
@@ -419,8 +442,9 @@ def office_affecter(request, pk):
     objet = office_visible(request, pk)
     bloquants, alertes = conflits(objet)
     postes = list(objet.poste_set.select_related("fonction", "personne", "exterieur"))
+    proposes = proposables(postes)
     formulaires = [
-        AffectationForm(request.POST, poste=p, bloquants=bloquants, alertes=alertes, equipe=True) for p in postes
+        AffectationForm(request.POST, poste=p, bloquants=bloquants, alertes=alertes, equipe=proposes) for p in postes
     ]
     choix_faits = {}
     for form in formulaires:
@@ -482,23 +506,30 @@ def poste_repondre(request, pk):
 
 
 def peut_postuler(candidat, poste):
-    """Utilisateur ou extérieur : la règle unique de l'écran et du serveur. Ne regarde pas les candidatures déjà faites."""
-    office = poste.office
-    if isinstance(candidat, Exterieur):
-        autorise = Instance.objects.get().exterieurs_se_proposent and volontariat() and office.publie and not office.annule and office.fin > now()
-        champ = {"exterieur": candidat}
-    else:
-        autorise = ouvert_aux_volontaires(candidat, office) and candidat not in conflits(office)[0]
-        champ = {"personne": candidat}
-    postes = office.poste_set.filter(fonction=poste.fonction)
-    occupes = postes if Instance.objects.get().double_poste else office.poste_set
-    return bool(
-        autorise
-        and poste.fonction.competents(Exterieur if isinstance(candidat, Exterieur) else Utilisateur).filter(pk=candidat.pk).exists()
-        and postes.vacants().exists()
-        and not occupes.filter(**champ).exists()
-        and not motif_blocage(candidat)
-    )
+    return bool(postulables(candidat, [poste]))
+
+
+def postulables(candidat, postes):
+    """Ceux de ces postes où cette personne peut se proposer, utilisateur ou extérieur : la règle unique de l'écran et du serveur.
+
+    Ne regarde pas les candidatures déjà faites. Le nombre de requêtes ne dépend pas de celui des postes."""
+    instance, exterieur = Instance.objects.get(), isinstance(candidat, Exterieur)
+    permis = instance.exterieurs_se_proposent if exterieur else candidat.has_perm("planning.se_proposer")
+    if not permis or instance.mode_affectation != Instance.Mode.VOLONTARIAT or motif_blocage(candidat):
+        return []
+    tenables = fonctions_tenables(candidat)
+    postes = [p for p in postes if p.fonction_id in tenables and p.office.publie and not p.office.annule and p.office.fin > now()]
+    offices = {p.office_id: p.office for p in postes}
+    bloques = set() if exterieur else {pk for pk, (bloquants, _alertes) in conflits_de(list(offices.values()), candidat).items() if bloquants}
+    concernes = Poste.objects.filter(office__in=list(offices)).order_by()
+    libres = set(concernes.vacants().values_list("office", "fonction"))
+    miens = set(concernes.filter(**{"exterieur" if exterieur else "personne": candidat}).values_list("office", "fonction"))
+    pris = {office for office, _fonction in miens}
+    return [
+        p for p in postes
+        if p.office_id not in bloques and (p.office_id, p.fonction_id) in libres
+        and ((p.office_id, p.fonction_id) not in miens if instance.double_poste else p.office_id not in pris)
+    ]  # fmt: skip
 
 
 @require_POST
@@ -1344,12 +1375,11 @@ def acces(request, jeton):
 
 def ouverts_exterieur(exterieur):
     """Un poste par office et fonction où l'extérieur peut se proposer, avec sa candidature s'il en a déjà une."""
-    if not (Instance.objects.get().exterieurs_se_proposent and volontariat()):
-        return []
     proposes = {(c.office_id, c.fonction_id) for c in Candidature.objects.filter(exterieur=exterieur)}
     vus, ouverts = set(), []
-    for p in Poste.objects.vacants().filter(office__publie=True, office__annule=False, office__fin__gt=now()).select_related("office__type", "fonction").order_by("office__debut", "pk"):
-        if (p.office_id, p.fonction_id) not in vus and peut_postuler(exterieur, p):
+    vacants = Poste.objects.vacants().filter(office__publie=True, office__annule=False, office__fin__gt=now())
+    for p in postulables(exterieur, vacants.select_related("office__type", "fonction").order_by("office__debut", "pk")):
+        if (p.office_id, p.fonction_id) not in vus:
             vus.add((p.office_id, p.fonction_id))
             p.propose = (p.office_id, p.fonction_id) in proposes
             ouverts.append(p)

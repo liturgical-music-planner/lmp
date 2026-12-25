@@ -16,7 +16,7 @@ from socle.tests import Base
 from . import aelf
 from .acces import creer
 from .calendrier_base import importer, lire
-from .liturgie import calendrier_annuel
+from .liturgie import calendrier_annuel, premieres_vepres
 from .models import Exterieur, Fonction, Office, TypeOffice
 
 # Textes inventés, au format de l'API : aucun texte d'AELF dans ce dépôt.
@@ -144,6 +144,28 @@ class DeductionTests(TestCase):
             with self.subTest(demande):
                 self.assertEqual(self.deduire(*demande), attendu)
 
+    def test_premieres_vepres(self):
+        """Seulement la veille d'un dimanche ou d'une solennité, si le jour même n'est pas de rang égal ou plus haut."""
+        for jour, attendu in {
+            "2026-12-26": True,  # saint Étienne, avant la Sainte Famille
+            "2027-06-12": True,  # samedi ordinaire
+            "2026-12-24": True,
+            "2026-08-14": True,
+            "2026-08-16": False,  # un dimanche, avant un jour ordinaire
+            "2026-04-11": True,  # octave de Pâques, avant le deuxième dimanche
+            "2026-08-15": False,  # Assomption, avant un dimanche ordinaire
+            "2025-11-01": False,  # Toussaint, avant les défunts un dimanche
+            "2026-08-05": False,  # avant une fête en semaine
+            "2026-11-29": False,  # avant une fête d'apôtre
+            "2026-02-17": False,  # avant les Cendres
+            "2026-04-01": False,  # avant le Jeudi saint
+            "2026-04-04": False,  # Samedi saint
+        }.items():
+            with self.subTest(jour):
+                jour = date.fromisoformat(jour)
+                annee = calendrier_annuel(jour.year, lire())
+                self.assertIs(premieres_vepres(annee[jour], annee[jour + timedelta(days=1)]), attendu)
+
     def test_choisir_la_messe(self):
         noel = ["Messe de la veille au soir", "Messe de la nuit", "Messe de l'aurore", "MESSE DU JOUR"]
         rameaux = ["Procession des Rameaux", "Messe de la Passion"]
@@ -225,6 +247,19 @@ class LecturesTests(Base):
         for texte in ("Début<br>inventé", "<sup>1</sup> Ligne <u>une</u>", "Hymne imaginaire", "A. Inventé, Maison", "Cantique (Xy 2)", "Notre Père"):
             self.assertContains(reponse, texte)
         self.assertEqual([s["titre"] for s in reponse.context["sections"]][2:4], ["Antienne", "Psaume"])
+
+    def test_titre_des_premieres_vepres(self):
+        importer()
+        self.messe.office_aelf = "vepres"
+        self.messe.save()
+        url = self.office(2026, 12, 26, 18)
+        reponse = self.ouvrir(url, VEPRES)
+        self.assertContains(reponse, "Premières vêpres : La Sainte Famille")
+        self.assertNotContains(reponse, "Fête inventée")
+        for url, choix in ((url, {"day": "2026-12-27"}), (self.office(2027, 6, 15, 18), {})):  # le lendemain, puis un mardi
+            reponse = self.ouvrir(url, VEPRES, **choix)
+            self.assertContains(reponse, "Fête inventée")
+            self.assertNotContains(reponse, "Premières vêpres")
 
     def test_formes_au_choix(self):
         donnees = messes("Messe du jour")

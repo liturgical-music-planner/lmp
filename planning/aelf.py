@@ -25,7 +25,7 @@ from socle.langues import langue_commune
 from socle.models import Instance
 from socle.sauvegarde import _SansRedirection
 
-from .liturgie import ANTICIPEE, anticipable, anticipee_par_defaut, calendrier, choix, paques
+from .liturgie import ANTICIPEE, anticipable, anticipee_par_defaut, calendrier, choix, paques, premieres_vepres
 from .models import TypeOffice
 from .noms import simple
 
@@ -308,7 +308,7 @@ def page(office, jour_choisi="", messe_choisie=""):
     point = office.type.office_aelf
     debut = localtime(office.debut)
     jour, lendemain = debut.date(), debut.date() + timedelta(days=1)
-    liturgie = calendrier(jour, lendemain)
+    liturgie = calendrier(jour, lendemain + timedelta(days=1))
     j, demain = liturgie[jour], liturgie[lendemain]
     cle = office.celebration if office.celebration in choix(j, demain) else ""
 
@@ -324,6 +324,8 @@ def page(office, jour_choisi="", messe_choisie=""):
         donnees = lire(point, date, Instance.objects.get().zone_aelf)
         informations = donnees.get("informations") or {}
         contexte["jour"] = list(dict.fromkeys(filter(None, (texte(informations.get(f"ligne{n}")) for n in (1, 2, 3)))))
+        if point == TypeOffice.OfficeAelf.VEPRES and premieres_vepres(liturgie[date], suivant := liturgie[date + timedelta(days=1)]):
+            contexte["jour"] = [_("Premières vêpres : %s") % suivant.nom]  # AELF garde l'en-tête du jour même
         if point != MESSE:
             return contexte | {"sections": sections_heure(donnees[point])}
         messes = [m for m in donnees["messes"] if m["lectures"]]  # sans lecture : un simple renvoi à un autre jour

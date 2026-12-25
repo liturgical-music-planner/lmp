@@ -360,6 +360,12 @@ def anticipee_par_defaut(j, demain):
     return demain.preseance < j.preseance or (dimanche and demain.preseance == j.preseance)
 
 
+def premieres_vepres(j, demain):
+    """Les vêpres du jour `j` sont celles, anticipées, du dimanche ou de la solennité de `demain`. À égalité de rang, le jour même l'emporte."""
+    # Égalité permise au seul dernier jour de l'octave de Pâques, avant le deuxième dimanche.
+    return anticipee_par_defaut(j, demain) and (demain.preseance < j.preseance or demain.preseance == GRAND_JOUR)
+
+
 @langue_commune()
 def choix(j, demain):
     """Célébrations possibles ce jour-là : clé enregistrée sur l'office -> jour liturgique célébré."""
