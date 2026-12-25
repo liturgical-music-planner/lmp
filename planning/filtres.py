@@ -1,6 +1,6 @@
 """Barre de filtres des écrans qui portent sur les offices à venir, appliquée sans bouton (`_filtres.html`)."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django import forms
 from django.utils.timezone import localdate
@@ -26,6 +26,13 @@ class FiltreOffices(AttributionForm):
         aujourdhui = localdate()
         defaut = {"from": aujourdhui.isoformat(), "to": (aujourdhui + timedelta(days=27)).isoformat()}
         donnees = defaut | parametres.dict()
+        if "month" in donnees and "from" not in parametres:
+            try:
+                premier = date.fromisoformat(donnees["month"] + "-01")
+                dernier = (premier + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+                donnees |= {"from": premier.isoformat(), "to": dernier.isoformat()}
+            except (ValueError, OverflowError):
+                pass  # mois illisible : la période par défaut
         if "" < donnees["to"] < defaut["from"]:
             donnees |= defaut
         elif "" < donnees["from"] < defaut["from"]:

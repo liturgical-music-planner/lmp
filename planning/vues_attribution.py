@@ -1,6 +1,9 @@
 """Écran dédié à l'attribution des rôles : chaque choix est enregistré aussitôt, les personnes sont prévenues à la fin."""
 
+from calendar import Calendar
 from collections import Counter
+from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -8,7 +11,9 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.timezone import localdate, now
+from django.urls import reverse
+from django.utils.formats import date_format
+from django.utils.timezone import localdate, localtime, now
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 from django.views.decorators.cache import never_cache
@@ -21,6 +26,7 @@ from socle.views import droit, retenir
 from . import avis, masse
 from .charge import debut_semaine, depassements, par_personne
 from .filtres import FiltreOffices
+from .liturgie import genres
 from .models import Fonction, Office, Poste
 from .mois import detail, preparer
 from .views import ANNULER, conflits, conflits_de, suite, verrou
@@ -85,10 +91,110 @@ def lignes_de(offices, fonction, titulaire, indisponibilites):
     return lignes
 
 
+def calendrier(du, au, lignes):
+    """[(premier du mois, semaines de (jour ou None, lignes))] pour les mois de la période."""
+    par_jour = {}
+    for l in lignes:
+        par_jour.setdefault(localdate(l.office.debut), []).append(l)
+    mois, m = [], du.replace(day=1)
+    while m <= au:
+        semaines = Calendar().monthdatescalendar(m.year, m.month)
+        mois.append((m, [[(j, par_jour.get(j, [])) if j.month == m.month else (None, []) for j in s] for s in semaines]))
+        m = (m + timedelta(days=31)).replace(day=1)
+    return mois
+
+
+def a_venir(acteur, fonction):
+    offices = Office.objects.visibles(acteur).filter(annule=False, fin__gt=now(), pk__in=Poste.objects.filter(fonction=fonction).values("office"))
+    return offices.select_related("type", "lieu").prefetch_related("poste_set").order_by("debut", "pk")
+
+
+def offices_du_lot(acteur, lot, fonction, filtre, selection=()):
+    """Les offices à venir d'un raccourci. `lot` : « series-<office> », « day-<office> » (même jour, même heure), « feast » ou « selection »."""
+    offices = a_venir(acteur, fonction)
+    genre, _sep, pk = lot.partition("-")
+    if genre == "selection":
+        return list(offices.filter(pk__in=[o for o in selection if o.isdecimal()]))
+    if genre == "feast":
+        offices = list(offices.filter(**filtre))
+        return [o for o, (nature, _saison) in zip(offices, genres(offices)) if nature != "semaine"]
+    repere = Office.objects.visibles(acteur).filter(pk=pk).first() if pk.isdecimal() else None
+    if genre == "series" and repere and repere.serie:
+        return list(offices.filter(serie=repere.serie))
+    if genre == "day" and repere:
+        debut = localtime(repere.debut)
+        return list(offices.filter(debut__iso_week_day=debut.isoweekday(), debut__time=debut.time(), **filtre))
+    return []
+
+
+def lots_de(offices):
+    """Raccourcis que proposent ces offices : {clé: libellé}."""
+    jours, series = {}, {}
+    for o in offices:
+        debut = localtime(o.debut)
+        quand = {"jour": date_format(debut, "l").lower(), "heure": date_format(debut, "H:i"), "office": str(o)}
+        jours.setdefault((debut.weekday(), debut.time()), (f"day-{o.pk}", _("Tous les %(jour)ss à %(heure)s") % quand))
+        if o.serie:
+            series.setdefault(o.serie, (f"series-{o.pk}", _("Toute la série : %(office)s du %(jour)s à %(heure)s") % quand))
+    return dict([*jours.values(), *series.values()])
+
+
+def raccourcis(acteur, lots, fonction, titulaire, filtre, selection=()):
+    """Ce que ferait chaque raccourci, annoncé avant d'agir. Ceux qui n'ont plus rien à dire sont omis."""
+    resultat = []
+    for lot, nom in lots.items():
+        lignes = masse.plan_affectation(offices_du_lot(acteur, lot, fonction, filtre, selection), fonction, titulaire)
+        possibles, impossibles = sum(l.possible for l in lignes), [l for l in lignes if not l.possible and not l.deja]
+        if possibles or impossibles:
+            resultat.append({"lot": lot, "nom": nom, "possibles": possibles, "impossibles": impossibles})
+    return resultat
+
+
+@require_POST
+@droit("planning.affecter")
+def affecter_lot(request):
+    """Un raccourci : affecte partout où c'est possible, sans prévenir."""
+    verrou()
+    role, form = request.POST.get("role", ""), FiltreOffices(request.POST)
+    if not (role.isdecimal() and form.is_valid()):
+        raise Http404
+    fonction = get_object_or_404(Fonction, pk=role)
+    titulaire = masse.competents(fonction).get(request.POST.get("person"))
+    if not titulaire:
+        raise Http404
+    offices = offices_du_lot(request.user, request.POST.get("lot", ""), fonction, form.type_ou_groupe(), request.POST.getlist("o"))
+    n, ignores = 0, []
+    for office in offices:  # un par un : les conflits tiennent compte de ce qui vient d'être enregistré
+        [l] = masse.plan_affectation([office], fonction, titulaire)
+        if l.possible:
+            avis.affecter_en_silence(request.user, l.poste, titulaire)
+            n += 1
+        elif not l.deja:
+            ignores.append(f"{office.resume()} ({l.motif})")
+    messages.success(request, ngettext("%d affectation enregistrée.", "%d affectations enregistrées.", n) % n)
+    if ignores:
+        messages.warning(request, _("Non affecté : %s.") % " ; ".join(ignores))
+    return redirect(suite(request, "attribution"))
+
+
+def depuis_selection(request):
+    """Offices cochés sur le planning : « Par personne » sur leur période, au rôle qu'ils demandent."""
+    choisis = masse.selectionner(request.user, request.GET.getlist("o"), bool(request.GET.get("series")))
+    choisis = [o for o in choisis if not o.annule and not o.est_passe]
+    if not choisis:
+        messages.error(request, _("Aucun office à venir dans la sélection."))
+        return redirect("attribution")
+    fonction = Fonction.objects.filter(pk__in=Poste.objects.filter(office__in=choisis).values("fonction")).first()
+    du = max(localdate(choisis[0].debut), localdate())
+    au = min(max(localdate(choisis[-1].debut), du), du + timedelta(days=365))
+    parametres = [("view", "person"), ("role", fonction.pk if fonction else ""), ("from", du), ("to", au)]
+    return redirect(f"{reverse('attribution')}?{urlencode(parametres + [('o', o.pk) for o in choisis])}")
+
+
 @require_POST
 @droit("planning.affecter")
 def cocher(request):
-    """Une case de la vue « par personne » : enregistrée aussitôt, sans prévenir."""
+    """Un office du calendrier « par personne » : enregistrée aussitôt, sans prévenir."""
     verrou()
     pk, role = request.POST.get("office", ""), request.POST.get("role", "")
     if not (pk.isdecimal() and role.isdecimal()):
@@ -116,6 +222,8 @@ def cocher(request):
 @never_cache  # « Précédent » ne doit pas montrer une équipe périmée
 @droit("planning.affecter")
 def attribution(request):
+    if "o" in request.GET and "view" not in request.GET:
+        return depuis_selection(request)
     retenir(request)
     form = FiltreOffices(request.GET)
     offices = []
@@ -148,30 +256,60 @@ def attribution(request):
         "graphe": "weeks" if request.GET.get("chart") == "weeks" else "bars",
     }
     fonction = next((f for f in fonctions if str(f.pk) == request.GET.get("role")), None)
-    if vue == "grid":
-        fonction = fonction or next(iter(fonctions), None)
+    fonction = fonction or next(iter(fonctions), None)
     competents = masse.competents(fonction) if fonction else {}
     # Avec ceux qui tiennent encore ce rôle sans plus avoir la fonction : il faut pouvoir le leur retirer.
     personnes = competents | {masse.cle(p.titulaire): p.titulaire for o in offices for p in o.equipe if p.titulaire and p.fonction == fonction}
     charges = list(personnes.values())
+    filtre = form.type_ou_groupe() if form.is_valid() else {}
     if vue == "person":
         cle = request.GET.get("person", "")
         if cle not in personnes:
             cle = ""
-        contexte |= {"personnes": personnes, "cle": cle}
-        charges = [personnes[cle]] if cle else []
+        lignes, selection = [], request.GET.getlist("o")
         if cle:
+            # Complets compris : « tenu par » se voit, et ce que la personne tient se retire.
             lignes = lignes_de(affiches, fonction, personnes[cle], indisponibilites)
             for l in lignes:
                 if cle not in competents and l.possible and not l.deja:
                     l.motif = _("n'a plus cette fonction")
-            # Les siens restent visibles, même complets : il faut pouvoir les lui retirer.
-            contexte["lignes"] = [l for l in lignes if l.deja or l.office.manque or not form.masquer]
-    elif form.masquer:
-        affiches = [o for o in affiches if o.manque]
+            if cle in competents:
+                lots = lots_de([l.office for l in lignes])
+                if lignes:
+                    lots["feast"] = _("Dimanches et fêtes")
+                if selection:
+                    lots = {"selection": _("Les offices sélectionnés")} | lots
+                contexte["raccourcis"] = raccourcis(request.user, lots, fonction, personnes[cle], filtre, selection)
+        contexte |= {"cle": cle, "titulaire": personnes.get(cle), "lignes": lignes, "selection": selection}
+        if form.is_valid():
+            du = form.cleaned_data["du"]
+            premier = du.replace(day=1)
+            contexte |= {
+                "mois": calendrier(du, form.cleaned_data["au"], lignes),
+                "services": form.cleaned_data["offices"],
+                "mois_precedent": (premier - timedelta(days=1)).strftime("%Y-%m") if premier > localdate() else "",
+                "mois_suivant": (premier + timedelta(days=31)).strftime("%Y-%m"),
+            }
+    else:
+        if form.masquer:
+            affiches = [o for o in affiches if o.manque]
+        if contexte["annuler"]:  # après un choix : la série, ou le même jour à la même heure
+            poste = Poste.objects.filter(pk=contexte["annuler"][0]).select_related("office__type", "personne", "exterieur").first()
+            if poste and poste.titulaire and masse.cle(poste.titulaire) in masse.competents(poste.fonction):
+                contexte |= {
+                    "raccourcis": raccourcis(request.user, lots_de([poste.office]), poste.fonction, poste.titulaire, filtre),
+                    "cle": masse.cle(poste.titulaire),
+                    "titulaire": poste.titulaire,
+                    "role_lot": poste.fonction_id,
+                    "services": form.cleaned_data["offices"] if form.is_valid() else "",
+                }
     semaines, charge = charge_de(offices, charges, regles) if offices else ([], [])
+    if vue == "person":  # la liste des personnes : nom et barre
+        totaux = {masse.cle(t): n for t, n, _s, _r in charge}
+        contexte["personnes"] = [(c, t, totaux.get(c, 0)) for c, t in personnes.items()]
     contexte |= {
         "fonction": fonction,
+        "role_lot": contexte.get("role_lot") or (fonction.pk if fonction else ""),
         "offices": affiches,
         "fonctions_periode": fonctions,
         "fonctions": detail(affiches),

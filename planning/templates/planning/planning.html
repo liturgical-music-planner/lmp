@@ -22,7 +22,7 @@
 <p aria-live="polite">{% translate "Offices cochés" %} <output></output></p>
 <label class="case" hidden><input type="checkbox" data-tout=""> {% translate "Tous les offices affichés" %}</label>
 <label class="case"><input type="checkbox" name="series" value="1"> {% translate "Avec toute leur série à venir" %}</label>
-{% if perms.planning.affecter %}<button class="b plein" formaction="{% url 'masse_affecter' %}">{% translate "Affecter à…" %}</button>{% endif %}
+{% if perms.planning.affecter %}<button class="b plein" formaction="{% url 'attribution' %}">{% translate "Affecter à…" %}</button>{% endif %}
 {% if prepare %}<button class="b" formaction="{% url 'maker' %}">{% translate "Préparer les programmes" %}</button>{% endif %}
 {% if perms.planning.supprimer_office %}<button class="b al" formaction="{% url 'masse_supprimer' %}">{% translate "Supprimer" %}</button>{% endif %}
 </div>

@@ -873,12 +873,33 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .attribution-alertes h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
 .attribution-charge summary { min-block-size: var(--cible); align-content: center; font-weight: 650; cursor: pointer; }
 .attribution-alertes ul, .attribution-charge ul { margin: 0; padding-inline-start: 1.2rem; }
-.attribution-cases { list-style: none; margin-block: .8rem; padding-block: .2rem; }
-.attribution-cases li { padding-block: .4rem; border-block-end: 1px solid var(--trait); }
-.attribution-cases li:last-child { border: 0; }
-.attribution-cases .case { min-block-size: var(--cible); }
-.attribution-cases small { display: block; color: var(--doux); }
-.attribution-cases .attribution-alerte { color: var(--alerte); font-weight: 600; }
+.attribution-par-personne { display: grid; grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.attribution-personnes ul { list-style: none; margin: 0; padding: 0; }
+.attribution-personnes a { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; align-items: center; min-block-size: var(--cible); padding-inline: .5rem; border-radius: .5rem; color: inherit; }
+.attribution-personnes a:hover { background: var(--creux); }
+.attribution-personnes a[aria-current] { font-weight: 700; background: var(--teinte); }
+.attribution-mois { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; margin-block-start: 0; }
+.attribution-lots h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
+.attribution-lot { margin-block: .4rem; }
+.attribution-cal { inline-size: 100%; table-layout: fixed; border-collapse: collapse; margin-block: .8rem; }
+.attribution-cal caption { font-weight: 650; text-align: start; }
+.attribution-cal td { vertical-align: top; padding: .2rem; border: 1px solid var(--trait); }
+.attribution-date { display: none; }
+.attribution-office { display: block; inline-size: 100%; min-block-size: var(--cible); margin-block-start: .25rem; padding: .25rem .35rem; border: 1px solid var(--trait); border-radius: .5rem; background: var(--carte); color: inherit; font: inherit; font-size: .875rem; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.attribution-office small { display: block; }
+.attribution-office.prevu { border: 2px solid var(--encre); background: var(--teinte); }
+.attribution-office.libre { border-style: dashed; }
+.attribution-office:is(.impossible, .tenu) { background: var(--creux); color: var(--doux); cursor: default; }
+.attribution-office:not(:disabled):hover { box-shadow: 0 0 0 2px color-mix(in oklab, var(--encre) 35%, transparent); }
+.attribution-alerte { color: var(--alerte); font-weight: 600; }
+@media (max-width: 45rem) {
+  .attribution-par-personne { grid-template-columns: minmax(0, 1fr); }
+  .attribution-personnes ul { max-block-size: 12rem; overflow-y: auto; }
+  .attribution-cal, .attribution-cal :is(caption, tbody, tr, td) { display: block; }
+  .attribution-cal :is(thead, td.vide, .attribution-jour) { display: none; }
+  .attribution-cal td { border: 0; }
+  .attribution-date { display: block; font-weight: 650; }
+}
 @media (max-width: 47.99rem) {
   .attribution-cadre { border: 0; border-radius: 0; background: none; box-shadow: none; }
   .attribution, .attribution tbody, .attribution tr, .attribution :is(th, td) { display: block; }

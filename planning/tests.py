@@ -1914,12 +1914,10 @@ class MasseTests(AffectationBase):
 
     def test_apercu_absence_et_un_seul_message(self):
         self.absence()
-        donnees = {"o": self.pks, "role": self.fonction.pk, "person": f"u{self.ana.pk}"}
-        reponse = self.client.get(reverse("masse_affecter"), donnees)
-        self.assertContains(reponse, "disponible 2 sur 3")
-        self.assertEqual([l.possible for l in reponse.context["lignes"]], [True, False, True])
+        lignes = masse.plan_affectation(masse.selectionner(self.responsable, self.pks), self.fonction, self.ana)
+        self.assertEqual([l.possible for l in lignes], [True, False, True])
         self.assertEqual(self.tenus(self.ana), [])  # l'aperçu n'enregistre rien
-        self.envoyer("masse_affecter", **donnees)  # l'office de l'absence est exclu même s'il est envoyé
+        masse.affecter_en_masse(self.responsable, self.offices, self.fonction, self.ana)
         self.assertEqual(self.tenus(self.ana), [self.pks[0], self.pks[2]])
         self.assertEqual(self.avis(self.ana), ["Votre présence est prévue à 2 offices."])
 
@@ -1938,19 +1936,15 @@ class MasseTests(AffectationBase):
         with self.assertNumQueries(0):
             self.assertTrue(masse.ligne(offices[0], self.fonction, self.ana, {}, {}, False).possible)
 
-    def test_ligne_decochee(self):
-        self.envoyer("masse_affecter", o=self.pks[2:], role=self.fonction.pk, person=f"u{self.ana.pk}")
-        self.assertEqual(self.tenus(self.ana), self.pks[2:])
-
     def test_les_plus_disponibles_d_abord(self):
         self.absence()
-        reponse = self.client.get(reverse("masse_affecter"), {"o": self.pks, "role": self.fonction.pk})
-        self.assertEqual([c["titulaire"] for c in reponse.context["candidats"]], [self.responsable, self.ana])
+        trouves = masse.candidats(masse.selectionner(self.responsable, self.pks), self.fonction)
+        self.assertEqual([c["titulaire"] for c in trouves], [self.responsable, self.ana])
 
-    def test_toute_la_serie(self):
+    def test_selection_ouvre_par_personne(self):
         Office.objects.filter(pk__in=self.pks[:2]).update(serie=uuid4())
-        reponse = self.client.get(reverse("masse_affecter"), {"o": self.pks[0], "series": "1"})
-        self.assertEqual([o.pk for o in reponse.context["offices"]], self.pks[:2])
+        reponse = self.client.get(reverse("attribution"), {"o": self.pks[0], "series": "1"})
+        self.assertIn(f"view=person&role={self.fonction.pk}&from=2100-03-07&to=2100-03-14&o={self.pks[0]}&o={self.pks[1]}", reponse.url)
 
     def test_suppression(self):
         self.affecter(self.ana)
@@ -1963,8 +1957,9 @@ class MasseTests(AffectationBase):
 
     def test_droits(self):
         self.entrer(self.ana)
-        for nom in ("masse_affecter", "masse_supprimer"):
-            self.assertEqual(self.envoyer(nom, o=self.pks, confirmer="on").status_code, 403)
+        self.assertEqual(self.envoyer("masse_supprimer", o=self.pks, confirmer="on").status_code, 403)
+        self.assertEqual(self.client.get(reverse("attribution"), {"o": self.pks}).status_code, 403)
+        self.assertEqual(self.envoyer("attribution_lot", role=self.fonction.pk, person=f"u{self.ana.pk}", lot="feast").status_code, 403)
         with self.assertRaises(PermissionDenied):
             masse.affecter_en_masse(self.ana, self.offices, self.fonction, self.ana)
         with self.assertRaises(PermissionDenied):
@@ -1975,7 +1970,7 @@ class MasseTests(AffectationBase):
     def test_mode_selection(self):
         reponse = self.client.get(reverse("planning") + "?view=month&date=2100-03-01&select=1")
         self.assertContains(reponse, 'name="o" value="%d"' % self.pks[0])
-        self.assertContains(reponse, reverse("masse_affecter"))
+        self.assertContains(reponse, f'formaction="{reverse("attribution")}"')
 
 
 class AttributionTests(AffectationBase):
@@ -2123,6 +2118,30 @@ class AttributionTests(AffectationBase):
         self.cocher(self.ana, coche=False)
         self.assertIsNone(self.postes[0].personne)
         self.assertFalse(AvisEnAttente.objects.exists())
+
+    def test_raccourcis(self):
+        Office.objects.update(serie=uuid4())
+        suite = f"{self.PERIODE}&view=person&role={self.poste.fonction.pk}&person=u{self.ana.pk}"
+        reponse = self.page(suite)
+        repere = self.postes[0].office_id
+        lots = {r["lot"]: (r["possibles"], len(r["impossibles"])) for r in reponse.context["raccourcis"]}
+        self.assertEqual(lots, {f"day-{repere}": (2, 0), f"series-{repere}": (2, 0), "feast": (2, 0)})
+        self.assertContains(reponse, "2 possibles, 0 impossibles")
+        donnees = {"role": self.poste.fonction.pk, "person": f"u{self.ana.pk}", "lot": f"series-{repere}"}
+        self.client.post(reverse("attribution_lot"), donnees)
+        self.assertEqual(Poste.objects.filter(personne=self.ana).count(), 2)
+        self.assertEqual(self.avis(self.ana), [])  # on prévient à la fin
+
+    def test_apres_un_choix_propose_la_serie(self):
+        Office.objects.update(serie=None)
+        self.choisir(self.ana)
+        reponse = self.page(self.PERIODE + "&view=grid")
+        self.assertEqual([(r["possibles"], r["lot"].split("-")[0]) for r in reponse.context["raccourcis"]], [(1, "day")])
+
+    def test_mois_demande(self):
+        reponse = self.page("?view=person&month=2100-03")
+        self.assertEqual(len(reponse.context["offices"]), 2)
+        self.assertEqual(self.page("?view=person&month=n").status_code, 200)
 
     def test_jamais_d_office_passe(self):
         Office.objects.filter(pk=self.postes[0].office_id).update(

@@ -98,9 +98,6 @@ const reperer = () => {
   tous(".plus", grille).forEach(b => b.classList.toggle("vu", !!b.parentElement.querySelector(".vu[hidden]")));
 };
 
-// Écran des rôles : changer de rôle recharge la liste des personnes ; cocher un office enregistre, après la confirmation s'il est passé.
-document.addEventListener("change", e => e.target.matches("[data-envoyer]") && e.target.form.requestSubmit());
-
 // Liste directe des noms (écran des rôles) : taper filtre, flèches pour parcourir, Entrée prend le premier.
 const noms = f => tous(".attribution-noms button", f).filter(b => !b.hidden);
 const simple = t => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

@@ -11,20 +11,17 @@
 <div id="grille">
 {% for champ, erreurs in form.errors.items %}<p class="error">{{ erreurs|join:" " }}</p>{% endfor %}
 {% if annuler %}<form class="carte attribution-annuler" method="post" action="{% url 'poste_affecter_attente' annuler.0 %}" hx-post="{% url 'poste_affecter_attente' annuler.0 %}" hx-target="#grille" hx-select="#grille" hx-select-oob="#messages,#a-pourvoir" hx-swap="outerHTML show:none">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="titulaire" value="{{ annuler.1 }}"><span role="status">{% translate "Enregistré." %} {{ annuler.2 }}</span> <button class="b">{% translate "Annuler" %}</button></form>{% endif %}
+{% if vue == "grid" and raccourcis %}<div class="carte attribution-lots"><p>{% translate "Aussi :" %}</p>{% include "planning/_attribution_lots.html" %}</div>{% endif %}
 <p class="doux">{% translate "Chaque choix est enregistré aussitôt. Personne n'est prévenu avant « Prévenir »." %}{% if a_prevenir %} <span id="attribution-qui">{% translate "Pas encore prévenus :" %} <b>{{ a_prevenir|join:", " }}</b></span>{% endif %}</p>
-{% if not periode_vide %}{% if alertes %}<section class="carte attribution-alertes" aria-labelledby="attribution-alertes"><h2 id="attribution-alertes">{% translate "Alertes" %} ({{ alertes|length }})</h2>
+{% if alertes %}<section class="carte attribution-alertes" aria-labelledby="attribution-alertes"><h2 id="attribution-alertes">{% translate "Alertes" %} ({{ alertes|length }})</h2>
 <ul>{% for o, t, textes in alertes %}<li><a href="{% url 'office' o.pk %}">{{ o.resume }}</a> : <b>{{ t }}</b>, {{ textes|join:", " }}</li>{% endfor %}</ul></section>{% endif %}
-{% if charge %}<details class="carte attribution-charge" open><summary>{% translate "Charge sur la période" %}</summary>
+{% if vue == "person" and form.is_valid %}{% include "planning/_attribution_personne.html" %}
+{% elif not periode_vide %}
+{% if charge and vue == "grid" %}<details class="carte attribution-charge" open><summary>{% translate "Charge sur la période" %}</summary>
 {% if graphe == "weeks" %}<div class="attribution-semaines"><table><thead><tr><th scope="col">{% translate "Personne" %}</th>{% for s in semaines %}<th scope="col">{% blocktranslate with jour=s|date:"j M" %}Sem. du {{ jour }}{% endblocktranslate %}</th>{% endfor %}<th scope="col">{% translate "Total" %}</th></tr></thead>
 <tbody>{% for t, n, par_semaine, regles in charge %}<tr><th scope="row">{{ t }}{% if regles %} <span class="e al">! {{ regles|join:", " }}</span>{% endif %}</th>{% for v in par_semaine %}<td class="n{% if v > 2 %}3{% else %}{{ v }}{% endif %}">{{ v }}</td>{% endfor %}<td>{{ n }}</td></tr>{% endfor %}</tbody></table></div>
 {% else %}<ul class="attribution-barres">{% for t, n, par_semaine, regles in charge %}<li><b>{{ t }}</b><span class="attribution-barre" aria-hidden="true"><i style="inline-size: {% widthratio n charge_max 100 %}%"></i></span><span>{% blocktranslate count n=n %}{{ n }} office{% plural %}{{ n }} offices{% endblocktranslate %}</span>{% if regles %} <span class="e al">! {{ regles|join:", " }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}</details>{% endif %}
-{% if vue == "person" %}{% if cle %}<ul class="carte attribution-cases">{% for l in lignes %}<li>
-<form method="post" action="{% url 'attribution_cocher' %}" hx-post="{% url 'attribution_cocher' %}" hx-target="#grille" hx-select="#grille" hx-select-oob="#messages,#a-pourvoir" hx-swap="outerHTML show:none">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="office" value="{{ l.office.pk }}"><input type="hidden" name="role" value="{{ fonction.pk }}"><input type="hidden" name="person" value="{{ cle }}">
-<label class="case"><input type="checkbox" id="c{{ l.office.pk }}" name="coche" value="1" data-envoyer{% if l.deja %} checked{% elif l.motif %} disabled{% endif %}> <span>{{ l.office.resume }}{% if not l.office.publie %} <span class="e">{% translate "Brouillon" %}</span>{% endif %}</span></label><noscript><button class="b">{% translate "Enregistrer" %}</button></noscript></form>
-{% if l.motif %}<small>{{ l.motif }}</small>{% endif %}{% if l.alertes %}<small class="attribution-alerte">! {{ l.alertes|join:", " }}</small>{% endif %}{% if l.equipe %}<small>{% translate "Aussi prévus :" %} {{ l.equipe|join:", " }}</small>{% endif %}</li>
-{% empty %}<li>{% translate "Aucun office à pourvoir avec ces filtres." %}</li>{% endfor %}</ul>
-{% else %}<p class="carte">{% translate "Choisissez un rôle, puis une personne." %}</p>{% endif %}
-{% elif not offices %}<p class="carte">{% translate "Aucun office à pourvoir avec ces filtres." %}</p>
+{% if not offices %}<p class="carte">{% translate "Aucun office à pourvoir avec ces filtres." %}</p>
 {% else %}<div class="attribution-cadre">
 <table class="attribution"><thead><tr><th scope="col">{% translate "Office" %}</th>{% for f in fonctions %}<th scope="col">{{ f }}</th>{% endfor %}</tr></thead>
 <tbody>{% for o in offices %}<tr id="o{{ o.pk }}"><th scope="row"><a href="{% url 'office' o.pk %}"><span>{{ o.debut|date:"D j F"|capfirst }}, {{ o.heure }}</span> <b>{{ o }}</b></a>{% if o.lieu %}<small>{{ o.lieu }}</small>{% endif %}{% if not o.publie %} <span class="e">{% translate "Brouillon" %}</span>{% endif %}</th>
