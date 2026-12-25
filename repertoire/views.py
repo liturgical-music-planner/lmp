@@ -1,5 +1,6 @@
 import re
 import tempfile
+from datetime import timedelta
 from itertools import groupby
 from operator import itemgetter
 from pathlib import Path
@@ -22,8 +23,8 @@ from django.utils.translation import ngettext
 from django.views.decorators.cache import cache_control, never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from planning.forms import PublicationForm
-from planning.models import Office, TypeOffice
+from planning.filtres import ProgrammesForm, dimanches_et_fetes, filtre_offices
+from planning.models import Office, Poste, TypeOffice
 from planning.noms import simple
 from socle.droits import journaliser, titulaires
 from socle.langues import plus_tard
@@ -1108,7 +1109,9 @@ def taille(fichier):
 @never_cache
 def programmes_periode(request):
     """Les programmes d'une période en un seul PDF : ceux que la personne peut ouvrir un à un."""
-    form = PublicationForm(request.POST or None, initial={"du": request.GET.get("from"), "au": request.GET.get("to")})
+    aujourdhui = localdate()
+    initial = {"du": request.GET.get("from", aujourdhui), "au": request.GET.get("to", aujourdhui + timedelta(days=27)), "mine": "mine" in request.GET}
+    form = ProgrammesForm(request.user, request.POST or None, initial=initial)
     omis, cle = [], ""
     if form.is_valid():
         du, au = form.cleaned_data["du"], form.cleaned_data["au"]
@@ -1116,8 +1119,12 @@ def programmes_periode(request):
             form.add_error("au", _("Un an au plus."))
         else:
             offices = Office.objects.visibles(request.user).filter(annule=False, debut__date__range=(du, au))
+            offices = offices.filter(**filtre_offices(form.cleaned_data["offices"]))
+            if form.cleaned_data["mine"]:
+                offices = offices.filter(pk__in=Poste.objects.filter(personne=request.user).values("office"))
+            offices = list(offices.select_related("type", "lieu").order_by("debut", "pk"))
             liste = []
-            for o in offices.select_related("type", "lieu").order_by("debut", "pk"):
+            for o in dimanches_et_fetes(offices) if form.cleaned_data["feast"] else offices:
                 a = Acces(o, request.user)
                 if a.visible and a.exportable:
                     liste.append(a)
@@ -1132,7 +1139,7 @@ def programmes_periode(request):
                 return servir(lambda: sortie, f"{du} - {au}", True)
             else:
                 form.add_error(None, _("Aucun programme à imprimer sur cette période."))
-    contexte = {"form": form, "titre": _("Programmes d'une période en PDF"), "retour": reverse("planning"), "bouton": _("Télécharger"), "omis": omis, "cle": cle}
+    contexte = {"form": form, "titre": _("Programmes d'une période en PDF"), "retour": reverse("planning" if request.user.has_perm("planning.voir_planning") else "accueil"), "bouton": _("Télécharger"), "omis": omis, "cle": cle}
     return render(request, "repertoire/programmes_periode.html", contexte)
 
 

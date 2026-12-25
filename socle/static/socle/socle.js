@@ -333,6 +333,10 @@ document.addEventListener("click", e => {
   const toutes = cases(bouton), coche = !toutes.every(x => x.checked);
   toutes.filter(x => x.checked !== coche).forEach(x => { x.checked = coche; x.dispatchEvent(new Event("change", { bubbles: true })); });
 });
+// Une case de jour d'un agenda coche tous les offices de ce jour.
+document.addEventListener("change", e => {
+  if (e.target.matches("[data-jour]")) tous("[type=checkbox]:not([data-jour])", e.target.closest("td")).forEach(x => { x.checked = e.target.checked; });
+});
 document.addEventListener("change", compter);
 document.addEventListener("htmx:load", compter);
 compter();

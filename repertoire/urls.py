@@ -17,6 +17,7 @@ urlpatterns = [
     *PROGRAMME,
     path("", views.chants, name="chants"),
     path("services/maker/", vues_maker.maker, name="maker"),
+    path("services/maker/calendar/", vues_maker.maker_agenda, name="maker_agenda"),
     path("services/maker/publish/", vues_maker.maker_publier, name="maker_publier"),
     path("services/maker/<int:pk>/", vues_maker.maker_office, name="maker_office"),
     path("services/programs/", views.programmes_periode, name="programmes_periode"),

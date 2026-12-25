@@ -1,4 +1,7 @@
-"""« Préparer les programmes » (réunions) : choix des offices, trois vues, publication groupée ; chaque choix est enregistré aussitôt."""
+"""« Préparer les programmes » (réunions) : choix des offices, Composer, Liste et Récapitulatif (publication groupée) ; chaque choix est enregistré aussitôt."""
+
+from datetime import timedelta
+from types import SimpleNamespace
 
 from django.conf import settings
 from django.contrib import messages
@@ -16,14 +19,16 @@ from django.views.decorators.cache import never_cache
 from planning import avis
 from planning.charge import debut_semaine
 from planning.filtres import FiltreOffices
+from planning.liturgie import genres
 from planning.masse import selectionner
 from planning.models import Office, Poste, prepare_programmes
+from planning.vues_attribution import calendrier
 from socle.droits import journaliser
 from socle.emails import mail_configure
 from socle.langues import plus_tard
 from socle.models import Instance, Notification
 
-from .models import Moment, Programme, ProgrammeType, Temps
+from .models import Ligne, Moment, Programme, ProgrammeType, Temps
 from .programme import Acces, contexte_lectures, depart, enregistrer, jour_liturgique, lues, messes_entieres, poser_messe, saison_du_jour, voisins
 from .views import composeur, preparer
 
@@ -93,6 +98,17 @@ def tableau(offices):
     return [(nom, [[x for x in o.lignes if x.nom_moment == nom] for o in offices]) for nom in noms]
 
 
+def prevoir(offices):
+    """Récapitulatif : un office jamais préparé montre les moments que son type prévoit ce jour-là (voir `programme.depart`)."""
+    neufs = [o for o in offices if getattr(o, "programme", None) is None]
+    trames = ProgrammeType.objects.filter(type__in={o.type_id for o in neufs}).prefetch_related("lignetype_set__moment")
+    trames = {t.type_id: t for t in trames}
+    for o, genre in zip(neufs, genres(neufs)):
+        if trame := trames.get(o.type_id):
+            o.lignes = [Ligne(moment=x.moment) for x in trame.lignetype_set.all() if x.prevu(*genre)]
+    return offices
+
+
 def chants_par_moment(lignes):
     """{nom du moment: ses chants}, pour les rappels que `maker.js` pose sous le moment visé."""
     par_moment = {}
@@ -102,24 +118,23 @@ def chants_par_moment(lignes):
 
 
 def vue_choisie(request, nom_gabarit, contexte):
-    """Rend la page avec la vue (`single`, `list` ou `grid`) demandée ou retenue, comme sur l'écran des rôles."""
+    """Rend la page avec la vue (`single` ou `list`) demandée ou retenue, comme sur l'écran des rôles."""
     cookie = f"maker_vue_{request.user.pk}"
     voulue = request.GET.get("view")
     vue = voulue or request.COOKIES.get(cookie)
-    if nom_gabarit.endswith("tableau.html"):
-        vue = "grid"
-    elif vue != "list":  # un office ouvert depuis le tableau s'affiche seul
+    if vue != "list":
         vue = "single"
     reponse = render(request, nom_gabarit, contexte | {"vue": vue, "menu_replie": vue == "single"})
-    if voulue in ("single", "list", "grid"):
+    if voulue in ("single", "list"):
         reponse.set_cookie(cookie, voulue, max_age=365 * 86400, httponly=True, samesite="Lax", secure=settings.SESSION_COOKIE_SECURE)
     return reponse
 
 
 def sans_vue(demande):
-    """La demande d'offices, sans le choix de vue : les liens ne doivent pas le réimposer."""
+    """La demande d'offices, sans le choix de vue ni le moment visé : les liens ne doivent pas les réimposer."""
     copie = demande.copy()
     copie.pop("view", None)
+    copie.pop("moment", None)
     return copie.urlencode()
 
 
@@ -129,11 +144,6 @@ def maker(request):
     if not prepare_programmes(request.user):
         raise PermissionDenied
     contexte = {"demande": sans_vue(request.GET)}
-    if (request.GET.get("view") or request.COOKIES.get(f"maker_vue_{request.user.pk}")) == "grid":
-        form = None if "o" in request.GET else FiltreOffices(request.GET)
-        offices = etats(offices_maker(request.user, request.GET, form))  # complets compris : c'est d'ici qu'on publie
-        contexte |= {"form": form, "offices": offices, "rangees": tableau(offices), "premier": offices[0] if offices else None}
-        return vue_choisie(request, "repertoire/maker_tableau.html", contexte)
     form, offices = a_preparer(request)
     if offices:
         adresse = f"{reverse('maker_office', args=[offices[0].pk])}?{request.GET.urlencode()}"
@@ -228,11 +238,36 @@ def publier_ensemble(acteur, offices):
 
 
 @never_cache
-def maker_publier(request):
-    """Récapitulatif d'une réunion : les programmes cochés sont publiés ensemble."""
+def maker_agenda(request):
+    """Choix des offices à préparer sur un agenda mensuel, jamais de passé. Sans période : le mois en cours."""
     if not prepare_programmes(request.user):
         raise PermissionDenied
-    offices = etats(offices_maker(request.user, request.GET))
+    demande = request.GET.copy()
+    coches = set(demande.pop("o", []))
+    if "from" not in demande:
+        demande.setdefault("month", f"{localdate():%Y-%m}")
+    form = FiltreOffices(demande)
+    offices = etats(offices_maker(request.user, demande, form))
+    if form.masquer:
+        offices = [o for o in offices if not o.complet]
+    contexte = {"form": form, "offices": offices, "coches": coches}
+    if form.is_valid():
+        premier = form.cleaned_data["du"].replace(day=1)
+        contexte |= {
+            "mois": calendrier(form.cleaned_data["du"], form.cleaned_data["au"], [SimpleNamespace(office=o) for o in offices]),
+            "mois_precedent": (premier - timedelta(days=1)).strftime("%Y-%m") if premier > localdate() else "",
+            "mois_suivant": (premier + timedelta(days=31)).strftime("%Y-%m"),
+        }
+    return render(request, "repertoire/maker_agenda.html", contexte)
+
+
+@never_cache
+def maker_publier(request):
+    """Récapitulatif (moments par office), seule page d'où publier : les programmes cochés partent ensemble."""
+    if not prepare_programmes(request.user):
+        raise PermissionDenied
+    form = None if "o" in request.GET else FiltreOffices(request.GET)
+    offices = etats(offices_maker(request.user, request.GET, form))  # complets compris : c'est d'ici qu'on publie
     if request.method == "POST":
         coches, faits, changes = set(request.POST.getlist("p")), [], []
         for o in offices:
@@ -261,4 +296,7 @@ def maker_publier(request):
 
             transaction.on_commit(envoyer)
         return redirect(request.get_full_path())
-    return render(request, "repertoire/maker_publier.html", {"offices": offices, "demande": sans_vue(request.GET), "prets": any(o.pret for o in offices)})
+    rangees = tableau(prevoir(offices))
+    contexte = {"vue": "recap", "form": form, "demande": sans_vue(request.GET), "offices": offices, "rangees": rangees}
+    contexte |= {"premier": offices[0] if offices else None, "prets": any(o.pret for o in offices)}
+    return render(request, "repertoire/maker_publier.html", contexte)

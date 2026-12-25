@@ -1,10 +1,15 @@
 {% extends "socle/base.html" %}{% load i18n %}
-{% block titre %}{% translate "Publier les programmes" %}{% endblock %}
-{% block h1 %}{% translate "Publier les programmes" %}{% endblock %}
-{% block contenu %}<p><a class="b" href="{% url 'maker' %}?{{ demande }}">← {% translate "Revenir à la préparation" %}</a></p>
-<form class="carte maker-recap" method="post" data-lot>{% csrf_token %}<ul>{% for o in offices %}
-<li>{% if o.pret %}<label class="case"><input type="checkbox" name="p" value="{{ o.pk }}:{{ o.version }}"><span>{{ o.resume }}</span></label>{% else %}<span class="doux">{{ o.resume }} · {{ o.etat }}</span>{% endif %}</li>{% empty %}
-<li>{% translate "Aucun office à préparer pour ce choix." %}</li>{% endfor %}</ul>
+{% block titre %}{% translate "Récapitulatif des programmes" %}{% endblock %}
+{% block h1 %}{% translate "Récapitulatif des programmes" %}{% endblock %}
+{% block contenu %}<div class="maker-nav">{% include "repertoire/_maker_vues.html" %}</div>
+{% include "repertoire/_maker_filtres.html" with ouvert=True sans_masquer=True %}
+<div id="grille">{% include "repertoire/_maker_aucun.html" with sans_masquer=True %}
+{% if offices %}<form method="post" data-lot>{% csrf_token %}
+<p class="message"><span aria-hidden="true">✎</span> {% translate "Pour modifier, cliquez sur la date d'un office ou sur une case : il s'ouvre dans « Composer »." %}</p>
+<div class="maker-tableau" tabindex="0" role="region" aria-label="{% translate 'Moments et offices' %}"><table>
+<thead><tr><th scope="col">{% translate "Moment" %}</th>{% for o in offices %}<th scope="col">{% if o.pret %}<input type="checkbox" name="p" value="{{ o.pk }}:{{ o.version }}" aria-label="{% translate 'Publier' %} {{ o.resume }}">{% endif %}
+<a class="maker-recap-office" href="{% url 'maker_office' o.pk %}?{{ demande }}&amp;view=single">{{ o.debut|date:"D j M, H:i" }}<br>{{ o.type }} <span aria-hidden="true">✎</span></a><br>{% include "repertoire/_maker_avancement.html" %}</th>{% endfor %}</tr></thead>
+<tbody>{% for nom, cases in rangees %}<tr><th scope="row">{{ nom|default:"—" }}</th>{% for lignes in cases %}{% with o=offices|slice:forloop.counter|last %}<td><a class="maker-recap-case" href="{% url 'maker_office' o.pk %}?{{ demande }}&amp;view=single&amp;moment={{ nom|urlencode }}" title="{{ o.resume }}">{% for x in lignes %}<span>{% if x.chant or x.texte %}{{ x.chant|default:x.texte }}{% else %}<span class="e at">{% translate "à choisir" %}</span>{% endif %}</span>{% empty %}<span class="doux" aria-hidden="true">–</span><span class="cache">{% translate "non prévu ce jour" %}</span>{% endfor %}</a></td>{% endwith %}{% endfor %}</tr>{% endfor %}</tbody></table></div>
 {% if prets %}<p class="doux">{% translate "Chaque personne affectée reçoit un seul avis pour tous ces offices." %}</p>
-{% include "socle/_tout.html" %}<div class="actions"><button class="b plein">{% translate "Publier les programmes cochés" %}</button></div>{% endif %}</form>
+{% include "socle/_tout.html" %}<div class="actions"><button class="b plein">{% translate "Publier les programmes cochés" %}</button></div>{% endif %}</form>{% endif %}</div>
 {% endblock %}

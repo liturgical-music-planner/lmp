@@ -108,13 +108,20 @@ window.addEventListener("pagehide", () => {
   try { sessionStorage.setItem(cle, JSON.stringify(etat)); } catch { /* stockage refusé : la page s'ouvre en haut */ }
 });
 [...liste.children].forEach(habiller);
-viser([...liste.children].find(li => !li.querySelector("[name=song]").value && !li.querySelector("[name=text]").value) ?? liste.firstElementChild);
+// Venu d'une case du récapitulatif : son moment est visé, et mis en évidence.
+const demande = new URLSearchParams(location.search).get("moment");
+const venu = demande === null ? null : [...liste.children].find(li => lire(li).nom === demande);
+viser(venu ?? [...liste.children].find(li => !li.querySelector("[name=song]").value && !li.querySelector("[name=text]").value) ?? liste.firstElementChild);
 let etat;
 try { etat = document.referrer && new URL(document.referrer).pathname.startsWith(location.pathname.replace(/\d+\/$/, "")) && JSON.parse(sessionStorage.getItem(cle)); } catch { /* rien à reprendre */ }
 if (etat) {
   plis().forEach(d => { if (d.id in etat.plis) d.open = etat.plis[d.id]; });
   if (panneau()) panneau().scrollTop = etat.liste;
   scrollTo(0, etat.page);
+}
+if (venu) {
+  venu.classList.add("maker-venu");
+  venu.scrollIntoView({ block: "center" });
 }
 const ici = panneau()?.querySelector("[aria-current]"), cadre = panneau()?.getBoundingClientRect(), place = ici?.getBoundingClientRect();
 if (place?.height && (place.top < cadre.top || place.bottom > cadre.bottom)) panneau().scrollTop += place.top - cadre.top - cadre.height / 3;

@@ -1,0 +1,14 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Choisir les offices à préparer" %}{% endblock %}
+{% block h1 %}{% translate "Choisir les offices à préparer" %}{% endblock %}
+{% block contenu %}{% include "planning/_filtres.html" %}
+<div id="grille">{% include "repertoire/_maker_aucun.html" %}
+<p class="maker-nav">{% if mois_precedent %}<a class="b" href="{% querystring month=mois_precedent from=None to=None %}">‹ {% translate "Mois précédent" %}</a>{% endif %} {% if mois_suivant %}<a class="b" href="{% querystring month=mois_suivant from=None to=None %}">{% translate "Mois suivant" %} ›</a>{% endif %}</p>
+<form method="get" action="{% url 'maker' %}" data-lot>
+{% for premier, semaines in mois %}<table class="carte attribution-cal"><caption>{{ premier|date:"F Y"|capfirst }}</caption>
+<thead><tr><th scope="col">{% translate "Lun" %}</th><th scope="col">{% translate "Mar" %}</th><th scope="col">{% translate "Mer" %}</th><th scope="col">{% translate "Jeu" %}</th><th scope="col">{% translate "Ven" %}</th><th scope="col">{% translate "Sam" %}</th><th scope="col">{% translate "Dim" %}</th></tr></thead>
+<tbody>{% for semaine in semaines %}<tr>{% for jour, du_jour in semaine %}<td{% if not du_jour %} class="vide"{% endif %}>{% if jour %}{% if du_jour %}<label class="case maker-agenda-jour"><input type="checkbox" data-jour><span class="attribution-jour">{{ jour.day }}</span><span class="attribution-date">{{ jour|date:"l j F"|capfirst }}</span><span class="cache">{% translate "Tous les offices du" %} {{ jour|date:"j F" }}</span></label>{% else %}<span class="attribution-jour">{{ jour.day }}</span>{% endif %}{% for l in du_jour %}{% with o=l.office %}
+<label class="case maker-agenda-office"><input type="checkbox" name="o" value="{{ o.pk }}"{% if o.pk|stringformat:"d" in coches %} checked{% endif %}><span><b>{{ o.debut|time:"H:i" }}</b> {{ o }} {% include "repertoire/_maker_avancement.html" %}</span></label>{% endwith %}{% endfor %}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+{% endfor %}
+{% if offices %}{% include "socle/_tout.html" %}<div class="actions"><button class="b plein">{% translate "Préparer les offices cochés" %}</button> <button class="b" formaction="{% url 'maker_publier' %}">{% translate "Voir leur récapitulatif" %}</button></div>{% endif %}</form></div>
+{% endblock %}

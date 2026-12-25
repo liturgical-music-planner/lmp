@@ -2404,6 +2404,11 @@ class EnteteEtPeriodeTests(ProgrammeBase):
         self.assertEqual(pages, sum(seuls, []))  # calendrier calculé une seule fois : mêmes célébrations
         vide = {"from": localdate() + timedelta(days=30), "to": localdate() + timedelta(days=31)}
         self.assertContains(self.envoyer("programmes_periode", **vide), "Aucun programme")
+        autre = self.creer_office(6, type=TypeOffice.objects.create(nom="Procession", duree=30))
+        self.composer((self.entree, self.ave, "", ""), office=autre, publier="1")
+        cible = {**dates, "services": f"type={autre.type_id}"}
+        self.assertEqual(len(self.texte(b"".join(self.envoyer("programmes_periode", **cible).streaming_content))), 1)
+        self.assertContains(self.envoyer("programmes_periode", mine="on", **cible), "Aucun programme")
         self.client.logout()
         self.assertEqual(self.client.post(reverse("programmes_periode"), dates).status_code, 302)
 
@@ -2639,14 +2644,34 @@ class MakerTests(ProgrammeBase):
         self.composer((self.entree, self.ave, "", ""), office=second)
         second.poste_set.create(fonction=self.chef, personne=self.ana)
         self.entrer(self.ana)
-        grille = self.client.get(reverse("maker"), self.periode(view="grid"))
-        self.assertContains(grille, "maker-tableau")
+        recap = self.client.get(reverse("maker_publier"), self.periode())
+        self.assertContains(recap, "maker-tableau")
+        self.assertContains(recap, "view=single&amp;moment=")
         self.assertContains(grille, "Ave")
-        self.assertContains(self.client.get(reverse("maker"), self.periode()), "maker-tableau")  # choix retenu
-        self.assertEqual(self.ouvrir().context["vue"], "single")  # ouvrir un office depuis le tableau
+        self.assertEqual(self.ouvrir().context["vue"], "single")
         self.assertContains(self.ouvrir(demande=self.periode(view="list")), "maker-liste")
         self.assertContains(self.ouvrir(), "maker-liste")
         self.assertNotIn("view=", self.ouvrir(demande=self.periode(view="list")).context["demande"])
+
+    def test_recapitulatif_distingue_non_prevu_et_a_choisir(self):
+        self.entrer(self.maitre)
+        page = self.client.get(reverse("maker_publier"), self.periode())  # office jamais préparé : moments de son type
+        cases = dict(page.context["rangees"])
+        self.assertTrue(cases[str(self.entree)][0])
+        self.assertContains(page, "à choisir")
+        self.composer((self.entree, self.ave, "", ""))
+        page = self.client.get(reverse("maker_publier"), self.periode())
+        self.assertEqual(sum(bool(c[0]) for _nom, c in page.context["rangees"]), 1)
+        self.assertContains(page, "non prévu ce jour")
+
+    def test_agenda_sans_passe(self):
+        passe = self.creer_office(-3)
+        self.entrer(self.maitre)
+        page = self.client.get(reverse("maker_agenda"), {"from": (localdate() - timedelta(days=30)).isoformat(), "to": (localdate() + timedelta(days=30)).isoformat()})
+        self.assertContains(page, f'name="o" value="{self.office.pk}"')
+        self.assertNotContains(page, f'name="o" value="{passe.pk}"')
+        self.entrer(self.bob)
+        self.assertEqual(self.client.get(reverse("maker_agenda")).status_code, 403)
 
     def test_publication_groupee_un_seul_avis_et_droits(self):
         second, vide, autre = self.creer_office(5), self.creer_office(6), self.creer_office(7)

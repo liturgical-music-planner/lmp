@@ -2,7 +2,7 @@
 {% block titre %}{% translate "Accueil" %}{% endblock %}
 {% block tete %}<div class="tete"><span class="signet {{ liturgie.couleur }}" role="img" aria-label="{{ liturgie.get_couleur_display }}"></span>
 <div><h1>{{ aujourdhui|date:"l j F"|capfirst }}</h1>{# Du 17 au 24 décembre, le nom liturgique est la date elle-même. #}{% with titre=aujourdhui|date:"l j F"|capfirst %}{% if liturgie.nom != titre %}<p>{{ liturgie.nom }}</p>{% endif %}{% endwith %}</div>
-<div class="actions"><a class="b" href="{% url 'abonnement' %}">{% translate "Voir le planning dans mon agenda" %}</a></div></div>{% endblock %}
+<div class="actions"><a class="b" href="{% url 'abonnement' %}">{% translate "Voir le planning dans mon agenda" %}</a><a class="b" href="{% url 'programmes_periode' %}?mine=1">{% translate "Mes programmes (PDF)" %}</a></div></div>{% endblock %}
 {% block contenu %}
 <div class="tableau"><div class="col">
 {% recap_semaine %}

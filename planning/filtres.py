@@ -6,7 +6,7 @@ from django import forms
 from django.utils.timezone import localdate
 from django.utils.translation import gettext_lazy
 
-from .forms import AttributionForm
+from .forms import AttributionForm, PublicationForm
 from .liturgie import genres
 from .models import Office, TypeOffice
 from .views import onglets
@@ -38,18 +38,44 @@ class FiltreOffices(AttributionForm):
         elif "" < donnees["from"] < defaut["from"]:
             donnees["from"] = defaut["from"]
         super().__init__(donnees)
-        types = TypeOffice.objects.filter(pk__in=Office.objects.values("type")).select_related("groupe").order_by("nom")
-        groupes = {f"group={t.groupe_id}": t.groupe.nom for t in types if t.groupe}
-        self.fields["offices"].choices = [("", gettext_lazy("Tous")), *groupes.items(), *((f"type={t.pk}", t.au_pluriel) for t in types)]
+        self.fields["offices"].choices = choix_offices(Office.objects.all())
         self.masquer = donnees.get("hide", "1") == "1"
 
     def type_ou_groupe(self):
         """Le filtre à poser sur la requête des offices."""
-        nom, _egal, valeur = self.cleaned_data["offices"].partition("=")
-        return onglets({nom: valeur})[1] if nom else {}
+        return filtre_offices(self.cleaned_data["offices"])
 
     def selon_les_jours(self, offices):
         """Les offices du genre de jour demandé ; une messe anticipée compte pour son lendemain."""
         if not offices or not self.cleaned_data["jours"]:
             return offices
-        return [o for o, (nature, _saison) in zip(offices, genres(offices)) if nature != "semaine"]
+        return dimanches_et_fetes(offices)
+
+
+def choix_offices(offices):
+    """Les groupes puis les types de ces offices, pour un choix « type ou groupe »."""
+    types = TypeOffice.objects.filter(pk__in=offices.values("type")).select_related("groupe").order_by("nom")
+    groupes = {f"group={t.groupe_id}": t.groupe.nom for t in types if t.groupe}
+    return [("", gettext_lazy("Tous")), *groupes.items(), *((f"type={t.pk}", t.au_pluriel) for t in types)]
+
+
+def filtre_offices(choix):
+    nom, _egal, valeur = choix.partition("=")
+    return onglets({nom: valeur})[1] if nom else {}
+
+
+def dimanches_et_fetes(offices):
+    return [o for o, (nature, _saison) in zip(offices, genres(offices)) if nature != "semaine"]
+
+
+class ProgrammesForm(PublicationForm):
+    """Export PDF des programmes : contrairement à `FiltreOffices`, le passé reste imprimable."""
+
+    noms_url = {"du": "from", "au": "to", "offices": "services", "feast": "feast", "mine": "mine"}
+    offices = forms.ChoiceField(label=gettext_lazy("Offices"), required=False)
+    feast = forms.BooleanField(label=gettext_lazy("Dimanches et fêtes seulement"), required=False)
+    mine = forms.BooleanField(label=gettext_lazy("Seulement ceux qui me concernent"), required=False)
+
+    def __init__(self, personne, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["offices"].choices = choix_offices(Office.objects.visibles(personne))
