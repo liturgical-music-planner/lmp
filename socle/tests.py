@@ -3934,6 +3934,10 @@ class FauxS3:
             suite = f"<IsTruncated>true</IsTruncated><NextContinuationToken>{debut + 2}</NextContinuationToken>" if noms[debut + 2:] else "<IsTruncated>false</IsTruncated>"
             liste = "".join(f"<Contents><Key>{n}</Key></Contents>" for n in noms[debut:debut + 2])
             return self.reponse(f'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{liste}{suite}</ListBucketResult>')
+        if geste == "GET prefix uploads":  # un reste s'appelle « rang:fichier »
+            restes = [(e, e.partition(":")[2]) for e in self.envois]
+            liste = "".join(f"<Upload><Key>{n}</Key><UploadId>{e}</UploadId></Upload>" for e, n in restes if n.startswith(q["prefix"]))
+            return self.reponse(f'<ListMultipartUploadsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{liste}</ListMultipartUploadsResult>')
         if "uploads" in q:
             self.envois["envoi/1"] = {}
             return self.reponse("<R><UploadId>envoi/1</UploadId></R>")
@@ -4020,6 +4024,22 @@ class S3Tests(BaseSauvegarde):
         self.assertEqual(sauvegarde.lister(lieu), noms[::-1])  # sur trois pages, sans les autres dossiers
         cible.supprimer(noms[0])
         self.assertEqual(sauvegarde.lister(lieu), noms[:0:-1])
+
+    def test_restes_d_envois_interrompus(self):
+        cible, source = sauvegarde.destination(self.lieu()), self.dossier / "source"
+        source.write_bytes(b"x" * 25)
+        recent = f"lmp-{timezone.localtime():%Y%m%d-%H%M%S}.sauvegarde"
+        vieux = "lmp-20260101-000000.sauvegarde"
+        gardes = {f"1:lmp-backup/{recent}": {}, f"2:lmp-backup/autre/{vieux}": {}, f"3:{vieux}": {}, "4:lmp-backup/lmp-photo.jpg": {}}
+        self.service.envois = gardes | {f"5:lmp-backup/{vieux}": {}, f"6:lmp-backup/{vieux}": {}}
+        with mock.patch.object(s3, "MORCEAU", 10):
+            cible.envoyer(source, recent)
+            self.assertEqual(self.service.envois, gardes)
+            self.service.pannes = {"GET prefix uploads": self.service.erreur(403, "AccessDenied")}
+            with self.assertLogs("socle.s3", "WARNING") as journal:
+                cible.envoyer(source, "autre")  # le ménage refusé n'empêche pas la sauvegarde
+        self.assertNotIn("cite-par-le-service", str(journal.output))
+        self.assertEqual(set(self.service.fichiers), {f"lmp-backup/{recent}", "lmp-backup/autre"})
 
     def test_echecs(self):
         cible, source = sauvegarde.destination(self.lieu()), self.dossier / "source"

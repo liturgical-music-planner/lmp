@@ -42,6 +42,7 @@ class Acces:
     office: Office
     titulaire: Utilisateur | Exterieur
     jeton: str = ""
+    jours: dict | None = None  # calendrier déjà calculé, quand plusieurs offices s'impriment ensemble
 
     def __post_init__(self):
         champ = "exterieur" if isinstance(self.titulaire, Exterieur) else "personne"

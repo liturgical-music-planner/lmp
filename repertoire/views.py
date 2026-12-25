@@ -1034,7 +1034,7 @@ def programmes_periode(request):
     omis, cle = [], ""
     if form.is_valid():
         du, au = form.cleaned_data["du"], form.cleaned_data["au"]
-        if (au - du).days > 366:  # shortcut: PDF fabriqué pendant la requête ; au-delà d'un an, il faudrait une tâche de fond
+        if (au - du).days > 366:  # shortcut: PDF fabriqué pendant la requête, environ 4 s pour 100 programmes ; tâche de fond si des instances en ont plus de 500 par an
             form.add_error("au", _("Un an au plus."))
         else:
             offices = Office.objects.visibles(request.user).filter(annule=False, debut__date__range=(du, au))

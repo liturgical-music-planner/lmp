@@ -6,17 +6,19 @@ Mêmes méthodes que les destinations de `sauvegarde`. Les échecs ne citent jam
 import hashlib
 import hmac
 import http.client
+import logging
 import os
 import re
 import shutil
 import urllib.error
 import urllib.request
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
+from django.utils.timezone import localtime
 from django.utils.translation import gettext as _
 
 from . import sauvegarde
@@ -124,13 +126,25 @@ class S3:
             if taille <= MORCEAU:  # le fichier n'apparaît qu'une fois reçu en entier
                 self._demande("PUT", nom, source.read()).close()
             else:
+                self._effacer_restes()  # avant l'envoi : leur place compte dans l'espace
                 self._par_morceaux(source, nom, max(MORCEAU, -(-taille // MORCEAUX_MAX)))
+
+    def _effacer_restes(self):
+        """Morceaux laissés par un arrêt brutal, que `noms` ne montre pas : nos sauvegardes de plus d'un jour seulement, une autre peut être en cours."""
+        hier = f"{localtime() - timedelta(days=1):%Y%m%d-%H%M%S}"
+        try:
+            with sauvegarde._erreurs():
+                for envoi in self._xml("GET", uploads="", prefix=f"{self.prefixe}lmp-").findall("{*}Upload"):
+                    nom = envoi.findtext("{*}Key", "").removeprefix(self.prefixe)
+                    if (m := sauvegarde.NOM.fullmatch(nom)) and m[1] < hier:
+                        self._demande("DELETE", nom, uploadId=envoi.findtext("{*}UploadId", "")).close()
+        except ErreurSauvegarde as e:  # service ou clé sans cette possibilité : la sauvegarde se fait quand même
+            logging.getLogger(__name__).warning("Restes d'envois interrompus non effacés : %s", e)
 
     def _par_morceaux(self, source, nom, longueur):
         envoi = self._xml("POST", nom, b"", uploads="").findtext("{*}UploadId")
         if not envoi:
             raise ErreurSauvegarde(_("le service n'accepte pas l'envoi en plusieurs morceaux : vérifiez qu'il est compatible S3"))
-        # shortcut: un arrêt brutal laisse les morceaux déjà reçus, à effacer par ListMultipartUploads si des fournisseurs les gardent.
         try:
             liste = ""
             for numero, morceau in enumerate(iter(lambda: source.read(longueur), b""), 1):

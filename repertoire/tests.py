@@ -2163,6 +2163,8 @@ class EnteteEtPeriodeTests(ProgrammeBase):
         self.assertEqual(set(prevenu.context["omis"]), {cache, brouillon})
         pages = self.texte(b"".join(self.envoyer("programmes_periode", omis=prevenu.context["cle"], **dates).streaming_content))
         self.assertEqual(len(pages), 2)  # même pour le maître : ni office non publié, ni brouillon
+        seuls = [self.texte(b"".join(self.lire("programme_pdf", o.pk, mode="cover").streaming_content)) for o in (self.office, second)]
+        self.assertEqual(pages, sum(seuls, []))  # calendrier calculé une seule fois : mêmes célébrations
         vide = {"from": localdate() + timedelta(days=30), "to": localdate() + timedelta(days=31)}
         self.assertContains(self.envoyer("programmes_periode", **vide), "Aucun programme")
         self.client.logout()

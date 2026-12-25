@@ -1,6 +1,7 @@
 """PDF d'un programme pour une personne : page de garde avec sommaire, puis ses partitions dans l'ordre."""
 
 import logging
+from datetime import timedelta
 from io import BytesIO
 
 from django.utils.formats import date_format
@@ -74,7 +75,10 @@ def programmes(liste):
     Vide (None) si aucun n'est lisible.
     """
     ecrit, sortie = PdfWriter(), BytesIO()
+    dates = [localdate(acces.office.debut) for acces in liste]
+    jours = calendrier(min(dates), max(dates) + timedelta(days=1)) if dates else None  # une seule fois : près de la moitié du temps sinon
     for acces in liste:
+        acces.jours = jours
         try:
             if acces.pdf:
                 with acces.pdf.fichier.open() as fichier:
@@ -328,7 +332,7 @@ def entete(pdf, instance, acces, lignes, echelle=1):
     if "{celebration}" in modele and "celebration" not in sans:
         jour = localdate(office.debut)
         demain = jour.fromordinal(jour.toordinal() + 1)
-        jours = calendrier(jour, demain)
+        jours = acces.jours or calendrier(jour, demain)
         possibles = choix(jours[jour], jours[demain])
         nom = possibles.get(office.celebration, possibles[""]).nom
         # Un jour sans nom propre s'appelle « Jeudi 24 décembre » : la date le dit déjà, comme un titre qui le reprend.
