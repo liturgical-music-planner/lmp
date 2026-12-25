@@ -844,8 +844,10 @@ def types(request):
 def types_ranger(request):
     """Place des types dans un groupe, ou hors de tout groupe si `groupe` est vide."""
     groupe = request.POST.get("groupe")
+    if groupe and not groupe.isdecimal():
+        raise Http404
     groupe = get_object_or_404(GroupeOffice, pk=groupe) if groupe else None
-    TypeOffice.objects.filter(pk__in=request.POST.getlist("types")).update(groupe=groupe)
+    TypeOffice.objects.filter(pk__in=[pk for pk in request.POST.getlist("types") if pk.isdecimal()]).update(groupe=groupe)
     return redirect("types")
 
 

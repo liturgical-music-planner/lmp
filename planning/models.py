@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.utils.crypto import get_random_string
@@ -376,6 +376,8 @@ class Office(models.Model):
                 Poste.objects.filter(pk=poste.pk).delete()
             for _i in range(nombre - len(postes)):
                 self.poste_set.create(fonction=fonction)
+            if not nombre:  # plus aucun poste : la proposition ne pourrait qu'échouer
+                self.candidature_set.filter(fonction=fonction).delete()
         return retires
 
 
@@ -778,10 +780,15 @@ class Autorisation(models.Model):
         return self.personne or self.exterieur
 
 
+def effacer_document(stockage, nom):
+    """Une fois la transaction réussie : annulée, la base pointerait un document disparu."""
+    if nom:
+        transaction.on_commit(lambda: stockage.delete(nom))
+
+
 @receiver(post_delete, sender=Autorisation)
 def effacer_fichier(sender, instance, **kwargs):
-    if instance.fichier:
-        instance.fichier.delete(save=False)
+    effacer_document(instance.fichier.storage, instance.fichier.name)
 
 
 def motif_blocage(titulaire):

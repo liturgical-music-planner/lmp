@@ -21,7 +21,7 @@ from socle.models import Instance, Journal, Utilisateur
 from socle.views import droit
 
 from .avis import avertir_responsables
-from .models import Autorisation, Candidature, Exterieur, Poste
+from .models import Autorisation, Candidature, Exterieur, Poste, effacer_document
 
 # Un autre module qui réserve quelque chose au nom d'une personne déclare ici de quoi le retirer (voir `orgues.mineurs`).
 RETRAITS = []  # f(acteur, cible, champ) -> nombre d'éléments retirés, responsables prévenus
@@ -55,7 +55,7 @@ class AutorisationForm(forms.ModelForm):
 
     def clean_fichier(self):
         f = self.cleaned_data.get("fichier")
-        if not f:
+        if not f or f == self.instance.fichier and not f.storage.exists(f.name):  # fichier perdu (restauration partielle)
             raise forms.ValidationError(_("Joignez le document signé."))
         if f.size > TAILLE_MAX:
             raise forms.ValidationError(_("Document trop lourd (5 Mo au plus)."))
@@ -88,8 +88,8 @@ def autorisation(request, genre, pk):
         setattr(objet, champ, cible)
         objet.retiree_le = None
         objet.save()
-        if ancien and ancien != objet.fichier.name:
-            objet.fichier.storage.delete(ancien)
+        if ancien != objet.fichier.name:
+            effacer_document(objet.fichier.storage, ancien)
         journaliser(request.user, gettext_lazy("Autorisation de mineur déposée"), objet, niveau=Journal.Niveau.INFO, module="planning")
         messages.success(request, _("Autorisation enregistrée."))
         return redirect(f"autorisation_{genre}", pk)
@@ -123,8 +123,7 @@ def autorisation_retirer(request, genre, pk):
     cible, champ, objet = fiche(genre, pk)
     if not objet or objet.retiree_le:
         raise Http404
-    if objet.fichier:
-        objet.fichier.delete(save=False)
+    effacer_document(objet.fichier.storage, objet.fichier.name)
     objet.fichier, objet.retiree_le = "", localdate()
     objet.save()
     journaliser(request.user, gettext_lazy("Autorisation de mineur retirée"), objet, niveau=Journal.Niveau.WARNING, module="planning")

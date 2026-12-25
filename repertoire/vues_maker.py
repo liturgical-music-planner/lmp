@@ -124,14 +124,14 @@ def maker_office(request, acces):
     version, erreur = str(acces.programme.version if acces.programme else 0), ""
     if request.method == "POST":
         if "meeting" in request.POST:  # notes de réunion : hors du programme, donc ni version ni avis
-            Office.objects.filter(pk=acces.office.pk).update(note_reunion=request.POST["meeting"].strip()[:5000])
+            Office.objects.filter(pk=acces.office.pk).update(note_reunion=request.POST["meeting"].replace("\0", "").strip()[:5000])
             return HttpResponse(_("Enregistré."))
         try:
             lignes = lues(request.POST)
         except ValueError:
             return HttpResponseBadRequest()
         if "mass" in request.POST:  # rend les lignes ; la page les enregistre comme tout autre choix
-            poses, laisses, absents = poser_messe(lignes, request.POST["mass"], "replace" in request.POST)
+            poses, laisses, absents = poser_messe(lignes, request.POST["mass"].replace("\0", ""), "replace" in request.POST)
             contexte = {"acces": acces, "lignes": preparer(lignes), "moments": Moment.par_etiquette(), "maker": True}
             return render(request, "repertoire/_maker_messe.html", contexte | {"poses": poses, "laisses": laisses, "absents": absents})
         recue = request.POST.get("version")

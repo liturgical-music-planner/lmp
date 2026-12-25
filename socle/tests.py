@@ -5599,7 +5599,8 @@ class InstallationTests(Base):
         fin = self.client.get(reverse("installation_fin"))
         self.assertContains(fin, f'class="carte" href="{reverse("assistant")}"')
         self.assertContains(fin, "Plus tard")
-        for nom in ("fin", "organisation", "langue", "fuseau", "jeton", "restauration", "mot_de_passe"):
+        self.assertContains(self.client.get(reverse("installation_fin")), "Plus tard")  # page rechargée
+        for nom in ("organisation", "langue", "fuseau", "jeton", "restauration", "mot_de_passe"):
             self.assertEqual(self.client.get(reverse(f"installation_{nom}")).status_code, 404, nom)
         self.assertEqual(self.client.get(reverse("accueil")).status_code, 200)
         self.assertEqual(Utilisateur.objects.count(), 1)

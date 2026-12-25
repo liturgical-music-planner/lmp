@@ -1,7 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n socle %}
 {% block contenu %}
 <form class="carte champs" method="post">{% csrf_token %}{{ form.non_field_errors }}
-<div class="message"><p><b>{% translate "Évitez la saisie à la main : importez la fiche de l'Inventaire national des orgues." %}</b></p><p>{% lien_externe "https://inventaire-des-orgues.fr/" "inventaire-des-orgues.fr" as site %}{% blocktranslate %}Collez l'adresse de la fiche sur {{ site }} : après l'enregistrement, nous proposerons de remplir le facteur, la composition, les caractéristiques et l'historique.{% endblocktranslate %}</p></div>
+<div class="message"><p><b>{% translate "Évitez la saisie à la main : importez la fiche de l'Inventaire national des orgues." %}</b></p><p>{% lien_externe "https://inventaire-des-orgues.fr/" "inventaire-des-orgues.fr" as site %}{% blocktranslate %}Collez l'adresse de la fiche sur {{ site }} : après l'enregistrement, nous proposerons de remplir la composition, les caractéristiques et l'historique.{% endblocktranslate %}</p></div>
 <div>{{ form.inventaire.as_field_group }}</div><div>{{ form.nom.as_field_group }}</div><div>{{ form.lieu.as_field_group }}</div><div>{{ form.consignes.as_field_group }}</div><div>{{ form.note.as_field_group }}</div>
 <details{% if ouvert %} open{% endif %}><summary class="b">{% translate "Saisir le reste à la main" %}</summary><div class="champs">{% for c in repliees %}<div>{{ c.as_field_group }}</div>{% endfor %}</div></details>
 <div class="actions"><button class="b plein">{% translate "Enregistrer" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>

@@ -375,10 +375,12 @@ def fuseau(request):
     return page(request, _("Quel est votre fuseau horaire ?"), form)
 
 
-@reserve
 @never_cache
 def fin(request):
-    del request.session[SESSION]
+    """Ferme les étapes ; rechargée, la même page revient : elle ne contient que deux liens."""
+    if not request.user.is_superuser:
+        raise Http404
+    request.session.pop(SESSION, None)
     return page(request, _("Votre instance est prête."), intro=_("Il reste à la configurer : serveur d'e-mails, sauvegardes, calendrier liturgique, lieux et offices."), choix=[
         (reverse("assistant"), _("Configurer l'instance"), _("Répondre à quelques questions sur vos habitudes.")),
         (reverse("accueil"), _("Plus tard"), _("Aller à l'accueil. L'assistant reste dans les réglages.")),

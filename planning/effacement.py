@@ -13,7 +13,7 @@ from .models import Absence, Autorisation, Candidature, Lien, Office, Poste
 regle("lien_expire", _("Lien d'accès expiré : effacé après son expiration"), 1)
 regle("absence_passee", _("Absence passée : effacée (avec son motif) après"), 12)
 regle("autorisation_majeur", _("Autorisation d'un mineur devenu majeur : document effacé après ses 18 ans"), 1)
-regle("office_ancien", _("Office passé : personnes affectées et note effacées après (l'office et son programme restent)"), 24)
+regle("office_ancien", _("Office passé : personnes affectées et notes effacées après (l'office et son programme restent)"), 24)
 
 
 def passees(limite):
@@ -39,9 +39,9 @@ effacement(
 
 
 def anciens_offices(limite):
-    # note vidée, personnes retirées des postes (le poste reste), candidatures supprimées
+    # notes vidées, personnes retirées des postes (le poste reste), candidatures supprimées
     return Office.objects.filter(fin__lt=limite).filter(
-        ~Q(note="") | Q(poste__personne__isnull=False) | Q(poste__exterieur__isnull=False) | Q(candidature__isnull=False)
+        ~Q(note="") | ~Q(note_reunion="") | Q(poste__personne__isnull=False) | Q(poste__exterieur__isnull=False) | Q(candidature__isnull=False)
     ).distinct()
 
 
@@ -49,11 +49,11 @@ def effacer_offices(liste):
     ids = list(liste.values_list("pk", flat=True))
     Poste.objects.filter(office__in=ids).update(personne=None, exterieur=None, confirme=False)
     Candidature.objects.filter(office__in=ids).delete()
-    Office.objects.filter(pk__in=ids).update(note="")
+    Office.objects.filter(pk__in=ids).update(note="", note_reunion="")
     return len(ids)
 
 
-effacement(_("Anciens offices : personnes et note à effacer"), "office_ancien", anciens_offices, effacer_offices, str)
+effacement(_("Anciens offices : personnes et notes à effacer"), "office_ancien", anciens_offices, effacer_offices, str)
 
 
 def devenus_majeurs(limite):

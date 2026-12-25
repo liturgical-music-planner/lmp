@@ -39,10 +39,11 @@ def controler(fichier):
 
 
 def pages(partition):
-    """Pages d'une partition : tout son fichier, ou un extrait du recueil."""
+    """Pages d'une partition, une à une : tout son fichier, ou un extrait du recueil. À copier au passage : le fichier se referme à la fin."""
     r = partition.reference
-    toutes = PdfReader((r.recueil if r else partition).fichier.open()).pages
-    return [sans_liens(p) for p in toutes[r.premiere - 1 : r.derniere]] if r else list(toutes)
+    with (r.recueil if r else partition).fichier.open() as contenu:
+        toutes = PdfReader(contenu).pages
+        yield from (sans_liens(p) for p in toutes[r.premiere - 1 : r.derniere]) if r else toutes
 
 
 def feuille(pdf, n):

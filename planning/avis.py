@@ -87,7 +87,7 @@ def en_attente(acteur):
 
     shortcut: un changement refait ailleurs entre-temps, donc déjà annoncé, l'est une seconde fois ; à revoir si cela gêne."""
     visibles = Office.objects.visibles(acteur).filter(publie=True, fin__gt=now())
-    lignes = AvisEnAttente.objects.filter(office__in=visibles).select_related("personne", "office__type")
+    lignes = AvisEnAttente.objects.filter(office__in=visibles, personne__is_active=True).select_related("personne", "office__type")
     lignes = list(lignes.order_by("office__debut", "office", "pk"))
     apres = tenues({a.office_id for a in lignes})
     resultat = {}

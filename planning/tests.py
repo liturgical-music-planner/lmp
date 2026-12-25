@@ -10,17 +10,20 @@ from django.contrib.auth.models import Group, Permission
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
+from django.db import transaction
 from django.urls import reverse
 from django.utils.timezone import localtime, make_aware, now
 
 from socle import donnees
 from socle.apps import MAITRE, TECHNIQUE
+from socle.depart import anonymiser
 from socle.droits import droits, titulaires
 from socle.models import LIMITES, Instance, Journal, Lieu, Notification, Utilisateur
 from socle.tests import Base, avec_mail
 
 from . import masse
 from .apps import installer
+from .avis import en_attente
 from .charge import depassements
 from .langues import plusieurs_langues, une_lecture_par_page
 from .models import LANGUES, Absence, AvisEnAttente, Candidature, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
@@ -625,6 +628,8 @@ class TypeTests(PlanningBase):
         self.client.post(reverse("types_ranger"), {"groupe": groupe.pk, "types": [self.messe.pk]})
         self.client.post(reverse("groupe_supprimer", args=[groupe.pk]))  # les types restent, sans groupe
         self.assertIn(self.messe, self.client.get(reverse("types")).context["sans_groupe"])
+        self.assertEqual(self.client.post(reverse("types_ranger"), {"groupe": "x", "types": [self.messe.pk]}).status_code, 404)
+        self.assertEqual(self.client.post(reverse("types_ranger"), {"groupe": "", "types": ["x"]}).status_code, 302)
 
     def test_ordre_des_fonctions(self):
         self.assertEqual([f.ordre for f in Fonction.objects.all()], [0, 1, 2, 3, 4])
@@ -906,6 +911,21 @@ class AffectationTests(AffectationBase):
         Instance.objects.update(rappels_le=None, rappels=False, delai_vacants=7)
         self.client.get(reverse("absences"))
         self.assertEqual(self.avis(self.responsable), attendus)
+
+    def test_une_tache_du_jour_en_echec_n_arrete_rien(self):
+        def abimee():
+            Notification.objects.create(destinataire=self.ana, texte="à annuler")
+            raise ValueError
+
+        Office.objects.update(debut=now() + timedelta(days=2), fin=now() + timedelta(days=2, hours=1))
+        Notification.objects.all().delete()
+        Instance.objects.update(rappels_le=None)
+        with mock.patch("planning.rappels.recapituler", abimee), self.assertLogs("planning.rappels", "ERROR"):
+            self.assertEqual(self.client.get(reverse("absences")).status_code, 200)
+        self.assertEqual(Instance.objects.get().rappels_le, localtime().date())
+        self.assertEqual(self.avis(self.ana), [])
+        self.assertTrue(any("à pourvoir" in texte for texte in self.avis(self.responsable)))  # les tâches suivantes sont passées
+        self.assertTrue(Journal.objects.filter(cible="recapituler", detail="ValueError").exists())
 
     def test_ecrire_a_une_competence(self):
         Utilisateur.objects.filter(pk=self.ana.pk).update(is_active=False)
@@ -1726,6 +1746,53 @@ class EffacementAnciensOfficesTests(AffectationBase):
         self.assertTrue(recent.poste_set.filter(personne=self.ana).exists())
 
 
+    def test_note_de_reunion_seule(self):
+        donnees.valider(Instance.objects.get())
+        Office.objects.filter(pk=self.office.pk).update(note_reunion="Marie absente", debut=now() - timedelta(days=800, hours=1), fin=now() - timedelta(days=800))
+        call_command("erase_data", stdout=mock.Mock())
+        self.office.refresh_from_db()
+        self.assertEqual(self.office.note_reunion, "")
+
+
+class FusionTests(AffectationBase):
+    """Transférer une fonction vers une autre ; retirer une fonction d'un office."""
+
+    def setUp(self):
+        super().setUp()
+        self.ancienne, self.nouvelle = self.poste.fonction, Fonction.objects.get(nom="Chantre")
+
+    def transferer(self):
+        reponse = self.client.post(reverse("fonction_transferer", args=[self.ancienne.pk]), {"vers": self.nouvelle.pk, "supprimer": "on", "confirmer": "on"})
+        self.assertEqual(reponse.status_code, 302)
+
+    def test_une_personne_ne_garde_qu_un_poste(self):
+        for confirme in (True, False):  # le poste confirmé est gardé, qu'il soit l'ancien ou le nouveau
+            with self.subTest(confirme=confirme), transaction.atomic():
+                self.office.poste_set.filter(fonction=self.nouvelle).delete()
+                Poste.objects.filter(pk=self.poste.pk).update(personne=self.ana, confirme=confirme)
+                autre = Poste.objects.create(office=self.office, fonction=self.nouvelle, personne=self.ana, confirme=not confirme)
+                self.transferer()
+                postes = self.office.poste_set.filter(fonction=self.nouvelle)
+                garde, vide = (self.poste.pk, autre.pk) if confirme else (autre.pk, self.poste.pk)
+                self.assertEqual({p.pk: (p.personne, p.confirme) for p in postes}, {garde: (self.ana, True), vide: (None, False)})
+                transaction.set_rollback(True)
+
+    def test_avis_en_attente(self):
+        Poste.objects.filter(pk=self.poste.pk).update(personne=self.ana)
+        AvisEnAttente.objects.create(office=self.office, personne=self.ana, fonctions=[self.ancienne.pk])
+        self.transferer()
+        self.assertEqual(AvisEnAttente.objects.get().fonctions, [self.nouvelle.pk])
+        self.assertEqual(en_attente(self.responsable), {})
+
+    def test_proposition_sans_poste(self):
+        self.office.regler_besoins({self.ancienne: 2})
+        Candidature.objects.create(office=self.office, fonction=self.ancienne, personne=self.ana)
+        self.office.regler_besoins({self.ancienne: 1, self.nouvelle: 0})
+        self.assertTrue(Candidature.objects.exists())
+        self.office.regler_besoins({self.ancienne: 0})
+        self.assertFalse(Candidature.objects.exists())
+
+
 class MasseTests(AffectationBase):
     """Actions sur les offices cochés : affecter à…, supprimer."""
 
@@ -1945,6 +2012,31 @@ class AttributionTests(AffectationBase):
         self.cocher(self.ana, coche=False)
         self.assertIsNone(self.postes[0].personne)
         self.assertFalse(AvisEnAttente.objects.exists())
+
+    def test_case_d_un_office_passe(self):
+        """La confirmation n'est lue qu'à l'envoi du formulaire : la case doit passer par lui."""
+        Office.objects.update(debut=make_aware(datetime(2020, 1, 1, 10)), fin=make_aware(datetime(2020, 1, 1, 11)))
+        page = self.page(f"?from=2020-01-01&to=2020-01-31&view=person&role={self.poste.fonction.pk}&person=u{self.ana.pk}")
+        self.assertContains(page, "data-confirmer=")
+        self.assertContains(page, 'value="1" data-envoyer')
+        self.assertNotContains(page, "hx-trigger")
+
+    def test_role_tenu_sans_plus_la_fonction(self):
+        self.choisir(self.ana)
+        self.poste.fonction.personnes.remove(self.ana)
+        suite = f"{self.PERIODE}&view=person&role={self.poste.fonction.pk}&person=u{self.ana.pk}"
+        self.assertEqual([(l.deja, l.motif) for l in self.page(suite).context["lignes"]], [(True, ""), (False, "n'a plus cette fonction")])
+        self.cocher(self.ana, coche=False)
+        self.assertIsNone(self.postes[0].personne)
+        self.assertNotIn(f"u{self.ana.pk}", self.page(suite).context["personnes"])
+
+    def test_personne_partie(self):
+        self.choisir(self.ana)
+        self.choisir(self.bea, 1)
+        anonymiser(self.ana)
+        self.assertEqual(self.page().context["a_prevenir"], [self.bea])
+        self.prevenir()
+        self.assertEqual([n.destinataire for n in Notification.objects.all()], [self.bea])
 
     def test_case_refusee_si_absente(self):
         debut = self.postes[0].office.debut

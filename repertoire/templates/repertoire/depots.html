@@ -10,7 +10,7 @@
 <ul class="fiches depots">{% for d in lignes %}<li>
 <label class="t">{% translate "Titre" %}<input name="titre_{{ d.pk }}" value="{{ d.titre }}" maxlength="200" required></label>
 <label>{% translate "Libellé" %}<input name="libelle_{{ d.pk }}" maxlength="100" placeholder="{% translate 'SATB, Orgue…' %}"></label>
-<label>{% translate "Ranger dans" %}<select name="chant_{{ d.pk }}"><option value="">{% translate "Un nouveau chant" %}</option>{% for c in d.proches %}<option value="{{ c.pk }}"{% if c.ressemblance > 0.85 %} selected{% endif %}>{{ c.nom_complet }}{% if c.signature %} – {{ c.signature }}{% endif %}</option>{% endfor %}<option value="ignorer">{% translate "Ne pas garder" %}</option></select></label>
+<label>{% translate "Ranger dans" %}<select name="chant_{{ d.pk }}"><option value="">{% translate "Un nouveau chant" %}</option>{% for c in d.proches %}<option value="{{ c.pk }}"{% if c == d.choisi %} selected{% endif %}>{{ c.nom_complet }}{% if c.signature %} – {{ c.signature }}{% endif %}</option>{% endfor %}<option value="ignorer">{% translate "Ne pas garder" %}</option></select></label>
 <span class="doux">{% blocktranslate count n=d.pages %}{{ n }} page{% plural %}{{ n }} pages{% endblocktranslate %}</span></li>{% endfor %}</ul>
 {% if reste %}<p class="doux">{% blocktranslate count n=reste %}{{ n }} autre fichier viendra ensuite.{% plural %}{{ n }} autres fichiers viendront ensuite.{% endblocktranslate %}</p>{% endif %}
 <p class="actions"><button class="b plein">{% translate "Ajouter au répertoire" %}</button></p></form>{% endif %}

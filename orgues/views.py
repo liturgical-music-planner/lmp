@@ -146,7 +146,7 @@ def orgues(request):
             jours[localdate(r.debut)].append({"debut": r.debut, "fin": r.fin, "reservation": r})
         if voir("entretien"):
             dernier = debut + timedelta(days=6)
-            sans = Entretien.objects.filter(orgue__in=retenus, reservation__isnull=True, date__lte=dernier).select_related("orgue")
+            sans = Entretien.objects.filter(orgue__in=retenus, reservation__isnull=True, date__lte=dernier).select_related("orgue__lieu")
             for e in sans.filter(Q(date_fin__gte=debut) | Q(date_fin__isnull=True, date__gte=debut)):
                 for j in journees:
                     if e.date <= j <= (e.date_fin or e.date):
@@ -401,7 +401,7 @@ def reservation_modifier(request, pk):
         verrouiller(pk__in={orgue, objet.orgue_id})
         # Relue une fois l'orgue verrouillé : elle a pu être acceptée ou annulée entre-temps.
         avant = reservation_permise(request, pk)
-        objet.acceptee = avant.acceptee
+        objet.acceptee, objet.traitee_le, objet.suivi = avant.acceptee, avant.traitee_le, avant.suivi
         deplacee = (avant.orgue_id, avant.debut, avant.fin) != (objet.orgue_id, objet.debut, objet.fin)
         if deplacee and not gere(request.user):
             objet.acceptee = instance.orgue_direct
@@ -472,7 +472,9 @@ def reservation_supprimer(request, pk):
 def reservation_corriger(request, pk):
     """Coordonnées et textes d'une demande (refusée ou passée comprises), sans toucher au créneau."""
     objet = get_object_or_404(Reservation, pk=pk)
-    form = modelform_factory(Reservation, fields=["groupe", "contact", "email", "motif", "note"])(request.POST or None, instance=objet)
+    # Compte, extérieur ou entretien : l'effacement automatique ne passe pas, donc pas de coordonnées, sauf celles déjà là, à retirer.
+    champs = [c for c in ("groupe", "contact", "email") if objet.de_passage or getattr(objet, c)] + ["motif", "note"]
+    form = modelform_factory(Reservation, fields=champs)(request.POST or None, instance=objet)
     if form.is_valid():
         objet.oublier_empreinte(form.changed_data)
         form.save()
@@ -707,7 +709,8 @@ def signaleur(vue):
 
 def signalements_visibles(utilisateur):
     """Tous pour qui gère les orgues ; pour les autres, les leurs."""
-    liste = Signalement.objects.select_related("orgue__lieu", "auteur", "reservation__personne", "reservation__exterieur").prefetch_related("photo_set", "rattaches__auteur")
+    rattaches = ("rattaches__auteur", "rattaches__photo_set", "rattaches__reservation__personne", "rattaches__reservation__exterieur")
+    liste = Signalement.objects.select_related("orgue__lieu", "auteur", "reservation__personne", "reservation__exterieur").prefetch_related("photo_set", *rattaches)
     return liste if gere(utilisateur) else liste.filter(auteur=utilisateur)
 
 
@@ -841,7 +844,7 @@ def signalement_suivre(request, pk):
             texte = plus_tard(lambda: _("Votre signalement est suivi : %(objet)s (%(etat)s)") % {"objet": objet, "etat": objet.get_etat_display()})
             prevenir({objet.auteur, *(r.auteur for r in objet.rattaches.select_related("auteur"))}, request.user, texte, "signalements")
         return redirect("signalements")
-    candidats = Signalement.objects.filter(orgue=objet.orgue, principal=None).exclude(pk=pk).select_related("orgue")
+    candidats = Signalement.objects.filter(orgue=objet.orgue, principal=None).exclude(pk=pk).select_related("orgue__lieu")
     contexte = {"form": form, "objet": objet, "titre": _("Suivre un signalement"), "retour": reverse("signalements"), "candidats": candidats}
     return render(request, "orgues/signalement.html", contexte)
 

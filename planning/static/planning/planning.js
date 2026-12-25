@@ -98,7 +98,7 @@ const reperer = () => {
   tous(".plus", grille).forEach(b => b.classList.toggle("vu", !!b.parentElement.querySelector(".vu[hidden]")));
 };
 
-// Écran des rôles : changer de rôle recharge la liste des personnes.
+// Écran des rôles : changer de rôle recharge la liste des personnes ; cocher un office enregistre, après la confirmation s'il est passé.
 document.addEventListener("change", e => e.target.matches("[data-envoyer]") && e.target.form.requestSubmit());
 
 // Changer une affectation sur place : le formulaire vient du serveur, HTMX l'envoie et remplace la grille.

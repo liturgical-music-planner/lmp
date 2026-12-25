@@ -30,7 +30,7 @@ from socle.models import Journal, Notification, Utilisateur
 
 from .models import Chant, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Temps, relier
 
-LIGNES_MAX = 200
+LIGNES_MAX = 150  # six champs par ligne ; Django refuse plus de 1000 champs par envoi
 LIBRE = "custom"  # moment « Personnalisé » : son nom se tape à la main
 PARTAGE = "shared"  # partition reprise d'un autre moment
 
@@ -218,8 +218,8 @@ def lues(donnees):
     )
     lignes = []
     for moment, chant, partition, texte, libre in zip(*colonnes):
-        x = Ligne(moment=moments.get(moment), chant=chants.get(chant), texte=texte.strip()[:300])
-        x.libre = libre.strip()[:100] if moment == LIBRE else ""
+        x = Ligne(moment=moments.get(moment), chant=chants.get(chant), texte=texte.replace("\0", "").strip()[:300])  # caractère nul : refusé par la base
+        x.libre = libre.replace("\0", "").strip()[:100] if moment == LIBRE else ""
         x.partagee = bool(partition == PARTAGE and x.moment and x.moment.partage_id)
         partition = partitions.get(partition)
         x.partition = partition if partition and x.chant and partition.chant_id == x.chant.pk else None

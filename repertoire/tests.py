@@ -44,7 +44,9 @@ from . import importation
 from .livret import feuille, sur_une_page
 from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps
 from .paroles import Mot, composer, ocr_possible, relever
-from .views import RELEVES
+from .pdf import assembler, pages
+from .programme import LIGNES_MAX
+from .views import RELEVES, poids
 from .programme import jour_liturgique, temps_du_jour
 
 
@@ -876,6 +878,14 @@ class RecueilPersonnaliseTests(RepertoireBase):
         Partition.objects.filter(pk=self.orgue.pk).update(etat=Partition.Etat.PERSONNELLE, proprietaire=self.compte("autre@exemple.org"))
         self.assertEqual(self.contenu(self.creer()), [("Salve Regina", []), ("Ave Maria", [])])
 
+    def test_trop_de_chants_refuse_sans_rien_perdre(self):
+        recueil = self.creer()
+        with mock.patch("repertoire.views.CHANTS_MAX", 1):
+            page = self.envoyer("recueil_perso_modifier", recueil.pk, titre="Veillée", chant=[self.ave.pk, self.salve.pk])
+        self.assertContains(page, "1 chants au plus")
+        self.assertEqual([x["chant"] for x in page.context["lignes"]], [self.ave, self.salve])  # la saisie reste affichée
+        self.assertEqual(self.contenu(recueil), [("Salve Regina", []), ("Ave Maria", ["Orgue"])])
+
     def test_droits(self):
         recueil = self.creer()
         self.client.logout()
@@ -1174,6 +1184,18 @@ class DepotTests(RepertoireBase):
         self.assertEqual(self.lire("partition", Partition.objects.get(libelle="Orgue").pk).status_code, 200)
 
 
+    def test_homonymes_jamais_choisis_d_office(self):
+        gloria = Chant.objects.create(titre="Gloria", messe="Messe A")
+        self.client.post(reverse("depots"), {"fichiers": [pdf("Gloria.pdf")]})
+        choisi = f'<option value="{gloria.pk}" selected>'
+        self.assertContains(self.lire("depots"), choisi)
+        Chant.objects.create(titre="Gloria", messe="Messe B")
+        page = self.lire("depots")
+        self.assertEqual(len(page.context["lignes"][0].proches), 2)
+        self.assertIsNone(page.context["lignes"][0].choisi)
+        self.assertNotContains(page, choisi)
+
+
 class ProgrammeBase(RepertoireBase):
     def setUp(self):
         super().setUp()
@@ -1428,6 +1450,43 @@ class ProgrammeTests(ProgrammeBase):
         page = self.lire("office", self.office.pk)
         self.assertContains(page, "Ave Maria")
         self.assertNotContains(page, adresse)
+
+
+class ValeursLimitesTests(ProgrammeBase):
+    def test_programme_le_plus_long_accepte(self):
+        """Une ligne vide envoie aussi son champ de recherche : la limite de Django ne doit pas couper avant la nôtre."""
+        self.entrer(self.ana)
+        self.composer(*[(self.entree, "", "", f"Texte {n}") for n in range(LIGNES_MAX)], q=[""] * LIGNES_MAX)
+        self.assertEqual(self.reponse.status_code, 302)
+        self.assertEqual(Ligne.objects.count(), LIGNES_MAX)
+
+    def test_filtre_sans_etiquette_mis_en_evidence(self):
+        Etiquette.objects.get_or_create(nom="Procession")
+        page = self.lire("type_programme", self.messe.pk, label="none")
+        self.assertContains(page, '<a class="b plein" href="?label=none">')
+        self.assertNotContains(self.lire("type_programme", self.messe.pk), '<a class="b plein" href="?label=none">')
+
+    def test_nombre_forge(self):
+        """« ² » passe `isdigit` mais pas `int`."""
+        for valeur in ("²", "9" * 5000, "x", ""):
+            for action, champ in (("ajouter", "moment"), ("retirer", "ligne"), ("copier", "source")):
+                self.assertEqual(self.envoyer("type_programme", self.messe.pk, action=action, **{champ: valeur}).status_code, 302)
+
+    def test_caractere_nul_dans_une_recherche(self):
+        for nom, args in (("programme_chercher", [self.office.pk]), ("chants_chercher", []), ("recueil_perso_chercher", [])):
+            self.assertEqual(list(self.lire(nom, *args, q="Av\0e").context["chants"]), [self.ave])
+
+    def test_caractere_nul_retire(self):
+        self.entrer(self.ana)
+        adresse = reverse("maker_office", args=[self.office.pk])
+        self.assertContains(self.client.post(adresse, {"meeting": "Orgue\0 en panne"}), "Enregistré.")
+        self.office.refresh_from_db()
+        self.assertEqual(self.office.note_reunion, "Orgue en panne")
+        donnees = {"version": 0, "moment": ["custom"], "song": [""], "score": [""], "text": ["Si\0lence"], "custom": ["Avant\0 tout"]}
+        self.assertContains(self.client.post(adresse, donnees, headers={"HX-Request": "true"}), "Enregistré.")
+        x = Ligne.objects.get()
+        self.assertEqual((x.libre, x.texte), ("Avant tout", "Silence"))
+        self.assertContains(self.client.post(adresse, donnees | {"mass": "a\0"}, headers={"HX-Request": "true"}), "Choisissez une messe.", status_code=200)
 
 
 class ProgrammePdfTests(ProgrammeBase):
@@ -1749,6 +1808,32 @@ class RecueilPersonnalisePdfTests(LivretBase):
         livret = self.ouvrir(objet, mode="booklet")  # page blanche avant la partition de deux pages
         self.assertEqual(self.largeurs(livret), [595, 595, 301, 302, 303, 303, 303])
         self.assertEqual(livret.get_destination_page_number(livret.outline[1]), 5)
+
+    def test_trop_lourd(self):
+        entiere = self.partition(self.ave, 301)
+        scanne = Recueil.objects.create(nom="Scanné", sigle="S", fichier=pdf(pages=4), pages=4)
+        extrait = Reference.objects.create(recueil=scanne, chant=self.salve, numero="1", premiere=2, derniere=3)
+        page = Partition.objects.get(reference=extrait)
+        objet = self.recueil((self.ave, [entiere]), (self.salve, [page]))
+        self.entrer(self.maitre)
+        total = entiere.fichier.size + scanne.fichier.size // 2  # deux pages sur quatre
+        self.assertEqual(poids(objet, self.maitre), total)
+        adresse = reverse("recueil_perso_pdf", args=[objet.pk])
+        with mock.patch("repertoire.views.RECUEIL_MAX", total):
+            self.assertContains(self.lire("recueil_perso", objet.pk), adresse)
+            self.assertEqual(len(self.ouvrir(objet).pages), 5)
+        with mock.patch("repertoire.views.RECUEIL_MAX", total - 1):
+            lourd = self.lire("recueil_perso", objet.pk)
+            self.assertContains(lourd, "Recueil trop lourd")
+            self.assertNotContains(lourd, adresse)
+            self.assertRedirects(self.client.get(adresse), reverse("recueil_perso", args=[objet.pk]))
+
+    def test_fichier_referme(self):
+        """Les pages se lisent une à une, et le fichier se referme après la dernière."""
+        partition = Partition.objects.get(pk=self.partition(self.ave, 301, pages=2).pk)
+        copie = assembler(pages(partition))
+        self.assertTrue(partition.fichier.closed)
+        self.assertEqual(self.largeurs(PdfReader(copie)), [301, 301])
 
     def test_modele_fichier_perdu_et_droits(self):
         perdue = self.partition(self.ave, 301)
@@ -2208,7 +2293,9 @@ class MakerTests(ProgrammeBase):
         self.entrer(self.ana)
         self.assertContains(self.poser(self.ave, 0), 'value="1"')
         self.assertContains(self.poser(self.salve, 1), 'value="2"')
-        self.assertContains(self.poser(self.ave, 1), "entre-temps")  # version périmée : rien n'est écrasé
+        conflit = self.poser(self.ave, 1)  # version périmée : rien n'est écrasé
+        self.assertContains(conflit, "entre-temps")
+        self.assertContains(conflit, '<p id="maker-etat" role="status" class="message warning"')  # `maker.js` y reconnaît un échec
         self.assertEqual((Ligne.objects.get().chant, Programme.objects.get().publie), (self.salve, False))
         self.assertFalse(Notification.objects.filter(texte__startswith="Programme").exists())
 

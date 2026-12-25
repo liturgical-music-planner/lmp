@@ -168,6 +168,7 @@ class ChantQuerySet(models.QuerySet):
 
         Ou bien tout le texte est une référence de recueil : « ABC 123 ».
         """
+        texte = texte.replace("\0", "")  # refusé par la base
         chants = self
         reference = Concat("recueil__sigle", models.Value(" "), "numero")
         references = Reference.objects.annotate(texte=reference).filter(texte__icontains=" ".join(texte.split()))

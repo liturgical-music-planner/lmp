@@ -15,7 +15,7 @@ from socle.models import Instance, Utilisateur, trier
 
 from .langues import plusieurs_langues
 from .liturgie import ANTICIPEE, anticipee_par_defaut, calendrier
-from .models import DUREE, LANGUES, Absence, Candidature, Exterieur, Fonction, Office, Poste, TypeOffice
+from .models import DUREE, LANGUES, Absence, AvisEnAttente, Candidature, Exterieur, Fonction, Office, Poste, TypeOffice
 
 JOUR_MIN, JOUR_MAX = date(1900, 1, 1), date(2200, 12, 31)
 
@@ -191,7 +191,14 @@ class FusionForm(forms.Form):
         nouvelle.exterieurs.add(*ancienne.exterieurs.all())
         ancienne.personnes.clear()
         ancienne.exterieurs.clear()
+        for poste in ancienne.poste_set.exclude(personne=None, exterieur=None):
+            # Qui tenait les deux au même office n'en garde qu'un, le confirmé s'il y en a un ; l'autre est à pourvoir.
+            if double := nouvelle.poste_set.filter(office=poste.office_id, personne=poste.personne_id, exterieur=poste.exterieur_id).first():
+                (double if poste.confirme else poste).affecter(None)
         ancienne.poste_set.update(fonction=nouvelle)
+        for avis in AvisEnAttente.objects.filter(fonctions__contains=[ancienne.pk]):  # sinon « Votre poste a changé » partirait à tort
+            avis.fonctions = sorted({nouvelle.pk if pk == ancienne.pk else pk for pk in avis.fonctions})
+            avis.save()
         for besoin in ancienne.besointype_set.select_related("type"):
             besoin.type.regler_besoins({ancienne: 0, nouvelle: besoin.nombre + besoin.type.besoins().get(nouvelle, 0)})
         deja = Candidature.objects.filter(fonction=nouvelle)

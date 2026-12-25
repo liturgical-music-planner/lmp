@@ -88,10 +88,31 @@ class MineursTests(AffectationBase):
         ancien = a.fichier.name
         stockage = a.fichier.storage
         self.assertTrue(stockage.exists(ancien))
-        self.assertEqual(self.deposer().status_code, 302)
+        with self.captureOnCommitCallbacks() as fins:
+            self.assertEqual(self.deposer().status_code, 302)
+        self.assertTrue(stockage.exists(ancien))  # gardé tant que l'enregistrement peut encore échouer
+        for fin in fins:
+            fin()
         a.refresh_from_db()
         self.assertNotEqual(a.fichier.name, ancien)
         self.assertFalse(stockage.exists(ancien))
+
+    def test_retrait_efface_le_document_a_la_fin(self):
+        self.deposer()
+        fichier = Autorisation.objects.get().fichier
+        with self.captureOnCommitCallbacks() as fins:
+            self.client.post(reverse("autorisation_retirer_compte", args=[self.enfant.pk]))
+        self.assertTrue(fichier.storage.exists(fichier.name))
+        for fin in fins:
+            fin()
+        self.assertFalse(fichier.storage.exists(fichier.name))
+
+    def test_document_perdu_a_redeposer(self):
+        self.deposer()
+        fichier = Autorisation.objects.get().fichier
+        fichier.storage.delete(fichier.name)
+        donnees_ = {"responsable": "Parent", "contact": "p@exemple.org", "signee_le": localdate().isoformat()}
+        self.assertContains(self.client.post(reverse("autorisation_compte", args=[self.enfant.pk]), donnees_), "Joignez le document signé.")
 
     def test_document_demande_un_droit_a_part(self):
         self.deposer()
@@ -131,7 +152,8 @@ class MineursTests(AffectationBase):
         sortie = exporter(passage)
         self.assertIn("Parent", sortie)
         self.assertNotIn("autorisations/", sortie)
-        anonymiser(passage)
+        with self.captureOnCommitCallbacks(execute=True):
+            anonymiser(passage)
         self.assertFalse(Autorisation.objects.exists())
         import os
 

@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 19:16+0100\n"
+"POT-Creation-Date: 2026-12-25 09:17+0100\n"
 "Language-Team: nl\n"
 "Language: nl\n"
 "MIME-Version: 1.0\n"
@@ -1130,6 +1130,7 @@ msgstr "Alles"
 
 #: orgues/templates/orgues/_precisions.html planning/models.py
 #: planning/templates/planning/selection.html
+#: repertoire/templates/repertoire/maker.html
 msgid "Aucun"
 msgstr "Geen"
 
@@ -1591,11 +1592,10 @@ msgstr ""
 #, python-format
 msgid ""
 "Collez l'adresse de la fiche sur %(site)s : après l'enregistrement, nous "
-"proposerons de remplir le facteur, la composition, les caractéristiques et "
-"l'historique."
+"proposerons de remplir la composition, les caractéristiques et l'historique."
 msgstr ""
 "Plak het adres van de fiche op %(site)s: na het opslaan stellen we voor de "
-"orgelbouwer, de dispositie, de kenmerken en de geschiedenis in te vullen."
+"dispositie, de kenmerken en de geschiedenis in te vullen."
 
 #: orgues/templates/orgues/orgue_form.html
 msgid "Saisir le reste à la main"
@@ -1603,11 +1603,13 @@ msgstr "De rest handmatig invoeren"
 
 #: orgues/templates/orgues/orgue_form.html
 #: planning/templates/planning/_affecter.html
+#: planning/templates/planning/attribution.html
 #: planning/templates/planning/autorisation.html
 #: planning/templates/planning/formulaire_equipe.html
 #: repertoire/templates/repertoire/chant_formulaire.html
 #: repertoire/templates/repertoire/chant_paroles.html
 #: repertoire/templates/repertoire/composer.html
+#: repertoire/templates/repertoire/maker_office.html
 #: repertoire/templates/repertoire/programme_type.html
 #: repertoire/templates/repertoire/recueil_perso_formulaire.html
 #: socle/templates/registration/choix.html socle/templates/socle/base.html
@@ -1631,6 +1633,7 @@ msgid "Semaine du"
 msgstr "Week van"
 
 #: orgues/templates/orgues/orgues.html
+#: planning/templates/planning/attribution.html
 #: repertoire/templates/repertoire/chant.html
 #: repertoire/templates/repertoire/import.html
 #: repertoire/templates/repertoire/recueils.html socle/forms.py
@@ -1678,12 +1681,12 @@ msgstr "Geen toekomstige reserveringen."
 #: orgues/templates/orgues/proposer_import.html
 msgid ""
 "Vous avez saisi le lien de la fiche de l'Inventaire national des orgues. "
-"Elle remplit le facteur, la composition, les caractéristiques et "
-"l'historique ; vous pourrez les corriger ensuite."
+"Elle remplit la composition, les caractéristiques et l'historique ; vous "
+"pourrez les corriger ensuite."
 msgstr ""
 "U hebt de link van de fiche van de Franse nationale orgelinventaris "
-"ingevoerd. Daarmee worden de orgelbouwer, de dispositie, de kenmerken en de "
-"geschiedenis ingevuld; u kunt ze daarna corrigeren."
+"ingevoerd. Daarmee worden de dispositie, de kenmerken en de geschiedenis "
+"ingevuld; u kunt ze daarna corrigeren."
 
 #: orgues/templates/orgues/proposer_import.html
 msgid "Oui, importer"
@@ -2381,6 +2384,29 @@ msgstr "Minderjarigen"
 #: socle/contexte.py
 msgid "Calendrier liturgique"
 msgstr "Liturgische kalender"
+
+#: planning/avis.py planning/masse.py planning/views.py
+#, python-format
+msgid "Votre présence est prévue : %s"
+msgstr "Uw aanwezigheid is voorzien: %s"
+
+#: planning/avis.py planning/views.py
+#, python-format
+msgid "Votre présence n'est plus prévue : %s"
+msgstr "Uw aanwezigheid is niet meer voorzien: %s"
+
+#: planning/avis.py planning/views.py
+#, python-format
+msgid "Votre poste a changé : %s"
+msgstr "Uw taak is gewijzigd: %s"
+
+#: planning/avis.py
+msgid "Vos présences aux offices"
+msgstr "Uw aanwezigheid bij vieringen"
+
+#: planning/avis.py planning/views.py
+msgid "Voir mes offices"
+msgstr "Mijn vieringen bekijken"
 
 #: planning/calendrier_base.py
 msgid "Sainte Marie, Mère de Dieu"
@@ -3401,11 +3427,9 @@ msgstr ""
 
 #: planning/effacement.py
 msgid ""
-"Office passé : personnes affectées et note effacées après (l'office et son "
+"Office passé : personnes affectées et notes effacées après (l'office et son "
 "programme restent)"
-msgstr ""
-"Voorbije viering: toegewezen personen en notitie gewist na (de viering en "
-"haar programma blijven)"
+msgstr "Voorbije viering: toegewezen personen en notities gewist na (de viering en haar programma blijven)"
 
 #: planning/effacement.py
 msgid "Absences passées, à supprimer"
@@ -3416,8 +3440,8 @@ msgid "Liens d'accès expirés, à supprimer"
 msgstr "Verlopen toegangslinks, te verwijderen"
 
 #: planning/effacement.py
-msgid "Anciens offices : personnes et note à effacer"
-msgstr "Oude vieringen: te wissen personen en notitie"
+msgid "Anciens offices : personnes et notes à effacer"
+msgstr "Oude vieringen: te wissen personen en notities"
 
 #: planning/effacement.py
 #, python-format
@@ -3699,7 +3723,11 @@ msgstr "Functies"
 msgid "Cette date doit suivre la première."
 msgstr "Deze datum moet na de eerste komen."
 
-#: planning/forms.py planning/templates/planning/types.html
+#: planning/forms.py repertoire/views.py
+msgid "Un an au plus."
+msgstr "Hoogstens een jaar."
+
+#: planning/forms.py planning/templates/planning/types.html repertoire/forms.py
 #: socle/templates/socle/_onglets_offices.html
 msgid "Types d'office"
 msgstr "Soorten vieringen"
@@ -3939,11 +3967,6 @@ msgstr "heeft bij deze viering al een andere taak"
 #: planning/masse.py
 msgid "chevauche un autre office de la sélection"
 msgstr "overlapt met een andere geselecteerde viering"
-
-#: planning/masse.py planning/views.py
-#, python-format
-msgid "Votre présence est prévue : %s"
-msgstr "Uw aanwezigheid is voorzien: %s"
 
 #: planning/masse.py
 #, python-format
@@ -4297,7 +4320,8 @@ msgstr "Op een eigen regel"
 msgid "En résumé"
 msgstr "Samengevat"
 
-#: planning/models.py planning/templates/planning/lectures.html
+#: planning/models.py planning/templates/planning/_lectures_textes.html
+#: repertoire/templates/repertoire/_maker_cote.html
 #: repertoire/templates/repertoire/chant.html
 msgid "Messe"
 msgstr "Mis"
@@ -4708,7 +4732,8 @@ msgstr "minderjarig: toestemming ingetrokken"
 msgid "Annulé"
 msgstr "Geannuleerd"
 
-#: planning/mois.py planning/templates/planning/masse_affecter.html
+#: planning/mois.py planning/templates/planning/attribution.html
+#: planning/templates/planning/masse_affecter.html
 #: planning/templates/planning/masse_supprimer.html socle/models.py
 msgid "Passé"
 msgstr "Voorbij"
@@ -4743,6 +4768,14 @@ msgid "Toussaint"
 msgstr "Allerheiligen"
 
 #: planning/rappels.py
+msgid "Tâche du jour"
+msgstr "Dagelijkse taak"
+
+#: planning/rappels.py socle/journal.py
+msgid "Erreur de l'application"
+msgstr "Fout van de toepassing"
+
+#: planning/rappels.py
 #, python-format
 msgid "%d poste reste à pourvoir pour bientôt."
 msgid_plural "%d postes restent à pourvoir pour bientôt."
@@ -4762,6 +4795,7 @@ msgid "Votre réponse est attendue : %s"
 msgstr "Uw antwoord wordt verwacht: %s"
 
 #: planning/templates/planning/_affecter.html
+#: planning/templates/planning/attribution.html
 #: planning/templates/planning/formulaire_equipe.html
 #: planning/templates/planning/office.html
 msgid "Vous modifiez quelque chose de passé : l'action sera enregistrée."
@@ -4913,6 +4947,40 @@ msgstr "Naar keuze:"
 msgid "aujourd'hui"
 msgstr "vandaag"
 
+#: planning/templates/planning/_lectures_textes.html
+#: planning/templates/planning/_mois.html
+#: planning/templates/planning/_semaine.html socle/vues_assistant.py
+msgid "Jour"
+msgstr "Dag"
+
+#: planning/templates/planning/_lectures_textes.html
+msgid "Plusieurs jours sont possibles : choisissez celui des lectures."
+msgstr "Er zijn meerdere dagen mogelijk: kies die van de lezingen."
+
+#: planning/templates/planning/_lectures_textes.html
+msgid "Plusieurs messes sont possibles : choisissez celle des lectures."
+msgstr "Er zijn meerdere missen mogelijk: kies die van de lezingen."
+
+#: planning/templates/planning/_lectures_textes.html
+msgid "AELF n'a pas de lectures pour cette date."
+msgstr "AELF heeft geen lezingen voor deze datum."
+
+#: planning/templates/planning/_lectures_textes.html
+msgid "Refrain"
+msgstr "Refrein"
+
+#: planning/templates/planning/_lectures_textes.html
+msgid "Acclamation"
+msgstr "Acclamatie"
+
+#: planning/templates/planning/_lectures_textes.html
+msgid "Mettre ces références sur l'office"
+msgstr "Deze verwijzingen bij de viering invullen"
+
+#: planning/templates/planning/_lectures_textes.html
+msgid "Textes liturgiques © AELF, Paris"
+msgstr "Liturgische teksten © AELF, Parijs"
+
 #: planning/templates/planning/_legende.html
 msgid "Légende"
 msgstr "Legende"
@@ -4946,18 +5014,13 @@ msgid "passé"
 msgstr "voorbij"
 
 #: planning/templates/planning/_mois.html
-#: planning/templates/planning/_semaine.html
-#: planning/templates/planning/lectures.html socle/vues_assistant.py
-msgid "Jour"
-msgstr "Dag"
-
-#: planning/templates/planning/_mois.html
 msgid "Pas d'office"
 msgstr "Geen viering"
 
 #: planning/templates/planning/_mois.html
 #: planning/templates/planning/_semaine.html
-#: repertoire/templates/repertoire/_programme.html
+#: planning/templates/planning/attribution.html
+#: repertoire/templates/repertoire/_programme.html repertoire/vues_maker.py
 msgid "Brouillon"
 msgstr "Concept"
 
@@ -4977,6 +5040,7 @@ msgid "Non pourvu"
 msgstr "Niet ingevuld"
 
 #: planning/templates/planning/_semaine.html
+#: planning/templates/planning/attribution.html
 msgid "Office"
 msgstr "Viering"
 
@@ -5126,6 +5190,7 @@ msgid "Saisir une absence"
 msgstr "Een afwezigheid invoeren"
 
 #: planning/templates/planning/absences_planning.html
+#: planning/templates/planning/attribution.html
 #: planning/templates/planning/masse_affecter.html socle/models.py
 msgid "Personne"
 msgstr "Persoon"
@@ -5286,6 +5351,101 @@ msgstr "Goed te keuren afwezigheden"
 #: planning/templates/planning/accueil.html
 msgid "Voir toutes les demandes"
 msgstr "Alle aanvragen zien"
+
+#: planning/templates/planning/attribution.html
+msgid "Attribution des rôles"
+msgstr "Taken toewijzen"
+
+#: planning/templates/planning/attribution.html
+#: repertoire/templates/repertoire/_maker_vues.html
+msgid "Vue"
+msgstr "Weergave"
+
+#: planning/templates/planning/attribution.html
+msgid "Grille"
+msgstr "Rooster"
+
+#: planning/templates/planning/attribution.html
+msgid "Par personne"
+msgstr "Per persoon"
+
+#: planning/templates/planning/attribution.html
+#: planning/templates/planning/planning.html
+#, python-format
+msgid "%(n)s poste à pourvoir"
+msgid_plural "%(n)s postes à pourvoir"
+msgstr[0] "%(n)s in te vullen taak"
+msgstr[1] "%(n)s in te vullen taken"
+
+#: planning/templates/planning/attribution.html
+#, python-format
+msgid "Prévenir (%(n)s)"
+msgstr "Verwittigen (%(n)s)"
+
+#: planning/templates/planning/attribution.html
+msgid "Rôle"
+msgstr "Taak"
+
+#: planning/templates/planning/attribution.html
+msgid ""
+"Chaque choix est enregistré aussitôt. Personne n'est prévenu avant "
+"« Prévenir »."
+msgstr "Elke keuze wordt meteen opgeslagen. Niemand wordt verwittigd vóór „Verwittigen“."
+
+#: planning/templates/planning/attribution.html
+msgid "Pas encore prévenus :"
+msgstr "Nog niet verwittigd:"
+
+#: planning/templates/planning/attribution.html
+#: socle/templates/socle/reglages_donnees.html
+msgid "Alertes"
+msgstr "Waarschuwingen"
+
+#: planning/templates/planning/attribution.html
+msgid "Charge sur la période"
+msgstr "Belasting in de periode"
+
+#: planning/templates/planning/attribution.html
+#, python-format
+msgid "%(n)s office"
+msgid_plural "%(n)s offices"
+msgstr[0] "%(n)s viering"
+msgstr[1] "%(n)s vieringen"
+
+#: planning/templates/planning/attribution.html
+msgid "Aussi prévus :"
+msgstr "Ook voorzien:"
+
+#: planning/templates/planning/attribution.html
+msgid "Aucun office sur cette période."
+msgstr "Geen vieringen in deze periode."
+
+#: planning/templates/planning/attribution.html
+msgid "Choisissez un rôle, puis une personne, et « Afficher »."
+msgstr "Kies een taak, dan een persoon en „Tonen“."
+
+#: planning/templates/planning/attribution.html
+msgid "Aucun poste"
+msgstr "Geen plaats"
+
+#: planning/templates/planning/attribution.html
+msgid "« ? » après un nom : pas encore confirmé. « ! » avant un nom : alerte."
+msgstr "„?“ na een naam: nog niet bevestigd. „!“ vóór een naam: waarschuwing."
+
+#: planning/templates/planning/attribution.html
+#: planning/templates/planning/planning.html
+msgid "Changer l'affectation"
+msgstr "De toewijzing wijzigen"
+
+#: planning/templates/planning/attribution.html
+#: planning/templates/planning/planning.html
+msgid "de plus, voir toute l’équipe"
+msgstr "meer, het hele team bekijken"
+
+#: planning/templates/planning/attribution.html
+#: planning/templates/planning/planning.html
+msgid "dont au moins un poste à pourvoir"
+msgstr "waarvan minstens één taak in te vullen"
 
 #: planning/templates/planning/autorisation.html
 msgid "Autorisation d'un mineur"
@@ -5711,37 +5871,10 @@ msgstr "Een moment toevoegen"
 
 #: planning/templates/planning/lectures.html
 #: repertoire/templates/repertoire/_lectures.html
+#: repertoire/templates/repertoire/_maker_cote.html
 #: repertoire/templates/repertoire/_programme.html
 msgid "Lectures"
 msgstr "Lezingen"
-
-#: planning/templates/planning/lectures.html
-msgid "Plusieurs jours sont possibles : choisissez celui des lectures."
-msgstr "Er zijn meerdere dagen mogelijk: kies die van de lezingen."
-
-#: planning/templates/planning/lectures.html
-msgid "Plusieurs messes sont possibles : choisissez celle des lectures."
-msgstr "Er zijn meerdere missen mogelijk: kies die van de lezingen."
-
-#: planning/templates/planning/lectures.html
-msgid "AELF n'a pas de lectures pour cette date."
-msgstr "AELF heeft geen lezingen voor deze datum."
-
-#: planning/templates/planning/lectures.html
-msgid "Refrain"
-msgstr "Refrein"
-
-#: planning/templates/planning/lectures.html
-msgid "Acclamation"
-msgstr "Acclamatie"
-
-#: planning/templates/planning/lectures.html
-msgid "Mettre ces références sur l'office"
-msgstr "Deze verwijzingen bij de viering invullen"
-
-#: planning/templates/planning/lectures.html
-msgid "Textes liturgiques © AELF, Paris"
-msgstr "Liturgische teksten © AELF, Parijs"
 
 #: planning/templates/planning/lien_invalide.html
 msgid "Lien non valable"
@@ -5955,13 +6088,6 @@ msgstr "Iemand aan de hele reeks toewijzen"
 
 #: planning/templates/planning/planning.html
 #, python-format
-msgid "%(n)s poste à pourvoir"
-msgid_plural "%(n)s postes à pourvoir"
-msgstr[0] "%(n)s in te vullen taak"
-msgstr[1] "%(n)s in te vullen taken"
-
-#: planning/templates/planning/planning.html
-#, python-format
 msgid "%(n)s avertissement de charge"
 msgid_plural "%(n)s avertissements de charge"
 msgstr[0] "%(n)s waarschuwing over de belasting"
@@ -5974,6 +6100,10 @@ msgstr "Selectie verlaten"
 #: planning/templates/planning/planning.html
 msgid "Sélectionner"
 msgstr "Selecteren"
+
+#: planning/templates/planning/planning.html
+msgid "Attribuer les rôles"
+msgstr "Taken toewijzen"
 
 #: planning/templates/planning/planning.html
 msgid "Programmes (PDF)"
@@ -6012,22 +6142,18 @@ msgid "Affecter à…"
 msgstr "Toewijzen aan…"
 
 #: planning/templates/planning/planning.html
+#: repertoire/templates/repertoire/maker.html
+#: repertoire/templates/repertoire/maker_office.html
+#: repertoire/templates/repertoire/maker_tableau.html socle/contexte.py
+msgid "Préparer les programmes"
+msgstr "Programma’s voorbereiden"
+
+#: planning/templates/planning/planning.html
 msgid "Aucun office ce mois-ci."
 msgstr "Geen vieringen deze maand."
 
-#: planning/templates/planning/planning.html
-msgid "Changer l'affectation"
-msgstr "De toewijzing wijzigen"
-
-#: planning/templates/planning/planning.html
-msgid "de plus, voir toute l’équipe"
-msgstr "meer, het hele team bekijken"
-
-#: planning/templates/planning/planning.html
-msgid "dont au moins un poste à pourvoir"
-msgstr "waarvan minstens één taak in te vullen"
-
 #: planning/templates/planning/selection.html
+#: repertoire/templates/repertoire/maker.html
 msgid "Tous les types"
 msgstr "Alle soorten"
 
@@ -6147,11 +6273,6 @@ msgstr ""
 
 #: planning/views.py
 #, python-format
-msgid "Votre présence n'est plus prévue : %s"
-msgstr "Uw aanwezigheid is niet meer voorzien: %s"
-
-#: planning/views.py
-#, python-format
 msgid "%s : cette personne n'est pas disponible pour ce poste."
 msgstr "%s: deze persoon is niet beschikbaar voor deze taak."
 
@@ -6160,11 +6281,6 @@ msgstr "%s: deze persoon is niet beschikbaar voor deze taak."
 msgid "%s ne peut pas tenir deux postes à cet office. Rien n'a été enregistré."
 msgstr ""
 "%s kan geen twee taken bij deze viering opnemen. Er is niets opgeslagen."
-
-#: planning/views.py
-#, python-format
-msgid "Votre poste a changé : %s"
-msgstr "Uw taak is gewijzigd: %s"
 
 #: planning/views.py
 msgid "Équipe enregistrée."
@@ -6561,10 +6677,6 @@ msgstr ""
 "%(lien)s"
 
 #: planning/views.py
-msgid "Voir mes offices"
-msgstr "Mijn vieringen bekijken"
-
-#: planning/views.py
 msgid "Lien d'accès révoqué"
 msgstr "Toegangslink ingetrokken"
 
@@ -6577,17 +6689,46 @@ msgstr "De link werkt niet meer."
 msgid "Annulé : %s"
 msgstr "Geannuleerd: %s"
 
+#: planning/vues_attribution.py
+#, python-format
+msgid "plusieurs rôles à cet office : %s"
+msgstr "meerdere taken bij deze viering: %s"
+
+#: planning/vues_attribution.py
+msgid "plusieurs rôles à cet office"
+msgstr "meerdere taken bij deze viering"
+
+#: planning/vues_attribution.py planning/vues_masse.py
+#, python-format
+msgid "Non affecté : %s."
+msgstr "Niet toegewezen: %s."
+
+#: planning/vues_attribution.py
+msgid "n'a plus cette fonction"
+msgstr "heeft deze functie niet meer"
+
+#: planning/vues_attribution.py
+#, python-format
+msgid "%d personne prévenue."
+msgid_plural "%d personnes prévenues."
+msgstr[0] "%d persoon verwittigd."
+msgstr[1] "%d personen verwittigd."
+
+#: planning/vues_attribution.py repertoire/vues_maker.py
+msgid "Dans l'application seulement : l'envoi d'e-mails n'est pas réglé."
+msgstr "Alleen in de toepassing: het verzenden van e-mails is niet ingesteld."
+
+#: planning/vues_attribution.py repertoire/vues_maker.py
+#, python-format
+msgid "E-mail non envoyé, avis visible dans l'application : %s."
+msgstr "E-mail niet verzonden, melding zichtbaar in de toepassing: %s."
+
 #: planning/vues_masse.py
 #, python-format
 msgid "%d affectation enregistrée."
 msgid_plural "%d affectations enregistrées."
 msgstr[0] "%d toewijzing opgeslagen."
 msgstr[1] "%d toewijzingen opgeslagen."
-
-#: planning/vues_masse.py
-#, python-format
-msgid "Non affecté : %s."
-msgstr "Niet toegewezen: %s."
 
 #: planning/vues_masse.py
 msgid "Rien à faire : cochez au moins un office."
@@ -8074,7 +8215,7 @@ msgstr "Voor: %(avant)s. Na: %(apres)s."
 msgid "Modification : programme"
 msgstr "Wijziging: programma"
 
-#: repertoire/programme.py repertoire/views.py
+#: repertoire/programme.py repertoire/views.py repertoire/vues_maker.py
 msgid "Publication : programme"
 msgstr "Publicatie: programma"
 
@@ -8083,10 +8224,18 @@ msgstr "Publicatie: programma"
 msgid "Programme des chants modifié : %s"
 msgstr "Zangprogramma gewijzigd: %s"
 
-#: repertoire/programme.py repertoire/views.py
+#: repertoire/programme.py repertoire/views.py repertoire/vues_maker.py
 #, python-format
 msgid "Programme des chants publié : %s"
 msgstr "Zangprogramma gepubliceerd: %s"
+
+#: repertoire/programme.py
+msgid "Avant"
+msgstr "Ervoor"
+
+#: repertoire/programme.py
+msgid "Après"
+msgstr "Erna"
 
 #: repertoire/templates/repertoire/_ajout_moments.html
 #: repertoire/templates/repertoire/programme_type.html
@@ -8193,10 +8342,12 @@ msgstr ""
 "dagen of missen mogelijk."
 
 #: repertoire/templates/repertoire/_lectures.html
+#: repertoire/templates/repertoire/_maker_cote.html
 msgid "Pas de références pour cet office."
 msgstr "Geen verwijzingen voor deze viering."
 
 #: repertoire/templates/repertoire/_lectures.html
+#: repertoire/templates/repertoire/_maker_cote.html
 msgid "Lire les textes"
 msgstr "De teksten lezen"
 
@@ -8213,7 +8364,8 @@ msgid "Enregistrer les lectures"
 msgstr "De lezingen opslaan"
 
 #: repertoire/templates/repertoire/_ligne.html
-#: repertoire/templates/repertoire/chants.html repertoire/views.py
+#: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/maker_tableau.html repertoire/views.py
 msgid "Moment"
 msgstr "Moment"
 
@@ -8235,6 +8387,10 @@ msgid "Changer"
 msgstr "Wijzigen"
 
 #: repertoire/templates/repertoire/_ligne.html
+msgid "Partition et note"
+msgstr "Partituur en notitie"
+
+#: repertoire/templates/repertoire/_ligne.html
 #: repertoire/templates/repertoire/_partition.html
 #: repertoire/templates/repertoire/_recueil_perso_ligne.html
 #: repertoire/templates/repertoire/chant_paroles.html
@@ -8248,10 +8404,16 @@ msgid "Aucune partition au répertoire"
 msgstr "Geen partituur in het repertoire"
 
 #: repertoire/templates/repertoire/_ligne.html
+msgid "Choisir un chant"
+msgstr "Een lied kiezen"
+
+#: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/maker_office.html
 msgid "Chercher un chant…"
 msgstr "Een lied zoeken…"
 
 #: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/maker_office.html
 msgid "Chercher un chant"
 msgstr "Een lied zoeken"
 
@@ -8297,6 +8459,92 @@ msgstr "De regel verwijderen"
 #: socle/vues_sauvegarde.py
 msgid "Retirer"
 msgstr "Verwijderen"
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "À côté du programme"
+msgstr "Naast het programma"
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Offices voisins"
+msgstr "Aangrenzende vieringen"
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Aucun programme."
+msgstr "Geen programma."
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Notes de réunion"
+msgstr "Vergadernotities"
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Visibles seulement par les comptes qui composent ce programme."
+msgstr "Alleen zichtbaar voor de accounts die dit programma samenstellen."
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Messe entière"
+msgstr "Volledige mis"
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Choisir…"
+msgstr "Kiezen…"
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Remplacer aussi les lignes déjà remplies"
+msgstr "Ook al ingevulde regels vervangen"
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Poser sur cet office"
+msgstr "In deze viering plaatsen"
+
+#: repertoire/templates/repertoire/_maker_etat.html
+msgid ""
+"Quelqu'un a modifié ce programme entre-temps : votre dernier choix n'est pas "
+"enregistré."
+msgstr "Iemand heeft dit programma intussen gewijzigd: uw laatste keuze is niet opgeslagen."
+
+#: repertoire/templates/repertoire/_maker_etat.html
+msgid "Recharger"
+msgstr "Herladen"
+
+#: repertoire/templates/repertoire/_maker_etat.html repertoire/vues_maker.py
+msgid "Enregistré."
+msgstr "Opgeslagen."
+
+#: repertoire/templates/repertoire/_maker_liste.html
+msgid "Liste des offices"
+msgstr "Lijst van vieringen"
+
+#: repertoire/templates/repertoire/_maker_messe.html
+msgid "Posé :"
+msgstr "Geplaatst:"
+
+#: repertoire/templates/repertoire/_maker_messe.html
+msgid "Déjà rempli, laissé tel quel :"
+msgstr "Al ingevuld, ongewijzigd gelaten:"
+
+#: repertoire/templates/repertoire/_maker_messe.html
+msgid "Pas de ligne à ce moment :"
+msgstr "Geen regel voor dit moment:"
+
+#: repertoire/templates/repertoire/_maker_messe.html
+msgid "Choisissez une messe."
+msgstr "Kies een mis."
+
+#: repertoire/templates/repertoire/_maker_vues.html
+msgid "Un office"
+msgstr "Eén viering"
+
+#: repertoire/templates/repertoire/_maker_vues.html
+msgid "Liste"
+msgstr "Lijst"
+
+#: repertoire/templates/repertoire/_maker_vues.html
+msgid "Tableau"
+msgstr "Tabel"
+
+#: repertoire/templates/repertoire/_maker_vues.html
+msgid "Publier…"
+msgstr "Publiceren…"
 
 #: repertoire/templates/repertoire/_non_publie.html
 msgid "Programme des chants :"
@@ -8443,6 +8691,14 @@ msgstr "Leeg programma."
 #: repertoire/templates/repertoire/_programme.html
 msgid "Pas encore de programme pour cet office."
 msgstr "Nog geen programma voor deze viering."
+
+#: repertoire/templates/repertoire/_proposer.html
+msgid "Chanté récemment"
+msgstr "Onlangs gezongen"
+
+#: repertoire/templates/repertoire/_proposer.html
+msgid "Bien connu"
+msgstr "Goed gekend"
 
 #: repertoire/templates/repertoire/_proposer.html
 msgid "Prévu pour ce jour"
@@ -8715,6 +8971,7 @@ msgid "Copié depuis « %(office)s ». Rien n'est enregistré pour le moment."
 msgstr "Gekopieerd van ‘%(office)s’. Er is nog niets opgeslagen."
 
 #: repertoire/templates/repertoire/composer.html
+#: repertoire/templates/repertoire/maker_office.html
 msgid "Ajouter une ligne"
 msgstr "Een regel toevoegen"
 
@@ -8903,6 +9160,79 @@ msgstr "Importgeschiedenis"
 msgid "Aucun import pour le moment."
 msgstr "Nog geen import."
 
+#: repertoire/templates/repertoire/maker.html
+#: repertoire/templates/repertoire/maker_publier.html
+msgid "Aucun office à préparer pour ce choix."
+msgstr "Geen viering voor te bereiden voor deze keuze."
+
+#: repertoire/templates/repertoire/maker.html socle/vues_assistant.py
+msgid "Commencer"
+msgstr "Beginnen"
+
+#: repertoire/templates/repertoire/maker_office.html
+msgid "Offices à préparer"
+msgstr "Voor te bereiden vieringen"
+
+#: repertoire/templates/repertoire/maker_office.html
+#: socle/templates/socle/assistant.html
+#: socle/templates/socle/configuration.html
+msgid "Précédent"
+msgstr "Vorige"
+
+#: repertoire/templates/repertoire/maker_office.html
+#: socle/templates/socle/assistant.html
+#: socle/templates/socle/configuration.html
+msgid "Suivant"
+msgstr "Volgende"
+
+#: repertoire/templates/repertoire/maker_office.html
+#: repertoire/templates/repertoire/maker_tableau.html
+msgid "Choisir d'autres offices"
+msgstr "Andere vieringen kiezen"
+
+#: repertoire/templates/repertoire/maker_office.html
+msgid "Ce programme est masqué par le PDF de cet office."
+msgstr "Dit programma is verborgen door de pdf van deze viering."
+
+#: repertoire/templates/repertoire/maker_office.html
+msgid ""
+"Chaque choix est enregistré aussitôt, en brouillon : personne n'est prévenu."
+msgstr "Elke keuze wordt meteen als concept opgeslagen: niemand wordt verwittigd."
+
+#: repertoire/templates/repertoire/maker_office.html
+msgid ""
+"Ce programme est publié : rien n'est enregistré avant « Enregistrer », et "
+"les personnes affectées seront alors prévenues."
+msgstr "Dit programma is gepubliceerd: niets wordt opgeslagen vóór „Opslaan“, en dan worden de toegewezen personen verwittigd."
+
+#: repertoire/templates/repertoire/maker_office.html
+msgid "Voir l'office"
+msgstr "De viering bekijken"
+
+#: repertoire/templates/repertoire/maker_office.html
+msgid "Ligne :"
+msgstr "Regel:"
+
+#: repertoire/templates/repertoire/maker_publier.html
+msgid "Publier les programmes"
+msgstr "Programma’s publiceren"
+
+#: repertoire/templates/repertoire/maker_publier.html
+msgid "Revenir à la préparation"
+msgstr "Terug naar de voorbereiding"
+
+#: repertoire/templates/repertoire/maker_publier.html
+msgid "Chaque personne affectée reçoit un seul avis pour tous ces offices."
+msgstr "Elke toegewezen persoon krijgt één enkele melding voor al deze vieringen."
+
+#: repertoire/templates/repertoire/maker_publier.html
+msgid "Publier les programmes cochés"
+msgstr "Aangevinkte programma’s publiceren"
+
+#: repertoire/templates/repertoire/maker_tableau.html
+msgid "Moments et offices"
+msgstr "Momenten en vieringen"
+
 #: repertoire/templates/repertoire/programme_type.html
 #, python-format
 msgid "Programme type : %(type)s"
@@ -8979,6 +9309,14 @@ msgstr "pagina's %(p)s tot %(d)s"
 #: repertoire/templates/repertoire/recueil.html
 msgid "Sommaire vide pour le moment."
 msgstr "Inhoudstafel voorlopig leeg."
+
+#: repertoire/templates/repertoire/recueil_perso.html
+msgid ""
+"Recueil trop lourd pour en faire un seul PDF : retirez des partitions, ou "
+"partagez-le en deux recueils."
+msgstr ""
+"Bundel te groot voor één pdf: verwijder partituren of splits hem in twee "
+"bundels."
 
 #: repertoire/templates/repertoire/recueil_perso.html
 msgid "Aucun chant pour le moment."
@@ -9246,6 +9584,14 @@ msgid "Sans catégorie"
 msgstr "Zonder categorie"
 
 #: repertoire/views.py
+#, python-format
+msgid ""
+"%d chants au plus par recueil : retirez-en, ou partagez-le en deux recueils."
+msgstr ""
+"Maximaal %d liederen per bundel: verwijder er enkele of splits hem in twee "
+"bundels."
+
+#: repertoire/views.py
 msgid "Recueil enregistré."
 msgstr "Bundel opgeslagen."
 
@@ -9289,11 +9635,11 @@ msgstr "Programma opgeslagen, maar verborgen door de PDF van deze viering."
 msgid "Programme publié."
 msgstr "Programma gepubliceerd."
 
-#: repertoire/views.py
+#: repertoire/views.py repertoire/vues_maker.py
 msgid "Programme enregistré."
 msgstr "Programma opgeslagen."
 
-#: repertoire/views.py
+#: repertoire/views.py repertoire/vues_maker.py
 msgid ""
 "Quelqu'un a modifié ce programme entre-temps. Enregistrer de nouveau "
 "remplacera ses changements."
@@ -9313,10 +9659,6 @@ msgstr "Zangprogramma ingetrokken, wordt gewijzigd: %s"
 #: repertoire/views.py
 msgid "Programme repassé en brouillon."
 msgstr "Programma weer op concept gezet."
-
-#: repertoire/views.py
-msgid "Un an au plus."
-msgstr "Hoogstens een jaar."
 
 #: repertoire/views.py
 msgid "Choisissez une période plus courte."
@@ -9366,6 +9708,38 @@ msgstr "Het ingevoerde programma komt terug, als concept."
 #: repertoire/views.py
 msgid "Retirer le PDF du programme ?"
 msgstr "De PDF van het programma verwijderen?"
+
+#: repertoire/vues_maker.py
+msgid "PDF envoyé à la place"
+msgstr "Pdf verzonden in de plaats"
+
+#: repertoire/vues_maker.py
+msgid "Déjà publié"
+msgstr "Al gepubliceerd"
+
+#: repertoire/vues_maker.py
+msgid "Aucun chant"
+msgstr "Geen lied"
+
+#: repertoire/vues_maker.py
+#, python-format
+msgid "%d programme publié."
+msgid_plural "%d programmes publiés."
+msgstr[0] "%d programma gepubliceerd."
+msgstr[1] "%d programma’s gepubliceerd."
+
+#: repertoire/vues_maker.py
+#, python-format
+msgid "Non publié, modifié entre-temps : %s."
+msgstr "Niet gepubliceerd, intussen gewijzigd: %s."
+
+#: repertoire/vues_maker.py
+msgid "Programmes des chants"
+msgstr "Liedprogramma’s"
+
+#: repertoire/vues_maker.py
+msgid "Voir les programmes"
+msgstr "De programma’s bekijken"
 
 #: socle/annuaire.py socle/views.py
 msgid "Utilisateur"
@@ -10875,10 +11249,6 @@ msgstr "Weghaling"
 #: socle/journal.py
 msgid "Retrait de tout"
 msgstr "Alles weggehaald"
-
-#: socle/journal.py
-msgid "Erreur de l'application"
-msgstr "Fout van de toepassing"
 
 #: socle/models.py
 msgid "Couleur attendue sous la forme #rrvvbb."
@@ -12697,16 +13067,6 @@ msgid "Étape %(rang)s sur %(total)s"
 msgstr "Stap %(rang)s van %(total)s"
 
 #: socle/templates/socle/assistant.html
-#: socle/templates/socle/configuration.html
-msgid "Précédent"
-msgstr "Vorige"
-
-#: socle/templates/socle/assistant.html
-#: socle/templates/socle/configuration.html
-msgid "Suivant"
-msgstr "Volgende"
-
-#: socle/templates/socle/assistant.html
 msgid "Passer"
 msgstr "Overslaan"
 
@@ -13332,12 +13692,10 @@ msgstr "Ze wordt gehost door de door de organisatie gekozen aanbieder."
 #: socle/templates/socle/page_legale.html
 msgid ""
 "Ce site n'utilise que des cookies nécessaires à son fonctionnement : "
-"connexion, sécurité des formulaires, préférence d'affichage du menu et "
+"connexion, sécurité des formulaires, préférence d'affichage du menu, vues "
+"choisies sur les écrans des rôles et de préparation des programmes et "
 "appareil mémorisé. Il n'utilise ni publicité ni mesure d'audience."
-msgstr ""
-"Deze site gebruikt alleen cookies die nodig zijn voor haar werking: "
-"aanmelden, beveiliging van formulieren, weergavevoorkeur van het menu en "
-"onthouden toestel. Ze gebruikt geen reclame en geen bezoekersmeting."
+msgstr "Deze site gebruikt alleen cookies die nodig zijn voor de werking: aanmelden, beveiliging van formulieren, weergavevoorkeur van het menu, gekozen weergaven op de schermen voor de taken en de voorbereiding van programma’s en onthouden apparaat. Hij gebruikt geen reclame of bezoekersmeting."
 
 #: socle/templates/socle/page_legale.html
 msgid "Contact :"
@@ -13493,10 +13851,6 @@ msgid ""
 msgstr ""
 "Een lege regel scheidt twee alinea's. HTML en afbeeldingen worden niet "
 "geïnterpreteerd."
-
-#: socle/templates/socle/reglages_donnees.html
-msgid "Alertes"
-msgstr "Waarschuwingen"
 
 #: socle/templates/socle/reglages_donnees.html
 msgid "À effacer prochainement"
@@ -15160,10 +15514,6 @@ msgstr ""
 #: socle/vues_assistant.py
 msgid "Configurons votre application"
 msgstr "Laten we uw toepassing instellen"
-
-#: socle/vues_assistant.py
-msgid "Commencer"
-msgstr "Beginnen"
 
 #: socle/vues_assistant.py
 msgid "Où se tiennent vos offices ?"

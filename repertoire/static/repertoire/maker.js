@@ -49,7 +49,8 @@ new MutationObserver(() => { // chant posé, ligne ajoutée, retirée ou déplac
 form.addEventListener("htmx:beforeRequest", e => { if (e.detail.elt === form) envoye = choix; });
 form.addEventListener("htmx:afterRequest", e => {
   if (e.detail.elt !== form) return;
-  if (!e.detail.successful) { attente = false; ensuite = null; return; }
+  // Conflit de version : réponse 200, mais rien n'est enregistré.
+  if (!e.detail.successful || document.querySelector("#maker-etat.warning")) { attente = false; ensuite = null; return; }
   if (envoye !== choix) return;
   attente = sale = false;
   partir();

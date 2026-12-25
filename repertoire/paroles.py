@@ -20,6 +20,7 @@ import sys
 import tempfile
 import time
 from collections import namedtuple
+from itertools import islice
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from statistics import median
@@ -68,7 +69,7 @@ def relever(feuilles, ocr=False, titre=""):
         from pypdf import PdfWriter
 
         ecrit = PdfWriter()
-        for page in feuilles()[:PAGES_MAX]:
+        for page in islice(feuilles(), PAGES_MAX):
             ecrit.add_page(page)
         with tempfile.TemporaryDirectory() as dossier:
             chemin = Path(dossier, "p.pdf")

@@ -161,6 +161,7 @@ class ChampPhotos(forms.FileField):
         sortie = BytesIO()
         try:
             with Image.open(fichier, formats=["JPEG", "PNG", "WEBP"]) as image:
+                image.draft("RGB", (self.COTE, self.COTE))  # JPEG : décodé déjà réduit, bien moins de mémoire
                 image = ImageOps.exif_transpose(image).convert("RGB")
                 image.thumbnail((self.COTE, self.COTE))
                 image.info.clear()

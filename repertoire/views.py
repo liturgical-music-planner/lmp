@@ -533,19 +533,35 @@ def recueils(request):
 # Recueils personnalisés : mêmes droits que les recueils
 
 CHANTS_MAX = 300  # par recueil personnalisé ; Django refuse plus de 1000 champs par envoi
+RECUEIL_MAX = 200 * 1024 * 1024  # octets de PDF : tout est assemblé en mémoire
+
+
+def poids(recueil, utilisateur):
+    """Octets à assembler, estimés sans rien ouvrir : un extrait compte pour sa part du recueil, et une seule fois s'il est repris."""
+    parts = {}
+    choisies = Partition.objects.visibles(utilisateur).filter(chantrecueil__recueil=recueil, etat=Partition.Etat.PUBLIEE)
+    for p in choisies.select_related("reference__recueil"):
+        if r := p.reference:
+            parts[r.recueil_id, r.premiere, r.derniere] = taille(r.recueil.fichier) * p.pages // max(r.recueil.pages, 1)
+        else:
+            parts[p.pk] = taille(p.fichier)
+    return sum(parts.values())
 
 
 @droit("repertoire.voir_partitions")
 def recueil_perso(request, pk):
     objet = get_object_or_404(RecueilPersonnalise, pk=pk)
     retenir(request)
-    return render(request, "repertoire/recueil_perso.html", {"recueil": objet, "lignes": objet.lignes(), "retour": reverse("recueils")})
+    contexte = {"recueil": objet, "lignes": objet.lignes(), "trop_lourd": poids(objet, request.user) > RECUEIL_MAX, "retour": reverse("recueils")}
+    return render(request, "repertoire/recueil_perso.html", contexte)
 
 
 @never_cache
 @droit("repertoire.voir_partitions")
 def recueil_perso_pdf(request, pk):
     objet = get_object_or_404(RecueilPersonnalise, pk=pk)
+    if poids(objet, request.user) > RECUEIL_MAX:  # la page du recueil le dit
+        return redirect("recueil_perso", pk)
     mode = "livret" if request.GET.get("mode") == "booklet" else "simple"
     return servir(lambda: recueil_personnalise(objet, request.user, mode), objet.titre, "download" in request.GET)
 
@@ -564,10 +580,12 @@ def recueil_perso_editer(request, pk=None):
     objet = get_object_or_404(RecueilPersonnalise, pk=pk) if pk else RecueilPersonnalise()
     form = RecueilPersonnaliseForm(request.POST or None, instance=objet)
     if request.method == "POST":
-        ids = list(dict.fromkeys(n for n in map(nombre, request.POST.getlist("chant")) if n))[:CHANTS_MAX]
+        ids = list(dict.fromkeys(n for n in map(nombre, request.POST.getlist("chant")) if n))
         trouves = Chant.objects.in_bulk(ids)
         cochees = {nombre(v) for v in request.POST.getlist("score")}
         lignes = [ligne_perso(trouves[n], cochees) for n in ids if n in trouves]
+        if len(lignes) > CHANTS_MAX:
+            form.add_error(None, _("%d chants au plus par recueil : retirez-en, ou partagez-le en deux recueils.") % CHANTS_MAX)
         if form.is_valid():
             with transaction.atomic():
                 objet = form.save()
@@ -690,7 +708,7 @@ def chants_chercher(request):
 @droit("repertoire.gerer_repertoire")
 def chant_choisir(request):
     """Le chant retenu pour une ligne de sommaire, la fiche d'un nouveau chant (`new` : son titre), ou la recherche."""
-    contexte, titre = {}, request.GET.get("new", "").strip()[:200]
+    contexte, titre = {}, request.GET.get("new", "").replace("\0", "").strip()[:200]
     if titre:
         contexte = {"fiche": ChantForm(prefix="fiche", bref=True, initial={"titre": titre}), "doublons": Chant.objects.ressemblants(titre)[:5]}
     elif "song" in request.GET:
@@ -729,6 +747,8 @@ def depots(request):
     lignes = list(attente[:LOT])
     for d in lignes:
         d.proches = list(Chant.objects.ressemblants(d.titre).prefetch_related("reference_set__recueil")[:5])
+        surs = [c for c in d.proches if c.ressemblance > 0.85]
+        d.choisi = surs[0] if len(surs) == 1 else None  # des homonymes : à la personne de choisir
     contexte = {"lignes": lignes, "reste": attente.count() - len(lignes), "retour": reverse("chants")}
     return render(request, "repertoire/depots.html", contexte)
 
@@ -818,8 +838,7 @@ def temps_supprimer(request, pk):
 
 
 def numero(request, nom):
-    valeur = request.POST.get(nom, "")
-    return int(valeur) if valeur.isdigit() else 0
+    return nombre(request.POST.get(nom)) or 0
 
 
 def programme_du_type(pk):
@@ -1023,7 +1042,7 @@ PERIODE_MAX = 200 * 1024 * 1024  # octets de PDF envoyés par période
 def taille(fichier):
     try:
         return fichier.size
-    except OSError:  # fichier perdu : `programmes` le saute
+    except (OSError, ValueError):  # fichier perdu ou absent : il sera sauté à l'assemblage
         return 0
 
 

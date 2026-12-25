@@ -130,7 +130,10 @@ document.addEventListener("submit", e => {
   actions.className = "actions";
   oui.className = "b danger"; oui.textContent = bouton?.textContent.trim() || fenetre.dataset.oui;
   non.className = "b"; non.textContent = fenetre.dataset.non;
-  oui.onclick = () => { fenetre.close(); accord = e.target; e.target.requestSubmit(bouton); };
+  // Envoi au changement d'une case (data-envoyer) : renoncer, de quelque façon que ce soit, la remet comme avant.
+  const annuler = () => { if (e.target.querySelector("[data-envoyer]")) e.target.reset(); };
+  fenetre.addEventListener("close", annuler, { once: true });
+  oui.onclick = () => { fenetre.removeEventListener("close", annuler); fenetre.close(); accord = e.target; e.target.requestSubmit(bouton); };
   non.onclick = () => fenetre.close();
   actions.append(oui, non);
   ouvrir(texte, [actions]);
@@ -256,7 +259,7 @@ const enregistrer = async liste => {
   [...liste.children].forEach(li => donnees.append("ordre", li.dataset.id));
   const reponse = await fetch(liste.dataset.ranger, { method: "POST", body: donnees, redirect: "manual" }).catch(() => null);
   const avis = document.createElement("p"), bon = reponse?.type === "opaqueredirect";
-  avis.className = `message ${bon ? "success" : "error"}`; avis.setAttribute("role", "status");
+  avis.className = `message ${bon ? "success" : "error"}`; avis.setAttribute("role", bon ? "status" : "alert");
   avis.textContent = attente.dataset[bon ? "range" : "echec"];
   document.getElementById("messages").replaceChildren(avis);
 };

@@ -16,6 +16,7 @@ from django.db import connection
 from django.core import mail
 from django.db.models import ProtectedError
 from django.test import Client, RequestFactory, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.timezone import localdate, localtime, make_aware, now
@@ -32,6 +33,7 @@ from socle.droits import droits
 from socle.models import Instance, Journal, Lieu, Notification, Utilisateur
 from socle.tests import avec_mail
 
+from .forms import ChampPhotos
 from .inventaire import lire_composition
 from .models import Entretien, Facteur, Orgue, Photo, Reservation, Signalement, Usage
 from .occupation import vaguement
@@ -423,6 +425,14 @@ class ReservationTests(OrguesBase):
         n = len(self.avis(self.gestion))
         self.assertFalse(self.modifier(self.ana, r, a="16:00").acceptee)
         self.assertEqual(len(self.avis(self.gestion)), n + 1)
+
+    def test_modifier_pendant_que_la_gestion_accepte(self):
+        self.regler(orgue_direct=False)
+        r = self.reserver(self.ana)
+        champs = {"acceptee": True, "traitee_le": now(), "suivi": "Horaires réduits"}
+        with mock.patch("orgues.views.verrouiller", side_effect=lambda **_k: Reservation.objects.filter(pk=r.pk).update(**champs)):
+            r = self.modifier(self.ana, r, note="Avec la chorale")
+        self.assertEqual((r.note, {c: getattr(r, c) for c in champs}), ("Avec la chorale", champs))
 
     def test_modifier_la_note_d_un_creneau_en_conflit(self):
         r = self.reserver(self.ana)
@@ -1395,6 +1405,37 @@ class ExterieurReserveTests(OrguesBase):
         self.assertFalse(self.paul.peut_reserver_orgue)
 
 
+class RequetesTests(OrguesBase):
+    """Le nombre de requêtes ne dépend pas du nombre de lignes."""
+
+    def compter(self, nom, *args, **parametres):
+        with CaptureQueriesContext(connection) as requetes:
+            self.assertEqual(self.lire(nom, *args, **parametres).status_code, 200)
+        return len(requetes)
+
+    def test_signalements_et_semaine(self):
+        self.entrer(self.gestion)
+        signaler = lambda **champs: Signalement.objects.create(orgue=self.orgue, texte="Ça corne", **champs)  # noqa: E731
+        principal, seul = signaler(), signaler()
+        Orgue.objects.create(nom="Positif", lieu=Lieu.objects.create(nom="Chapelle"))  # deux orgues : la semaine nomme celui de chaque ligne
+
+        def ajouter():
+            jour = now() + timedelta(days=400)  # hors de la semaine affichée
+            r = Reservation.objects.create(orgue=self.orgue, debut=jour, fin=jour + timedelta(hours=1), personne=self.ana, acceptee=True)
+            Photo.objects.create(signalement=signaler(principal=principal, reservation=r), image="x.jpg")
+            signaler()
+            Entretien.objects.create(orgue=self.orgue, date=localdate(), objet="Accord")
+
+        pages = [("signalements", ()), ("signalement_suivre", (seul.pk,)), ("orgues", ())]
+        ajouter()
+        for nom, args in pages:
+            self.lire(nom, *args)  # ce qui se garde d'une page à l'autre
+        avant = [self.compter(nom, *args) for nom, args in pages]
+        for _n in range(3):
+            ajouter()
+        self.assertEqual([self.compter(nom, *args) for nom, args in pages], avant)
+
+
 class SimultaneTests(TransactionTestCase):
     """Hors de `OrguesBase` : chaque demande a sa propre transaction, comme en service."""
 
@@ -1470,6 +1511,14 @@ class PrecisionsTests(OrguesBase):
         self.assertEqual(self.lire("photo", grande.pk).status_code, 404)
         self.entrer(self.gestion)
         self.assertEqual(self.lire("photo", grande.pk).status_code, 200)
+
+    def test_grande_photo_decodee_deja_reduite(self):
+        contenu, tailles = BytesIO(), []
+        Image.new("RGB", (4000, 4000), "red").save(contenu, "JPEG")
+        redresser = lambda image: tailles.append(image.size) or image  # noqa: E731
+        with mock.patch("orgues.forms.ImageOps.exif_transpose", side_effect=redresser):
+            sortie = ChampPhotos().reduire(SimpleUploadedFile("a.jpg", contenu.getvalue()))
+        self.assertEqual((tailles, Image.open(sortie).size), ([(2000, 2000)], (2000, 2000)))
 
     def test_photos_refusees(self):
         faux = SimpleUploadedFile("a.jpg", b"<script>alert(1)</script>")
@@ -1653,6 +1702,19 @@ class EffacementDemandesTests(OrguesBase):
         self.assertEqual((future.groupe, future.contact), ("Corrigé", "07"))
         self.envoyer("reservation_supprimer", refusee.pk)
         self.assertFalse(Reservation.objects.filter(pk=refusee.pk).exists())
+
+    def test_corriger_sans_coordonnees_pour_un_compte(self):
+        """Elles échapperaient à l'effacement automatique ; celles déjà saisies restent retirables."""
+        sienne = self.ancienne(5, publique=False, personne=self.ana, groupe="", contact="", email="")
+        self.entrer(self.gestion)
+        self.assertEqual(list(self.lire("reservation_corriger", sienne.pk).context["form"].fields), ["motif", "note"])
+        self.envoyer("reservation_corriger", sienne.pk, groupe="X", contact="07", email="b@exemple.org", motif="Essai", note="")
+        sienne.refresh_from_db()
+        self.assertEqual((sienne.groupe, sienne.contact, sienne.email, sienne.motif), ("", "", "", "Essai"))
+        Reservation.objects.filter(pk=sienne.pk).update(email="b@exemple.org")
+        self.envoyer("reservation_corriger", sienne.pk, email="", motif="", note="")
+        sienne.refresh_from_db()
+        self.assertEqual(sienne.email, "")
 
     def test_rien_ne_s_efface_sans_apercu_valide(self):
         vieille = self.ancienne(200, refusee=True, traitee_le=now() - timedelta(days=200))

@@ -137,13 +137,18 @@ def attribution(request):
     }
     if vue == "person":
         fonction = next((f for f in fonctions if str(f.pk) == request.GET.get("role")), None)
-        personnes = masse.competents(fonction) if fonction else {}
+        competents = masse.competents(fonction) if fonction else {}
+        # Avec ceux qui tiennent encore ce rôle sans plus avoir la fonction : il faut pouvoir le leur retirer.
+        personnes = competents | {masse.cle(p.titulaire): p.titulaire for o in offices for p in o.equipe if p.titulaire and p.fonction == fonction}
         cle = request.GET.get("person", "")
         if cle not in personnes:
             cle = ""
         contexte |= {"fonction": fonction, "personnes": personnes, "cle": cle}
         if cle:
             contexte["lignes"] = lignes_de(offices, fonction, personnes[cle], calcules)
+            for l in contexte["lignes"]:
+                if cle not in competents and l.possible and not l.deja:
+                    l.motif = _("n'a plus cette fonction")
     reponse = render(request, "planning/attribution.html", contexte)
     if voulue:
         reponse.set_cookie(cookie, vue, max_age=365 * 86400, httponly=True, samesite="Lax", secure=settings.SESSION_COOKIE_SECURE)
