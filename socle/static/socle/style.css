@@ -694,6 +694,35 @@ details.carte > summary h2 { display: inline; margin: 0; }
 .claviers small { grid-column: 1 / -1; }
 .claviers + h3 { margin-block: 1.25rem .5rem; }
 
+/* Frise des orgues : colonne des noms fixe, barres placées en pourcentage. */
+.frise-vues { display: flex; gap: .25rem; }
+.frise-vues .b { inline-size: var(--cible); padding: 0; }
+.frise-vues svg { inline-size: 1.25rem; block-size: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.frise-vues [aria-current] { background: var(--teinte); border-color: var(--lien); }
+.frise-defile { overflow-x: auto; background: var(--carte); border: 1px solid var(--trait); border-radius: 1rem; box-shadow: var(--ombre); }
+.frise { --nom: 8rem; min-inline-size: calc(var(--nom) + var(--n) * 2.4rem); font-size: .8125rem; }
+.frise-week { min-inline-size: calc(var(--nom) + 7 * 8rem); }
+.frise-rang { display: grid; grid-template-columns: var(--nom) 1fr; border-block-start: 1px solid var(--trait); }
+.frise-nom { position: sticky; inset-inline-start: 0; z-index: 2; margin: 0; padding: .4rem .6rem; background: var(--carte); font-size: .8125rem; border-inline-end: 1px solid var(--trait); }
+.frise-tete { display: grid; grid-template-columns: repeat(var(--n), 1fr); }
+.frise-tete span { padding: .3rem .15rem; border-inline-start: 1px solid var(--trait); }
+.frise-tete .auj { background: var(--teinte); }
+.frise summary { padding: .4rem .6rem; border-block-start: 1px solid var(--trait); background: var(--creux); font-weight: 650; cursor: pointer; }
+.frise summary span { position: sticky; inset-inline-start: 2rem; }
+.frise-piste { position: relative; block-size: calc(var(--couloirs) * 2.1rem); background: repeating-linear-gradient(to right, var(--trait) 0 1px, transparent 1px calc(100% / var(--n))); }
+.frise-vide { position: absolute; inset-block: 0; }
+.frise-vide:is(:hover, :focus-visible) { background: var(--teinte); }
+.frise-piste li { position: absolute; top: calc(var(--couloir) * 2.1rem + .15rem); block-size: 1.8rem; padding-inline: 1px; }
+.frise-barre { display: block; block-size: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: .2rem .3rem; border: 1px solid var(--champ); border-radius: .4rem; color: var(--encre); }
+.frise-office { background: var(--teinte); border-color: var(--lien); }
+.frise-reservation { background: var(--carte); border: 2px dashed var(--champ); }
+.frise-entretien { background: repeating-linear-gradient(135deg, var(--creux) 0 5px, var(--trait) 5px 8px); }
+.frise-barre.barre { text-decoration: line-through; }
+.frise-legende span { display: inline-block; inline-size: 1.75rem; block-size: 1rem; vertical-align: middle; border: 1px solid var(--champ); border-radius: .3rem; }
+.frise-legende .frise-office { border-color: var(--lien); }
+.frise-legende .frise-reservation { border: 2px dashed var(--champ); }
+@media (max-width: 47.99rem) { .frise { --nom: 6rem; } }
+
 /* Planning des absences */
 table.abs { border-collapse: separate; border-spacing: 0; }
 table.abs :is(th, td) { padding: .3rem 0; text-align: center; border-inline-start: 1px solid var(--trait); min-inline-size: 1.75rem; font-size: .8125rem; }

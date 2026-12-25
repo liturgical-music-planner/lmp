@@ -37,6 +37,7 @@ from .affiche import affiche
 from .effacement import effacer_demandeur
 from .forms import EffacerDemandeurForm, EntretienForm, OrgueForm, ReservationForm, SignalementForm
 from .models import Entretien, Facteur, Orgue, Photo, Reservation, Signalement, Usage
+from .frise import ECHELLES, dessiner, periode_frise
 from .occupation import chercher_genes, decrire_genes, marges, prises, verrouiller
 
 COMPLETES = ("orgue__lieu", "personne", "exterieur")
@@ -110,49 +111,66 @@ def couper(lignes):
     return lignes[:n], lignes[n:]
 
 
+def collecter(request, retenus, instance, debut, n, voir):
+    """Ce qui occupe ces orgues pendant `n` jours : offices et réservations (avec leur créneau), entretiens sans créneau."""
+    lignes, entretiens = [], []
+    if not retenus:
+        return lignes, entretiens
+    avant, apres = marges(instance)
+    periode = {"debut__date__gte": debut, "debut__date__lt": debut + timedelta(days=n)}
+    occupants = Lieu.occupants()
+    lieux = set().union(*(occupants[o.lieu_id] for o in retenus))
+    offices = Office.objects.filter(annule=False, lieu__in=lieux, **periode)
+    offices = offices.select_related("type", "lieu") if voir("office") else Office.objects.none()
+    visibles = set(Office.objects.visibles(request.user).filter(pk__in=offices).values_list("pk", flat=True))
+    for o in offices:
+        ligne = {"debut": o.debut, "fin": o.fin, "prise": (o.debut - avant, o.fin + apres) if avant or apres else None}
+        lignes.append(ligne | {"office": o, "visible": o.pk in visibles})
+    sorte = Q(nature=Reservation.Nature.ENTRETIEN) | Q(entretien__isnull=False)
+    voulues = Q(pk__in=[])
+    if voir("interne"):
+        voulues |= ~sorte & Q(publique=False)
+    if voir("publique"):
+        voulues |= ~sorte & Q(publique=True)
+    if voir("entretien"):
+        voulues |= sorte
+    reservations = list(Reservation.objects.filter(voulues, prises(retenus, occupants), acceptee=True, **periode).select_related(*COMPLETES))
+    chercher_genes(reservations, instance)
+    lignes += [{"debut": r.debut, "fin": r.fin, "reservation": r} for r in avec_noms(reservations, request.user)]
+    if voir("entretien"):
+        dernier = debut + timedelta(days=n - 1)
+        sans = Entretien.objects.filter(orgue__in=retenus, reservation__isnull=True, date__lte=dernier).select_related("orgue__lieu")
+        entretiens = list(sans.filter(Q(date_fin__gte=debut) | Q(date_fin__isnull=True, date__gte=debut)))
+    return lignes, entretiens
+
+
 @droit("orgues.voir_orgues")
 def orgues(request):
-    """Une semaine d'un ou plusieurs orgues : offices et réservations qui les occupent, puis ses propres réservations à venir."""
+    """Occupation d'un ou plusieurs orgues (semaine, ou frise au jour, à la semaine, au mois), puis ses propres réservations à venir."""
     retenir(request)
     instance = Instance.objects.get()
     retenus, filtre, menu = choisir(request)
     choisi = retenus[0] if len(retenus) == 1 else None
     jour = jour_demande(request)
-    debut = debut_semaine(jour, request.user)
-    jours = {debut + timedelta(days=n): [] for n in range(7)}
-    journees = {j: [] for j in jours}  # entretiens sans créneau : toute la journée, sans bloquer l'orgue
+    frise = request.GET.get("view") == "timeline"
+    echelle = request.GET.get("scale")
+    echelle = echelle if echelle in ECHELLES else "week"
+    debut, n, precedent, suivant = periode_frise(echelle if frise else "week", jour, debut_semaine(jour, request.user))
     choisis = [TYPES_URL[t] for t in request.GET.getlist("type") if t in TYPES_URL]
     voir = lambda t: not choisis or t in choisis  # noqa: E731
-    if retenus:
-        avant, apres = marges(instance)
-        semaine = {"debut__date__gte": debut, "debut__date__lt": debut + timedelta(days=7)}
-        occupants = Lieu.occupants()
-        lieux = set().union(*(occupants[o.lieu_id] for o in retenus))
-        offices = Office.objects.filter(annule=False, lieu__in=lieux, **semaine)
-        offices = offices.select_related("type", "lieu") if voir("office") else Office.objects.none()
-        visibles = set(Office.objects.visibles(request.user).filter(pk__in=offices).values_list("pk", flat=True))
-        for o in offices:
-            ligne = {"debut": o.debut, "fin": o.fin, "prise": (o.debut - avant, o.fin + apres) if avant or apres else None}
-            jours[localdate(o.debut)].append(ligne | {"office": o, "visible": o.pk in visibles})
-        sorte = Q(nature=Reservation.Nature.ENTRETIEN) | Q(entretien__isnull=False)
-        voulues = Q(pk__in=[])
-        if voir("interne"):
-            voulues |= ~sorte & Q(publique=False)
-        if voir("publique"):
-            voulues |= ~sorte & Q(publique=True)
-        if voir("entretien"):
-            voulues |= sorte
-        reservations = list(Reservation.objects.filter(voulues, prises(retenus, occupants), acceptee=True, **semaine).select_related(*COMPLETES))
-        chercher_genes(reservations, instance)
-        for r in avec_noms(reservations, request.user):
-            jours[localdate(r.debut)].append({"debut": r.debut, "fin": r.fin, "reservation": r})
-        if voir("entretien"):
-            dernier = debut + timedelta(days=6)
-            sans = Entretien.objects.filter(orgue__in=retenus, reservation__isnull=True, date__lte=dernier).select_related("orgue__lieu")
-            for e in sans.filter(Q(date_fin__gte=debut) | Q(date_fin__isnull=True, date__gte=debut)):
-                for j in journees:
-                    if e.date <= j <= (e.date_fin or e.date):
-                        journees[j].append({"entretien": e})
+    lignes, entretiens = collecter(request, retenus, instance, debut, n, voir)
+    jours, dessin = {}, {}
+    if frise:
+        dessin = dessiner(retenus, Lieu.occupants(), lignes, entretiens, echelle, debut, n, peut_reserver(request.user))
+    else:
+        jours = {debut + timedelta(days=i): [] for i in range(n)}
+        journees = {j: [] for j in jours}  # entretiens sans créneau : toute la journée, sans bloquer l'orgue
+        for x in lignes:
+            jours[localdate(x["debut"])].append(x)
+        for e in entretiens:
+            for j in journees:
+                if e.date <= j <= (e.date_fin or e.date):
+                    journees[j].append({"entretien": e})
     miennes = list(Reservation.objects.filter(personne=request.user, refusee=False, fin__gte=now()).select_related(*COMPLETES))
     chercher_genes(miennes, instance)
     contexte = {
@@ -166,11 +184,15 @@ def orgues(request):
         "adresse_types": "".join(f"&type={URL_TYPES[t]}" for t in choisis),
         "aujourdhui": localdate(),
         "debut": debut,
-        "fin": debut + timedelta(days=6),
-        "precedent": debut - timedelta(days=7),
-        "suivant": debut + timedelta(days=7),
+        "fin": debut + timedelta(days=n - 1),
+        "precedent": precedent if frise else debut - timedelta(days=7),
+        "suivant": suivant,
+        "frise": frise,
+        "echelle": echelle,
+        "periode_vue": {"day": "jour", "week": "semaine", "month": "mois"}[echelle] if frise else "semaine",
+        "echelles": [("day", _("Jour")), ("week", _("Semaine")), ("month", _("Mois"))],
         "miennes": miennes,
-    } | menu
+    } | menu | dessin
     return render(request, "orgues/orgues.html", contexte)
 
 
@@ -203,7 +225,7 @@ def demander(request, objet):
 def reservation_creer(request):
     if not peut_reserver(request.user):
         raise PermissionDenied
-    depart = {"orgue": request.GET.get("organ"), "date": request.GET.get("date")}
+    depart = {"orgue": request.GET.get("organ"), "date": request.GET.get("date"), "de": request.GET.get("from"), "a": request.GET.get("to")}
     entretien = None  # créneau bloqué pour un entretien : réservé aux gestionnaires des orgues
     if gere(request.user) and request.GET.get("maintenance", "").isdecimal():
         entretien = get_object_or_404(Entretien.objects.select_related("facteur"), pk=request.GET["maintenance"])

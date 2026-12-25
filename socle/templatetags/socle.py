@@ -93,10 +93,12 @@ def bouton_supprimer(context, url, action="supprimer", texte="", demander=False,
 
 @register.inclusion_tag("socle/_periode.html", takes_context=True)
 def periode(context, vue, debut, fin, precedent, suivant):
-    """Sélecteur de période (« mois », « semaine » ou « annee ») : voisins, période affichée grisée, retour au jour. Garde les filtres de l'adresse."""
+    """Sélecteur de période (« jour », « mois », « semaine » ou « annee ») : voisins, période affichée grisée, retour au jour. Garde les filtres de l'adresse."""
     def nom(jour):
         if vue == "annee":
             return str(jour.year)
+        if vue == "jour":
+            return date_format(jour, "j M")
         if vue == "mois":
             return date_format(jour, "F").capitalize()
         return _("Sem. %s") % date_format(jour + timedelta(days=3), "W")  # le mercredi ou le jeudi : bon numéro quelle que soit la semaine
@@ -104,7 +106,7 @@ def periode(context, vue, debut, fin, precedent, suivant):
     if vue == "semaine":
         precedent, suivant = debut - timedelta(days=7), debut + timedelta(days=7)
     ici = debut <= localdate() <= fin
-    cette = {"mois": _("Aujourd'hui"), "semaine": _("Cette semaine"), "annee": _("Cette année")}[vue]
+    cette = {"jour": _("Aujourd'hui"), "mois": _("Aujourd'hui"), "semaine": _("Cette semaine"), "annee": _("Cette année")}[vue]
     base = context["request"].GET.copy()
     base.pop("date", None)
     base = base.urlencode()

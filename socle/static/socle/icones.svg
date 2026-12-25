@@ -36,6 +36,7 @@
 <symbol id="orgues" viewBox="0 0 24 24"><path d="M3 10h3v9H3zM7.5 7h3v12h-3zM13.5 4h3v15h-3zM18 8h3v11h-3z"/></symbol>
 <symbol id="poignee" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></symbol>
 <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/></symbol>
+<symbol id="frise" viewBox="0 0 24 24"><path d="M3 6h9M8 12h11M5 18h8"/></symbol>
 <symbol id="grille" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="7" rx="1"/><rect x="14" y="4" width="6" height="7" rx="1"/><rect x="4" y="14" width="6" height="7" rx="1"/><rect x="14" y="14" width="6" height="7" rx="1"/></symbol>
 <symbol id="liste" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6v.01M4.5 12v.01M4.5 18v.01"/></symbol>
 </svg>

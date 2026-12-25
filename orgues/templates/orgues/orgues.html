@@ -1,22 +1,28 @@
-{% extends "socle/base.html" %}{% load i18n socle %}
+{% extends "socle/base.html" %}{% load i18n static socle %}
 {% block titre %}{% translate "Orgues" %}{% endblock %}
 {% block h1 %}{% translate "Orgues" %}{% endblock %}
 {% block actions %}{% if retenus %}
-<div id="semaine">{% periode "semaine" debut fin precedent suivant %}</div>
+<div id="semaine">{% periode periode_vue debut fin precedent suivant %}</div>
+<nav class="frise-vues" id="vues" aria-label="{% translate 'Vue' %}">{% static 'socle/icones.svg' as icones %}
+<a class="b" href="{% querystring view=None scale=None %}" aria-label="{% translate 'Semaine en colonnes' %}" title="{% translate 'Semaine en colonnes' %}"{% if not frise %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="{{ icones }}#grille"/></svg></a>
+<a class="b" href="{% querystring view='timeline' %}" aria-label="{% translate 'Frise par orgue' %}" title="{% translate 'Frise par orgue' %}"{% if frise %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="{{ icones }}#frise"/></svg></a></nav>
 {% if perms.orgues.reserver_orgue or perms.orgues.gerer_orgues %}<a class="b plein" id="reserver" href="{% url 'reservation_creer' %}{% if choisi %}?organ={{ choisi.pk }}{% endif %}">{% translate "Réserver" %}</a>{% endif %}{% endif %}{% endblock %}
 {% block contenu %}{% include "orgues/_onglets.html" with ici="occupation" %}
 {% if not retenus %}<p class="carte">{% translate "Aucun orgue pour le moment." %}{% if perms.orgues.gerer_orgues %} <a class="b plein" href="{% url 'orgue_creer' %}">{% translate "Ajouter un orgue" %}</a>{% endif %}</p>{% else %}
-<form class="ligne" hx-get="{% url 'orgues' %}" hx-trigger="input delay:300ms, submit" hx-target="#liste" hx-select="#liste" hx-swap="outerHTML" hx-replace-url="true" hx-sync="this:replace" hx-select-oob="#semaine,#reserver">
+<form class="ligne" hx-get="{% url 'orgues' %}" hx-trigger="input delay:300ms, submit" hx-target="#liste" hx-select="#liste" hx-swap="outerHTML" hx-replace-url="true" hx-sync="this:replace" hx-select-oob="#semaine,#vues,#reserver">
+{% if frise %}<input type="hidden" name="view" value="timeline">{% endif %}
 {% include "orgues/_choix.html" %}
-<label class="borne">{% translate "Semaine du" %} <input type="date" name="date" value="{{ jour|date:'Y-m-d' }}"></label>
+{% if frise %}<fieldset class="ligne"><legend class="doux">{% translate "Échelle" %}</legend>{% for code, nom in echelles %}<label class="pilule"><input type="radio" name="scale" value="{{ code }}"{% if code == echelle %} checked{% endif %}> {{ nom }}</label>{% endfor %}</fieldset>{% endif %}
+<label class="borne">{% if frise %}{% translate "Date" %}{% else %}{% translate "Semaine du" %}{% endif %} <input type="date" name="date" value="{{ jour|date:'Y-m-d' }}"></label>
 <fieldset class="ligne"><legend class="doux">{% translate "Afficher" %}</legend>{% for code, nom in types %}<label class="pilule"><input type="checkbox" name="type" value="{{ code }}"{% if code in choisis %} checked{% endif %}> {{ nom }}</label>{% endfor %}</fieldset>
 <button class="b">{% translate "Filtrer" %}</button></form>
-<div id="liste"><h2>{% blocktranslate with du=debut|date:"j F" au=fin|date:"j F Y" %}{{ titre }}, semaine du {{ du }} au {{ au }}{% endblocktranslate %}</h2>
+<div id="liste">{% if frise %}<h2>{{ titre }}, {% if echelle == "day" %}{{ debut|date:"l j F Y" }}{% elif echelle == "month" %}{{ debut|date:"F Y" }}{% else %}{{ debut|date:"j F" }} – {{ fin|date:"j F Y" }}{% endif %}</h2>
+{% include "orgues/_frise.html" %}</div>{% else %}<h2>{% blocktranslate with du=debut|date:"j F" au=fin|date:"j F Y" %}{{ titre }}, semaine du {{ du }} au {{ au }}{% endblocktranslate %}</h2>
 <div class="occupation">{% for j, lignes, reste in jours %}<section{% if j == aujourdhui %} class="auj"{% endif %}><h3>{{ j|date:"l j"|capfirst }}</h3>
 <ul>{% for x in lignes %}{% include "orgues/_puce.html" %}
 {% empty %}<li class="doux">{% translate "Libre" %}</li>{% endfor %}</ul>
 {% if reste %}<details class="reste"><summary class="puce"><span>{% blocktranslate count n=reste|length %}Voir {{ n }} de plus{% plural %}Voir {{ n }} de plus{% endblocktranslate %}</span></summary><ul>{% for x in reste %}{% include "orgues/_puce.html" %}{% endfor %}</ul><button type="button" class="puce" data-replier>{% translate "Réduire" %}</button></details>{% endif %}
-{% if j >= aujourdhui %}{% if perms.orgues.reserver_orgue or perms.orgues.gerer_orgues %}<a class="b petit" href="{% url 'reservation_creer' %}?{% if choisi %}organ={{ choisi.pk }}&amp;{% endif %}date={{ j|date:'Y-m-d' }}" aria-label="{% blocktranslate with jour=j|date:'l j F' %}Réserver le {{ jour }}{% endblocktranslate %}">{% translate "Réserver" %}</a>{% endif %}{% endif %}</section>{% endfor %}</div></div>
+{% if j >= aujourdhui %}{% if perms.orgues.reserver_orgue or perms.orgues.gerer_orgues %}<a class="b petit" href="{% url 'reservation_creer' %}?{% if choisi %}organ={{ choisi.pk }}&amp;{% endif %}date={{ j|date:'Y-m-d' }}" aria-label="{% blocktranslate with jour=j|date:'l j F' %}Réserver le {{ jour }}{% endblocktranslate %}">{% translate "Réserver" %}</a>{% endif %}{% endif %}</section>{% endfor %}</div></div>{% endif %}
 {% endif %}
 {% if miennes or perms.orgues.reserver_orgue %}<h2>{% translate "Mes réservations" %}</h2>
 <ul class="fiches">{% for r in miennes %}<li><div class="t"><strong><a href="{% url 'reservation' r.pk %}">{{ r }}</a></strong> {% if not r.acceptee %}<b class="e at">{% translate "En attente de réponse" %}</b>{% elif r.offices %}<b class="e al">{% translate "En conflit avec un office" %}</b>{% endif %}<span>{{ r.get_nature_display }}{% if r.note %} · {{ r.note }}{% endif %}</span></div>

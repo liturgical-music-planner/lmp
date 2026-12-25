@@ -644,6 +644,46 @@ class LieuxLiesTests(OrguesBase):
         self.assertFalse(Reservation.objects.exists())
 
 
+class FriseTests(OrguesBase):
+    def frise(self, echelle="day", **parametres):
+        return self.lire("orgues", view="timeline", scale=echelle, date=JOUR, **parametres)
+
+    def test_une_ligne_par_orgue_groupees_par_lieu(self):
+        Orgue.objects.create(nom="Positif", lieu=Lieu.objects.create(nom="Crypte"))
+        self.office(titre="Messe du secret")
+        self.reserver(self.ana, "14:00", "15:00")
+        for echelle in ("day", "week", "month"):
+            page = self.frise(echelle)
+            self.assertEqual([(lieu.nom, [r["orgue"].nom for r in rangs]) for lieu, rangs in page.context["lieux"]], [("Crypte", ["Positif"]), ("Église", ["Grand orgue"])], echelle)
+            crypte, eglise = (rangs[0]["barres"] for _lieu, rangs in page.context["lieux"])
+            self.assertEqual((crypte, [b["genre"] for b in eglise]), ([], ["office", "reservation"]), echelle)
+            self.assertContains(page, "Occupé")
+            self.assertNotContains(page, "Messe du secret")
+
+    def test_cliquer_un_vide_preremplit_la_reservation(self):
+        self.entrer(self.ana)
+        adresse = f"{reverse('reservation_creer')}?organ={self.orgue.pk}&amp;date={JOUR}"
+        self.assertContains(self.frise(), f"{adresse}&amp;from=10:00&amp;to=11:00")
+        self.assertContains(self.frise("month"), adresse)
+        initial = self.lire("reservation_creer", organ=self.orgue.pk, date=JOUR, **{"from": "10:00", "to": "11:00"}).context["form"].initial
+        self.assertEqual((initial["de"], initial["a"]), ("10:00", "11:00"))
+
+    def test_sans_le_droit_de_reserver_aucun_vide_cliquable(self):
+        lecteur = self.compte("lecteur@exemple.org")
+        lecteur.user_permissions.add(Permission.objects.get(content_type__app_label="orgues", codename="voir_orgues"))
+        self.entrer(lecteur)
+        page = self.frise()
+        self.assertContains(page, "Grand orgue")
+        self.assertNotContains(page, 'class="frise-vide"')
+
+    def test_creneaux_qui_se_chevauchent_sur_deux_couloirs(self):
+        self.office()
+        self.office()
+        self.entrer(self.ana)
+        [(_lieu, [rang])] = self.frise().context["lieux"]
+        self.assertEqual([b["couloir"] for b in rang["barres"]], [0, 1])
+
+
 class SuiviTests(OrguesBase):
     def test_signalement(self):
         self.entrer(self.ana)
