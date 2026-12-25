@@ -17,6 +17,13 @@ const habiller = li => {
   li.querySelector("[data-texte]").textContent = li.querySelector("[name=text]").value;
   rappeler(li, nom);
 };
+// « Psaume : Ps 28 » dans les lectures du jour : la référence se lit à côté du titre.
+const referencer = nom => {
+  const lecture = nom && document.querySelector(".maker-references .references")?.innerText.split("\n").find(l => l.startsWith(`${nom} :`));
+  volet.querySelector("[data-reference]").textContent = lecture ? lecture.slice(nom.length + 2).trim() : "";
+};
+// Références reçues d'AELF après le chargement de la page.
+document.addEventListener("htmx:afterSettle", e => { if (cible && e.target.closest?.(".maker-references")) referencer(lire(cible).nom); });
 const viser = li => {
   if (!li || li === cible) return;
   cible?.classList.remove("maker-cible");
@@ -28,9 +35,7 @@ const viser = li => {
   const { nom, titre, pk } = lire(li);
   moment.value = pk;
   volet.querySelector("[data-cible]").textContent = titre;
-  // « Psaume : Ps 28 » dans les lectures du jour : la référence se lit à côté du titre.
-  const lecture = nom && document.querySelector(".maker-references .references")?.innerText.split("\n").find(l => l.startsWith(`${nom} :`));
-  volet.querySelector("[data-reference]").textContent = lecture ? lecture.slice(nom.length + 2).trim() : "";
+  referencer(nom);
   rappeler(volet, nom);
   champ.value = "";
   window.htmx?.trigger(champ, "maker");

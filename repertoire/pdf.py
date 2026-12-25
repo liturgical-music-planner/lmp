@@ -1,7 +1,9 @@
 """Lecture, contrôle et assemblage des PDF."""
 
 import logging
+import os
 import subprocess
+import threading
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
@@ -15,6 +17,8 @@ from pypdf.generic import ArrayObject, NameObject
 from socle.models import Instance
 
 from .paroles import lancer
+
+DESSINS = threading.BoundedSemaphore(2)  # une page de couvertures ne lance pas un pdftoppm par fil du serveur
 
 
 def controler(fichier):
@@ -74,10 +78,13 @@ def couverture(fichier):
         with TemporaryDirectory() as dossier:
             image = Path(dossier, "p")
             # -scale-to : l'image reste bornée quelle que soit la taille annoncée de la page.
-            lancer("pdftoppm", "-f", "1", "-l", "1", "-scale-to", "600", "-jpeg", "-singlefile", fichier.path, str(image), delai=15)
+            with DESSINS:
+                lancer("pdftoppm", "-f", "1", "-l", "1", "-scale-to", "600", "-jpeg", "-singlefile", fichier.path, str(image), delai=15)
             octets = image.with_suffix(".jpg").read_bytes()
         cible.parent.mkdir(parents=True, exist_ok=True)
-        cible.write_bytes(octets)
+        provisoire = cible.with_name(f"{cible.name}.{os.getpid()}-{threading.get_ident()}")
+        provisoire.write_bytes(octets)
+        os.replace(provisoire, cible)  # jamais d'image à moitié écrite, que le navigateur garderait
     except (OSError, subprocess.SubprocessError):
         logging.getLogger(__name__).info("Couverture illisible", exc_info=True)
         cache.set(f"sans-{nom}", True, 3600)

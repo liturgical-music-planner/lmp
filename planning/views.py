@@ -903,6 +903,14 @@ def types(request):
     return render(request, "planning/types.html", contexte)
 
 
+def ranger_types(acteur, types, groupe):
+    """`update` ne passe pas par les signaux du journal : une ligne pour l'ensemble."""
+    noms = ", ".join(str(t) for t in types)
+    if noms:
+        types.update(groupe=groupe)
+        journaliser(acteur, gettext_lazy("Types d'office rangés"), groupe or gettext_lazy("Sans groupe"), noms, module="planning")
+
+
 @require_POST
 @droit("planning.gerer_types")
 def types_ranger(request):
@@ -911,7 +919,7 @@ def types_ranger(request):
     if groupe and not groupe.isdecimal():
         raise Http404
     groupe = get_object_or_404(GroupeOffice, pk=groupe) if groupe else None
-    TypeOffice.objects.filter(pk__in=[pk for pk in request.POST.getlist("types") if pk.isdecimal()]).update(groupe=groupe)
+    ranger_types(request.user, TypeOffice.objects.filter(pk__in=[pk for pk in request.POST.getlist("types") if pk.isdecimal()]), groupe)
     return redirect("types")
 
 
@@ -927,7 +935,7 @@ def types_lot(request):
         cible = GroupeOffice.objects.filter(pk=groupe).first() if groupe.isdecimal() else None
         if not cible and groupe != "0":
             return refuser(request, "types")
-        TypeOffice.objects.filter(pk__in=[t.pk for t in types]).update(groupe=cible)
+        ranger_types(request.user, TypeOffice.objects.filter(pk__in=[t.pk for t in types]), cible)
         return bilan(request, "types", len(types))
     if action != "supprimer":
         return refuser(request, "types")
@@ -1091,6 +1099,8 @@ def exterieur_supprimer(request, pk):
         if not request.user.has_perm("socle.effacer_donnees_personne"):
             raise PermissionDenied(_("« %s » a déjà servi (office ou réservation d'orgue) : effacer ses données demande un droit que vous n'avez pas.") % objet)
         return depart_exterieur(request, pk)
+    if request.method == "POST":
+        objet.nom = _("Extérieur n° %d") % objet.pk  # la fiche est effacée : le journal n'en garde pas le nom
     detail = _("Cette fiche n'a jamais servi : elle sera effacée définitivement, avec ses liens d'accès, ses propositions et son autorisation parentale s'il y en a.")
     return supprimer(request, objet, "exterieurs", detail)
 

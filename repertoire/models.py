@@ -164,7 +164,7 @@ class ChantQuerySet(models.QuerySet):
             "-du_moment", "-du_jour", "-du_temps", "recent", "-connu", Lower("titre"), "pk"
         )
 
-    def chercher(self, texte):
+    def chercher(self, texte, paroles=True):
         """Chaque mot doit se trouver dans la fiche ou les paroles, sans tenir compte des accents ni des majuscules.
 
         Ou bien tout le texte est une référence de recueil : « ABC 123 ».
@@ -174,9 +174,10 @@ class ChantQuerySet(models.QuerySet):
         reference = Concat("recueil__sigle", models.Value(" "), "numero")
         references = Reference.objects.annotate(texte=reference).filter(texte__icontains=" ".join(texte.split()))
         par_reference = models.Q(pk__in=references.values("chant")) if texte else models.Q()
-        for mot in texte.split():
+        champs = ("titre", "messe", *Chant.CREDITS, "cote", "note") + (("paroles",) if paroles else ())
+        for mot in list(dict.fromkeys(texte.split()))[:10]:  # plafond : chaque mot parcourt toutes les paroles
             trouve = models.Q()
-            for champ in ("titre", "messe", *Chant.CREDITS, "cote", "note", "paroles"):
+            for champ in champs:
                 trouve |= models.Q(**{f"{champ}__unaccent__icontains": mot})
             chants = chants.filter(trouve | par_reference)
         return chants

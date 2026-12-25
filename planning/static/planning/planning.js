@@ -98,7 +98,7 @@ const reperer = () => {
   tous(".plus", grille).forEach(b => b.classList.toggle("vu", !!b.parentElement.querySelector(".vu[hidden]")));
 };
 
-// Liste directe des noms (écran des rôles) : taper filtre, flèches pour parcourir, Entrée prend le premier.
+// Liste directe des noms (écran des rôles) : taper filtre, flèches pour parcourir, Entrée prend le premier nom cherché.
 const noms = f => tous(".attribution-noms button", f).filter(b => !b.hidden);
 const simple = t => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 document.addEventListener("input", e => e.target.matches("[data-noms]") &&
@@ -107,7 +107,7 @@ document.addEventListener("keydown", e => {
   const f = e.target.closest?.(".attribution-choix");
   if (!f) return;
   const liste = noms(f), i = liste.indexOf(e.target);
-  if (e.key === "Enter" && e.target.matches("[data-noms]")) { e.preventDefault(); liste[0]?.click(); }
+  if (e.key === "Enter" && e.target.matches("[data-noms]")) { e.preventDefault(); if (e.target.value.trim()) liste.find(b => b.value)?.click(); } // champ vide ou « À pourvoir » : rien
   else if (e.key === "ArrowDown") { e.preventDefault(); liste[i + 1]?.focus(); }
   else if (e.key === "ArrowUp") { e.preventDefault(); (liste[i - 1] ?? f.querySelector("[data-noms]")).focus(); }
 });

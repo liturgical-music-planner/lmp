@@ -823,6 +823,11 @@ class AffectationTests(AffectationBase):
         self.assertEqual((self.poste.titulaire, self.poste.confirme), (passage, True))
         self.client.post(reverse("exterieur_supprimer", args=[passage.pk]))
         self.assertTrue(Exterieur.objects.exists())
+        neuf = Exterieur.objects.create(nom="Jamais venu")
+        self.client.post(reverse("exterieur_supprimer", args=[neuf.pk]))
+        self.assertFalse(Exterieur.objects.filter(pk=neuf.pk).exists())
+        ligne = Journal.objects.get(niveau=Journal.Niveau.WARNING, action="Suppression : extérieur")
+        self.assertNotIn("Jamais venu", f"{ligne.cible} {ligne.detail}")
 
     def test_confirmer_ou_refuser(self):
         self.mode("confirmer")
@@ -2205,6 +2210,7 @@ class AttributionTests(AffectationBase):
         lots = {r["lot"]: (r["possibles"], len(r["impossibles"])) for r in reponse.context["raccourcis"]}
         self.assertEqual(lots, {f"day-{repere}": (2, 0), f"series-{repere}": (2, 0), "feast": (2, 0)})
         self.assertContains(reponse, "2 possibles, 0 impossibles")
+        self.assertContains(reponse, "(tous ceux à venir)")
         donnees = {"role": self.poste.fonction.pk, "person": f"u{self.ana.pk}", "lot": f"series-{repere}"}
         self.client.post(reverse("attribution_lot"), donnees)
         self.assertEqual(Poste.objects.filter(personne=self.ana).count(), 2)
@@ -2498,6 +2504,9 @@ class TypesLotTests(Base):
         self.client.post(reverse("types_lot"), {**donnees, "action": "grouper", "groupe": groupe.pk})
         objet.refresh_from_db()
         self.assertEqual(objet.groupe, groupe)
+        self.assertTrue(Journal.objects.filter(action="Types d'office rangés", detail="Lot type").exists())
+        self.client.post(reverse("types_ranger"), {"types": [objet.pk], "groupe": ""})
+        self.assertTrue(Journal.objects.filter(action="Types d'office rangés", cible="Sans groupe").exists())
         self.client.post(reverse("types_lot"), {**donnees, "action": "supprimer"})
         self.assertTrue(TypeOffice.objects.filter(pk=objet.pk).exists())
         self.client.post(reverse("types_lot"), {**donnees, "action": "supprimer", "confirme": "1"})

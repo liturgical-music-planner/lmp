@@ -372,6 +372,34 @@ tous("form.lot-barre").forEach(barre => {
   montrer();
 });
 
+// Agenda `form[data-garder]` : offices cochés gardés d'un mois ou d'un filtre à l'autre (le temps de l'onglet).
+const gardes = () => new Set(JSON.parse(sessionStorage.getItem("agenda") || "[]"));
+const garder = (relire, vider) => {
+  const form = document.querySelector("form[data-garder]");
+  if (!form) return;
+  const choix = vider ? new Set() : gardes(), boites = tous("[name=o]", form);
+  boites.forEach(c => {
+    if (vider) c.checked = false;
+    else if (relire && choix.has(c.value)) c.checked = true;
+    choix[c.checked ? "add" : "delete"](c.value);
+  });
+  sessionStorage.setItem("agenda", JSON.stringify([...choix]));
+  const ailleurs = choix.size - boites.filter(c => c.checked).length, note = form.querySelector("[data-ailleurs]");
+  note.hidden = !ailleurs;
+  note.querySelector("output").value = ailleurs;
+  compter();
+};
+document.addEventListener("change", () => garder());
+document.addEventListener("htmx:load", () => garder(true));
+document.addEventListener("click", e => { if (e.target.closest("form[data-garder] [data-vider]")) { tous("form[data-garder] [data-jour]").forEach(c => { c.checked = false; }); garder(false, true); } });
+// Les cochés qui ne sont plus à l'écran partent aussi.
+document.addEventListener("formdata", e => {
+  if (!e.target.matches("form[data-garder]")) return;
+  const envoyes = new Set(e.formData.getAll("o"));
+  gardes().forEach(v => { if (!envoyes.has(v)) e.formData.append("o", v); });
+});
+garder(true);
+
 // Boutons à icône (`avec_icone`) : l'icône remplace le texte, seulement dans une rangée qui y gagne une ligne.
 const serrer = () => {
   const rangees = [...document.querySelectorAll(":is(.outil, .actions):has(.icone)")];

@@ -289,7 +289,7 @@ def attribution(request):
             if cle in competents:
                 lots = lots_de([l.office for l in lignes])
                 if lignes:
-                    lots["feast"] = _("Dimanches et fêtes")
+                    lots["feast"] = _("Dimanches et fêtes (tous ceux à venir)")
                 if selection:
                     lots = {"selection": _("Les offices sélectionnés")} | lots
                 contexte["raccourcis"] = raccourcis(request.user, lots, fonction, personnes[cle], filtre, selection)

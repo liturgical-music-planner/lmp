@@ -1634,7 +1634,7 @@ class ProgrammeTests(ProgrammeBase):
         self.assertNotContains(self.lire("programme_chercher_lien", jeton, self.office.pk, q="ave"), reverse("chant_creer"))
         Chant.objects.filter(pk=self.ave.pk).update(paroles="Parolesecrete")
         par_lien = self.lire("programme_chercher_lien", jeton, self.office.pk, q="parolesecrete", all=1)
-        self.assertContains(par_lien, str(self.ave))
+        self.assertNotContains(par_lien, str(self.ave))  # les paroles ne sont pas fouillées par un lien
         self.assertNotContains(par_lien, "Parolesecrete")
         self.assertContains(self.lire("acces", jeton), "Ave Maria")
         self.assertEqual(self.lire("programme_chercher_lien", "faux", self.office.pk).status_code, 404)
@@ -2870,6 +2870,14 @@ class RechercheParParolesTests(RepertoireBase):
         self.assertContains(self.lire("repertoire_exporter", q="refugions"), "1 chant à exporter")
         trouve = chercher_chants(self.maitre, "refugions")["chants"][0]
         self.assertIn("réfugions", trouve["extrait"])
+
+    def test_mots_plafonnes(self):
+        # Onzième mot et suivants ignorés, répétitions comptées une fois.
+        mots = " ".join(["ave"] * 12 + ["abri"] + [f"ave{n}" for n in range(20)])
+        sql = str(Chant.objects.chercher(mots).query)
+        self.assertIn("UNACCENT(ave7)", sql)
+        self.assertNotIn("UNACCENT(ave8)", sql)
+        self.assertFalse(Chant.objects.chercher("refugions", paroles=False))
 
     def test_fusion_par_recherche(self):
         double = Chant.objects.create(titre="Ave bis")

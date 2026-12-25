@@ -1086,13 +1086,15 @@ def programme_ligne(request, acces):
 @require_GET
 def programme_chercher(request, acces):
     q = request.GET.get("q", "").strip()[:200]
-    trouves = Chant.objects.filter(archive=False).chercher(q).avec_usage().prefetch_related("reference_set__recueil")
+    # Ni extrait ni recherche dans les paroles par un lien sans connexion : on y devinerait les mots.
+    voit_paroles = not acces.jeton and acces.titulaire.has_perm("repertoire.voir_partitions")
+    trouves = Chant.objects.filter(archive=False).chercher(q, paroles=voit_paroles).avec_usage().prefetch_related("reference_set__recueil")
     moment, tout = nombre(request.GET.get("moment")), "all" in request.GET
     trouves = trouves.proposes(moment, temps_du_jour(acces.office), jour_liturgique(acces.office), tout)
     if "maker" in request.GET:
         trouves = trouves.pour_reunion(acces.office)
     trouves = trouves[: 100 if tout else 12]
-    if not acces.jeton and acces.titulaire.has_perm("repertoire.voir_partitions"):  # aucune parole par un lien sans connexion
+    if voit_paroles:
         trouves = avec_extraits(trouves, q)
     contexte = {"acces": acces, "q": q, "moment": moment, "tout": tout, "chants": trouves, "maker": "maker" in request.GET}
     return render(request, "repertoire/_proposer.html", contexte)

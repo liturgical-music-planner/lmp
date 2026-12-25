@@ -4,7 +4,8 @@
 {% block contenu %}{% include "planning/_filtres.html" %}
 <div id="grille">{% include "repertoire/_maker_aucun.html" %}
 <p class="maker-nav">{% if mois_precedent %}<a class="b" href="{% querystring month=mois_precedent from=None to=None %}">‹ {% translate "Mois précédent" %}</a>{% endif %} {% if mois_suivant %}<a class="b" href="{% querystring month=mois_suivant from=None to=None %}">{% translate "Mois suivant" %} ›</a>{% endif %}</p>
-<form method="get" action="{% url 'maker' %}" data-lot>
+<form method="get" action="{% url 'maker' %}" data-lot data-garder>
+<p class="doux" data-ailleurs hidden>{% translate "Cochés aussi hors de l’écran :" %} <output></output> <button type="button" class="b petit" data-vider>{% translate "Vider la sélection" %}</button></p>
 {% for premier, semaines in mois %}<table class="carte attribution-cal"><caption>{{ premier|date:"F Y"|capfirst }}</caption>
 <thead><tr><th scope="col">{% translate "Lun" %}</th><th scope="col">{% translate "Mar" %}</th><th scope="col">{% translate "Mer" %}</th><th scope="col">{% translate "Jeu" %}</th><th scope="col">{% translate "Ven" %}</th><th scope="col">{% translate "Sam" %}</th><th scope="col">{% translate "Dim" %}</th></tr></thead>
 <tbody>{% for semaine in semaines %}<tr>{% for jour, du_jour in semaine %}<td{% if not du_jour %} class="vide"{% endif %}>{% if jour %}{% if du_jour %}<label class="case maker-agenda-jour"><input type="checkbox" data-jour><span class="attribution-jour">{{ jour.day }}</span><span class="attribution-date">{{ jour|date:"l j F"|capfirst }}</span><span class="cache">{% translate "Tous les offices du" %} {{ jour|date:"j F" }}</span></label>{% else %}<span class="attribution-jour">{{ jour.day }}</span>{% endif %}{% for l in du_jour %}{% with o=l.office %}
