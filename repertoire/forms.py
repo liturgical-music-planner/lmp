@@ -2,14 +2,17 @@ import json
 import re
 from datetime import date
 from functools import reduce
+from io import BytesIO
 from operator import or_
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.db.models import Max, Q
 from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
+from PIL import Image, ImageOps
 
 from planning.liturgie import saison
 from planning.noms import SAISONS, SANCTORAL, noms_liturgiques, reconnaitre, separer_annee, simple
@@ -20,7 +23,7 @@ from . import importation
 from .devine import devinettes
 from .langues import COURANTES, LANGUES, choix
 from .models import Chant, Etiquette, Moment, Partition, ProgrammePdf, Recueil, RecueilPersonnalise, Reference, Temps, indispensables, retirer
-from .pdf import controler
+from .pdf import controler, vignette
 
 
 class Suggestions(forms.TextInput):
@@ -239,6 +242,32 @@ class ProgrammePdfForm(FichierForm):
         widgets = {"fichier": forms.FileInput(attrs={"accept": "application/pdf"})}
 
 
+class ChampCouverture(forms.FileField):
+    """Image réécrite en JPEG, comme les photos d'orgue (`orgues.forms.ChampPhotos`) : rien d'autre que les pixels n'est gardé."""
+
+    TAILLE, COTE = 15, 1000  # Mo, pixels
+    widget = forms.FileInput({"accept": "image/jpeg,image/png,image/webp"})
+
+    def clean(self, data, initial=None):
+        fichier = super().clean(data, initial)
+        return self.reduire(fichier) if data else fichier
+
+    def reduire(self, fichier):
+        if fichier.size > self.TAILLE * 1024 * 1024:
+            raise ValidationError(_("« %(nom)s » dépasse %(max)d Mo.") % {"nom": fichier.name, "max": self.TAILLE})
+        sortie = BytesIO()
+        try:
+            with Image.open(fichier, formats=["JPEG", "PNG", "WEBP"]) as image:
+                image.draft("RGB", (self.COTE, self.COTE))  # JPEG : décodé déjà réduit, bien moins de mémoire
+                image = ImageOps.exif_transpose(image).convert("RGB")
+                image.thumbnail((self.COTE, self.COTE))
+                image.info.clear()
+                image.save(sortie, "JPEG", quality=80, optimize=True)
+        except Exception:  # Pillow laisse passer des erreurs de toutes sortes sur un fichier abîmé ou piégé
+            raise ValidationError(_("« %s » n'est pas une image lisible (JPEG, PNG ou WebP).") % fichier.name)
+        return ContentFile(sortie.getvalue(), "couverture.jpg")
+
+
 class RecueilPdfForm(FichierForm):
     """Remplacement du PDF d'un recueil : à part, car des pages décalées cassent son sommaire."""
 
@@ -256,12 +285,25 @@ class RecueilPdfForm(FichierForm):
                 raise ValidationError(texte % {"pages": self.instance.pages, "fin": fin})
         return fichier
 
+    def save(self):
+        objet = super().save()
+        if self.ancien != objet.fichier.name:
+            retirer(objet.fichier.storage, vignette(self.ancien))
+        return objet
+
 
 class RecueilForm(RecueilPdfForm):
     """Un recueil sans PDF peut en recevoir un ici ; ensuite il ne se change que par `RecueilPdfForm`."""
 
+    image = ChampCouverture(
+        label=gettext_lazy("Image de couverture"),
+        required=False,
+        help_text=gettext_lazy("Facultatif : JPEG, PNG ou WebP, 15 Mo au plus. Sans image, la couverture est la première page du PDF, ou à défaut un dessin avec le titre et le sigle."),
+    )
+    sans_image = forms.BooleanField(label=gettext_lazy("Retirer l'image de couverture actuelle"), label_suffix="", required=False)
+
     class Meta(RecueilPdfForm.Meta):
-        fields = ["nom", "sigle", "categorie", "fichier"]
+        fields = ["nom", "sigle", "categorie", "annexe_de", "fichier", "image"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -269,8 +311,21 @@ class RecueilForm(RecueilPdfForm):
         categories = Recueil.objects.exclude(categorie="").order_by("categorie").values_list("categorie", flat=True).distinct()
         self.fields["categorie"].widget = Suggestions("categories", categories)
         self.fields["categorie"].widget.attrs |= attributs
+        self.fields["annexe_de"].queryset = Recueil.objects.filter(annexe_de=None).exclude(pk=self.instance.pk)
+        self.fields["annexe_de"].empty_label = _("Aucun : c'est un recueil ordinaire")
         if self.ancien:
             del self.fields["fichier"]
+        self.ancienne_image = self.instance.image.name
+        if not self.ancienne_image:
+            del self.fields["sans_image"]
+
+    def save(self):
+        if self.cleaned_data.get("sans_image") and "image" not in self.changed_data:
+            self.instance.image = ""
+        objet = super().save()
+        if self.ancienne_image != objet.image.name:
+            retirer(objet.image.storage, self.ancienne_image)
+        return objet
 
 
 def saison_de(celebration, noms):

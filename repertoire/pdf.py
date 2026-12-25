@@ -1,14 +1,20 @@
 """Lecture, contrôle et assemblage des PDF."""
 
+import logging
+import subprocess
 from io import BytesIO
-from tempfile import TemporaryFile
+from pathlib import Path
+from tempfile import TemporaryDirectory, TemporaryFile
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, NameObject
 
 from socle.models import Instance
+
+from .paroles import lancer
 
 
 def controler(fichier):
@@ -50,6 +56,33 @@ def feuille(pdf, n):
     """La page `n` seule, en PDF."""
     with pdf.open() as contenu:
         return assembler([sans_liens(PdfReader(contenu).pages[n - 1])])
+
+
+def vignette(nom):
+    """Nom de l'image de la première page de ce PDF ; "" sans PDF. Un PDF remplacé change de nom, donc d'image."""
+    return f"couvertures/{Path(nom).stem}.jpg" if nom else ""
+
+
+def couverture(fichier):
+    """`vignette` de ce PDF, dessinée à la première demande ; "" s'il n'y a pas de PDF ou s'il ne se dessine pas."""
+    nom = vignette(fichier.name)
+    if not nom or (cible := Path(fichier.storage.path(nom))).exists():
+        return nom
+    if cache.get(f"sans-{nom}"):  # un PDF qui échoue n'est pas repris à chaque affichage de la liste
+        return ""
+    try:
+        with TemporaryDirectory() as dossier:
+            image = Path(dossier, "p")
+            # -scale-to : l'image reste bornée quelle que soit la taille annoncée de la page.
+            lancer("pdftoppm", "-f", "1", "-l", "1", "-scale-to", "600", "-jpeg", "-singlefile", fichier.path, str(image), delai=15)
+            octets = image.with_suffix(".jpg").read_bytes()
+        cible.parent.mkdir(parents=True, exist_ok=True)
+        cible.write_bytes(octets)
+    except (OSError, subprocess.SubprocessError):
+        logging.getLogger(__name__).info("Couverture illisible", exc_info=True)
+        cache.set(f"sans-{nom}", True, 3600)
+        return ""
+    return nom
 
 
 def sans_liens(page):

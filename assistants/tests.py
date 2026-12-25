@@ -443,6 +443,11 @@ class RepertoireTests(AvecMcp, RepertoireBase):
         self.reussi("modifier_recueil", id=neuf["id"], categorie="Carnets")
         self.assertEqual(self.reussi("modifier_recueil", id=neuf["id"], nom="Autre carnet")["categorie"], "Carnets")  # gardée
         self.assertEqual(self.reussi("modifier_recueil", id=self.recueil.pk, nom="Vergers")["pages"], 4)
+        self.assertEqual(self.reussi("modifier_recueil", id=neuf["id"], annexe_de=self.recueil.pk)["annexe_de"], self.recueil.pk)
+        self.assertEqual(self.reussi("modifier_recueil", id=neuf["id"], nom="Autre carnet")["annexe_de"], self.recueil.pk)  # gardée
+        self.assertIn(self.recueil.pk, [r["annexe_de"] for r in self.reussi("lister_recueils")["recueils"]])
+        self.refuse_outil("modifier_recueil", "annexe", id=self.recueil.pk, annexe_de=neuf["id"])
+        self.assertIsNone(self.reussi("modifier_recueil", id=neuf["id"], annexe_de=0)["annexe_de"])
         self.recueil.refresh_from_db()
         self.assertTrue(self.recueil.fichier)
         ligne = self.reussi("completer_sommaire", recueil=self.recueil.pk, lignes=[{"numero": "1", "premiere": 2, "titre": "Le verger"}])["lignes"][0]

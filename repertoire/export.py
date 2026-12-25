@@ -6,7 +6,8 @@ objets ont un identifiant propre au zip (« m1 », « t1 », « r1 », « c1 »)
     {"format": "lmp-repertoire", "version": 1, "application": "0.2",
      "moments":  [{"id", "nom", "etiquettes": [nom], "reprend": id de moment ou null}],  # dans l'ordre d'affichage
      "temps":    [{"id", "nom", "saison"}],                                             # saison : `Temps.Saison` ou ""
-     "recueils": [{"id", "nom", "sigle", "categorie", "pages", "fichier": "files/….pdf" ou null}],
+     "recueils": [{"id", "nom", "sigle", "categorie", "pages", "fichier": "files/….pdf" ou null,
+                   "annexe_de": id de recueil ou null}],
      "chants":   [{"id", "titre", "messe", les `Chant.CREDITS`, "cote", "langue", "paroles", "paroles_relevees", "note", "archive",
                    "moments": [id], "temps": [id],
                    "references": [{"recueil": id, "nature", "numero", "premiere", "derniere"}],  # pages : entiers ou null
@@ -14,7 +15,8 @@ objets ont un identifiant propre au zip (« m1 », « t1 », « r1 », « c1 »)
                                    "reference": rang dans "references" ou null}]}]}
 
 Seules les partitions publiées sont exportées. Celle d'un recueil a `reference` et pas de `fichier` : ses pages sont celles de la
-référence, dans le PDF du recueil (joint en entier, seulement s'il sert à un chant exporté).
+référence, dans le PDF du recueil (joint en entier, seulement s'il sert à un chant exporté). Le recueil dont un autre est l'annexe
+vient aussi. Les images de couverture envoyées ne sont pas exportées.
 """
 
 import json
@@ -37,7 +39,7 @@ class TropGros(Exception):
 
 def ecrire(sortie, chants):
     """Écrit le zip de ces chants dans `sortie`. `FileNotFoundError` si un fichier manque sur le disque, `TropGros` au-delà des limites de l'import."""
-    chants = list(chants.prefetch_related("moments", "temps", "reference_set__recueil", "partition_set__fonctions"))
+    chants = list(chants.prefetch_related("moments", "temps", "reference_set__recueil__annexe_de", "partition_set__fonctions"))
     if len(chants) > NOMBRE_MAX:
         raise TropGros
     moments = {m.pk: m for c in chants for m in c.moments.all()}
@@ -69,7 +71,8 @@ def ecrire(sortie, chants):
 
         def recueil(r):
             if r.pk not in recueils:
-                recueils[r.pk] = {"id": f"r{len(recueils) + 1}", "nom": r.nom, "sigle": r.sigle, "categorie": r.categorie, "pages": 0, "fichier": None}
+                maitre = recueil(r.annexe_de)["id"] if r.annexe_de else None
+                recueils[r.pk] = {"id": f"r{len(recueils) + 1}", "nom": r.nom, "sigle": r.sigle, "categorie": r.categorie, "pages": 0, "fichier": None, "annexe_de": maitre}
             return recueils[r.pk]
 
         fiches = []

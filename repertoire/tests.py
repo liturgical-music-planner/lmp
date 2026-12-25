@@ -406,6 +406,29 @@ class ImportTests(RepertoireBase):
         self.supprimer(objet)
         self.assertEqual(list(Recueil.objects.all()), [ici])
 
+    def test_annexe(self):
+        maitre = Recueil.objects.create(nom="Principal", sigle="PR")
+        Recueil.objects.filter(pk=self.recueil.pk).update(annexe_de=maitre)
+        self.zip = b"".join(self.lire("repertoire_exporter", download=1).streaming_content)
+        self.vider()
+        objet = self.importer()
+        self.assertEqual(Recueil.objects.get(sigle="ABC").annexe_de, Recueil.objects.get(sigle="PR"))
+        self.supprimer(objet)
+        self.assertFalse(Recueil.objects.exists())
+        # Le recueil principal d'ici est repris, sauf s'il est lui-même une annexe.
+        ici = Recueil.objects.create(nom="D'ici", sigle="PR")
+        self.supprimer(self.importer())
+        self.assertEqual(list(Recueil.objects.all()), [ici])
+        Recueil.objects.filter(pk=ici.pk).update(annexe_de=Recueil.objects.create(nom="Autre", sigle="AU"))
+        self.importer()
+        self.assertIsNone(Recueil.objects.get(sigle="ABC").annexe_de)
+
+    def test_export_d_avant_les_annexes(self):
+        self.zip = self.refaire(lambda m: [r.pop("annexe_de") for r in m["recueils"]])
+        self.vider()
+        self.importer()
+        self.assertIsNone(Recueil.objects.get().annexe_de)
+
     def test_suppression_garde_utilises_et_modifies(self):
         self.vider()
         objet = self.importer()
@@ -854,6 +877,27 @@ class GroupesTests(RepertoireBase):
         beta.delete()
         self.assertNotContains(self.lire("recueil_creer"), "Carnets")
 
+    def test_recueils_cherches_et_filtres(self):
+        Recueil.objects.create(nom="Alpha", sigle="Z", fichier="absent.pdf", pages=1)
+        Recueil.objects.create(nom="Bêta", sigle="B", categorie="Carnets")
+        RecueilPersonnalise.objects.create(titre="Veillée")
+        for parametres, attendus in (({"q": "beta"}, ["Bêta"]), ({"q": "z"}, ["Alpha"]), ({"category": "Carnets"}, ["Bêta"]), ({"scanned": "1"}, ["Alpha"])):
+            with self.subTest(parametres):
+                self.assertEqual(self.groupes("recueils", **parametres), [("", attendus)])
+        self.assertContains(self.lire("recueils", q="rien"), "Aucun recueil ne correspond")
+        self.assertEqual([str(r) for r in self.lire("recueils", q="veillee").context["perso"]], ["Veillée"])
+        self.assertNotContains(self.lire("recueils", scanned="1"), "Veillée")
+
+    def test_recueils_en_couvertures_ou_en_liste(self):
+        Recueil.objects.create(nom="Alpha", sigle="Z")
+        images, liste = self.lire("recueils"), self.lire("recueils", view="list")
+        self.assertContains(images, 'class="rec-livres"')
+        self.assertNotContains(liste, 'class="rec-livres"')
+        self.assertContains(liste, "rec-mini")
+        for page in (images, liste):
+            self.assertContains(page, 'aria-label="Couvertures"')
+            self.assertContains(page, 'aria-label="Liste"')
+
 
 class RecueilPersonnaliseTests(RepertoireBase):
     def setUp(self):
@@ -940,7 +984,7 @@ class RecueilTests(RepertoireBase):
     def ajouter(self, numero, nouveau="", **donnees):
         if nouveau:
             donnees |= {"nouveau": "1", "fiche-titre": nouveau}
-        self.reponse = self.envoyer("recueil", self.recueil.pk, **{"nature": "numero", "numero": numero} | donnees)
+        self.reponse = self.envoyer("recueil_sommaire", self.recueil.pk, **{"nature": "numero", "numero": numero} | donnees)
 
     def test_sommaire(self):
         self.ajouter("10", chant=self.ave.pk, premiere=4, derniere=6)
@@ -971,6 +1015,104 @@ class RecueilTests(RepertoireBase):
         self.assertContains(self.lire("chant_choisir", song=self.ave.pk), f'name="chant" value="{self.ave.pk}"')
         self.assertContains(self.lire("chant_choisir"), 'type="search"')
         self.assertFalse(Reference.objects.exists())
+
+    def fichiers(self):
+        return sorted(f.name for f in Path(settings.MEDIA_ROOT, "couvertures").glob("*"))
+
+    def couverture(self):
+        reponse = self.lire("recueil_couverture", self.recueil.pk)
+        return Image.open(BytesIO(b"".join(reponse.streaming_content))) if reponse.status_code == 200 else reponse.status_code
+
+    def modifier(self, **donnees):
+        with self.captureOnCommitCallbacks(execute=True):
+            reponse = self.envoyer("recueil_modifier", self.recueil.pk, **{"nom": "Chants notés", "sigle": "CN"} | donnees)
+        self.recueil.refresh_from_db()
+        return reponse
+
+    def photo(self, format="JPEG", taille=(1600, 1200)):
+        contenu, exif = BytesIO(), Image.Exif()
+        exif[0x010F] = "Appareil secret"
+        Image.new("RGB", taille, "red").save(contenu, format, exif=exif)
+        return SimpleUploadedFile("p.jpg", contenu.getvalue(), "image/jpeg")
+
+    def test_couverture_du_pdf(self):
+        self.assertContains(self.lire("recueil", self.recueil.pk), reverse("recueil_couverture", args=[self.recueil.pk]))
+        image = self.couverture()
+        self.assertEqual((image.format, max(image.size)), ("JPEG", 600))
+        self.assertEqual(len(self.fichiers()), 1)
+        with mock.patch("repertoire.pdf.lancer") as lancer:  # déjà faite
+            etag = self.lire("recueil_couverture", self.recueil.pk)["ETag"]
+        lancer.assert_not_called()
+        self.assertEqual(self.client.get(reverse("recueil_couverture", args=[self.recueil.pk]), headers={"if-none-match": etag}).status_code, 304)
+        ancienne = self.fichiers()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.envoyer("recueil_pdf_remplacer", self.recueil.pk, fichier=pdf(pages=2, largeur=900))
+        self.recueil.refresh_from_db()
+        self.assertEqual(self.fichiers(), [])
+        self.assertGreater(self.couverture().width, 500)
+        self.assertNotEqual(self.fichiers(), ancienne)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.recueil.delete()
+        self.assertEqual(self.fichiers(), [])
+
+    def test_couverture_impossible(self):
+        Path(self.recueil.fichier.path).write_bytes(b"%PDF-1.4 abime")
+        self.assertEqual(self.couverture(), 404)
+        with mock.patch("repertoire.pdf.lancer") as lancer:  # pas repris à chaque affichage
+            self.assertEqual(self.couverture(), 404)
+        lancer.assert_not_called()
+        Recueil.objects.update(fichier="")
+        self.assertEqual(self.couverture(), 404)
+        self.assertNotContains(self.lire("recueils"), reverse("recueil_couverture", args=[self.recueil.pk]))
+
+    def test_image_de_couverture(self):
+        self.modifier(image=self.photo())
+        image = self.couverture()
+        self.assertEqual((image.format, image.size, dict(image.getexif())), ("JPEG", (1000, 750), {}))
+        premiere = self.fichiers()
+        self.assertEqual(len(premiere), 1)
+        self.modifier()  # gardée
+        self.assertEqual(self.fichiers(), premiere)
+        self.modifier(image=self.photo("PNG"))
+        self.assertEqual(len(self.fichiers()), 1)
+        self.assertNotEqual(self.fichiers(), premiere)
+        self.modifier(sans_image="on")
+        self.assertEqual((self.recueil.image.name, self.fichiers()), ("", []))
+        self.assertEqual(max(self.couverture().size), 600)  # de nouveau la page 1
+
+    def test_image_refusee(self):
+        self.assertContains(self.modifier(image=SimpleUploadedFile("p.jpg", b"<svg onload='x'/>", "image/jpeg")), "pas une image lisible")
+        with mock.patch("repertoire.forms.ChampCouverture.TAILLE", 0):
+            self.assertContains(self.modifier(image=self.photo()), "dépasse 0 Mo")
+        self.assertEqual((self.recueil.image.name, self.fichiers()), ("", []))
+
+    def test_couverture_reservee(self):
+        self.modifier(image=self.photo())
+        self.entrer(self.compte("v@exemple.org", "voir_partitions"))
+        self.assertEqual(self.lire("recueil_couverture", self.recueil.pk).status_code, 200)
+        self.entrer(self.compte("rien@exemple.org"))
+        self.assertEqual(self.lire("recueil_couverture", self.recueil.pk).status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.lire("recueil_couverture", self.recueil.pk).status_code, 302)  # vers la connexion
+
+    def test_annexes(self):
+        self.envoyer("recueil_creer", nom="Contrechants", sigle="CC", annexe_de=self.recueil.pk)
+        annexe = Recueil.objects.get(sigle="CC")
+        self.assertEqual(annexe.annexe_de, self.recueil)
+        for page in (self.lire("recueils"), self.lire("recueils", view="list")):
+            self.assertContains(page, "Annexe de Chants notés")
+        self.assertContains(self.lire("recueil", self.recueil.pk), "Contrechants")
+        self.assertContains(self.lire("recueil", annexe.pk), reverse("recueil", args=[self.recueil.pk]))
+        # Un seul niveau
+        self.envoyer("recueil_creer", nom="Sous-annexe", sigle="SA", annexe_de=annexe.pk)
+        self.assertFalse(Recueil.objects.filter(sigle="SA").exists())
+        autre = Recueil.objects.create(nom="Autre", sigle="AU")
+        for vise in (autre, self.recueil):
+            self.assertEqual(self.modifier(annexe_de=vise.pk).status_code, 200)
+            self.assertIsNone(self.recueil.annexe_de)
+        self.envoyer("recueil_supprimer", self.recueil.pk)
+        annexe.refresh_from_db()
+        self.assertIsNone(annexe.annexe_de)
 
     def test_celebrations(self):
         """Écrites librement, reconnues dans le calendrier, rangées selon l'année liturgique."""
@@ -1034,7 +1176,10 @@ class RecueilTests(RepertoireBase):
         self.entrer(self.compte("o@exemple.org", modele="Organiste"))
         self.ajouter("3", chant=self.ave.pk)
         self.assertEqual((self.reponse.status_code, Reference.objects.count()), (403, 1))
-        self.assertEqual(self.lire("recueil", self.recueil.pk).status_code, 200)
+        self.assertEqual(self.lire("recueil_sommaire", self.recueil.pk).status_code, 403)
+        page = self.lire("recueil", self.recueil.pk)
+        self.assertContains(page, "Ave Maria")
+        self.assertNotContains(page, reverse("recueil_sommaire", args=[self.recueil.pk]))
 
     def test_changer_les_pages_et_le_pdf(self):
         self.ajouter("1", chant=self.ave.pk, premiere=8)
@@ -1187,7 +1332,7 @@ class LecteurTests(RepertoireBase):
 
     def test_present_pendant_la_saisie(self):
         recueil = Recueil.objects.create(nom="Chants notés", sigle="CN", pages=3, fichier=pdf(pages=3))
-        self.assertContains(self.lire("recueil", recueil.pk), 'data-remplir="id_premiere"')
+        self.assertContains(self.lire("recueil_sommaire", recueil.pk), 'data-remplir="id_premiere"')
         self.entrer(self.compte("v@exemple.org", "voir_partitions"))
         page = self.lire("recueil", recueil.pk)
         self.assertNotContains(page, "data-pdf")

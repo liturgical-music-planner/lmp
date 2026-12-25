@@ -26,6 +26,7 @@ from socle.models import Instance, Ordonnee, Utilisateur
 from .langues import afficher
 from .paroles import FILE, ocr_possible, relever
 from .pdf import pages as pages_de
+from .pdf import vignette
 
 
 class Etiquette(models.Model):
@@ -326,6 +327,10 @@ def chemin(objet, _nom):
     return f"{objet._meta.model_name}s/{get_random_string(24)}.pdf"
 
 
+def chemin_couverture(_objet, _nom):
+    return f"couvertures/{get_random_string(24)}.jpg"
+
+
 def chemin_zip(objet, nom):
     return chemin(objet, nom).removesuffix("pdf") + "zip"
 
@@ -340,6 +345,16 @@ class Recueil(models.Model):
     )
     pages = models.PositiveSmallIntegerField(default=0, editable=False)
     categorie = models.CharField(_("catégorie"), max_length=200, blank=True, help_text=_("Facultatif : sert à grouper les recueils."))
+    image = models.FileField(_("image de couverture"), upload_to=chemin_couverture, blank=True)  # sans elle : la première page du PDF
+    annexe_de = models.ForeignKey(
+        "self",
+        models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="annexes",
+        verbose_name=_("annexe de"),
+        help_text=_("Facultatif : le recueil principal, par exemple pour un cahier de contrechants. Une annexe n'a pas elle-même d'annexe."),
+    )
 
     class Meta:
         verbose_name = _("recueil")
@@ -348,6 +363,10 @@ class Recueil(models.Model):
 
     def __str__(self):
         return self.nom
+
+    def clean(self):
+        if self.annexe_de and (self.annexe_de == self or self.annexe_de.annexe_de_id or self.pk and self.annexes.exists()):
+            raise ValidationError(_("Un recueil qui a des annexes ne peut pas en devenir une, et une annexe ne peut pas avoir d'annexe."))
 
     def sommaire(self):
         """Dans l'ordre naturel des numéros et références (2, 10, 10 bis), puis selon l'année liturgique pour les célébrations."""
@@ -637,6 +656,12 @@ class ProgrammePdf(models.Model):
 def effacer_fichier(instance, **kwargs):
     """Aussi quand la suppression vient d'ailleurs (chant supprimé). Une fois la base enregistrée."""
     retirer(instance.fichier.storage, instance.fichier.name)
+
+
+@receiver(models.signals.post_delete, sender=Recueil)
+def effacer_couverture(instance, **kwargs):
+    retirer(instance.image.storage, instance.image.name)
+    retirer(instance.fichier.storage, vignette(instance.fichier.name))
 
 
 @receiver(models.signals.post_save, sender=Partition)

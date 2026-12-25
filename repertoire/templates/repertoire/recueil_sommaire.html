@@ -1,0 +1,14 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Sommaire" %} : {{ recueil }}{% endblock %}
+{% block h1 %}{% translate "Sommaire" %} : {{ recueil }} ({{ recueil.sigle }}){% endblock %}
+{% block actions %}{% if recueil.fichier %}<a class="b" href="{% url 'recueil_fichier' recueil.pk %}" target="_blank" rel="noopener" data-lecteur="{{ recueil }}" data-pages="{{ recueil.pages }}">{% translate "Ouvrir le PDF" %}</a>{% endif %}{% endblock %}
+{% block contenu %}
+<div{% if recueil.fichier %} class="atelier"{% endif %}><form class="carte champs" method="post" id="ajout" data-choix hx-post="{{ request.path }}" hx-target="#ajout" hx-select="#ajout" hx-select-oob="#sommaire,#messages" hx-swap="outerHTML show:none" hx-disinherit="*">{% csrf_token %}<h2>{% translate "Ajouter un chant au sommaire" %}</h2>{{ form.as_div }}
+<div id="choix" class="champs">{% include "repertoire/_choix.html" %}</div></form>
+{% if recueil.fichier %}<section class="lecteur carte" aria-label="{% translate 'PDF du recueil' %}" data-pdf="{% url 'recueil_fichier' recueil.pk %}" data-pages="{{ recueil.pages }}" {% include "repertoire/_lecteur_textes.html" %}>
+<div class="actions">{% include "repertoire/_lecteur_barre.html" %}<button type="button" class="b oui" data-remplir="id_premiere">{% translate "Première page" %}</button><button type="button" class="b oui" data-remplir="id_derniere">{% translate "Dernière page" %}</button></div>
+<p data-etat role="status"></p><div class="feuilles" tabindex="0" role="region" aria-label="{% translate 'Pages du PDF' %}"></div></section>{% endif %}</div>
+<section id="sommaire"><h2>{% translate "Sommaire" %}</h2>
+{% include "repertoire/_sommaire.html" with modifiable=True %}</section>
+{% if recueil.fichier %}{% include "repertoire/_lecteur.html" %}{% endif %}
+{% endblock %}

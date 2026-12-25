@@ -18,7 +18,7 @@
 {% for role, nom in chant.credits %}<dt>{{ role }}</dt><dd>{{ nom }}</dd>
 {% endfor %}{% if chant.cote %}<dt>{% translate "Cote" %}</dt><dd>{{ chant.cote }}</dd>{% endif %}
 {% if chant.langue %}<dt>{% translate "Langue" %}</dt><dd>{{ chant.langues_affichees }}</dd>{% endif %}
-{% if references %}<dt>{% translate "Recueils" %}</dt><dd>{% for r in references %}<a href="{% url 'recueil' r.recueil_id %}" title="{{ r.recueil }}">{{ r }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+{% if references %}<dt>{% translate "Recueils" %}</dt><dd class="rec-references">{% for r in references %}<a href="{% url 'recueil' r.recueil_id %}" title="{{ r.recueil }}">{% include "repertoire/_couverture.html" with r=r.recueil mini=True %}{{ r }}</a>{% endfor %}</dd>{% endif %}
 {% if chant.moments.all %}<dt>{% translate "Moments" %}</dt><dd>{{ chant.moments.all|join:", " }}</dd>{% endif %}
 {% if chant.temps.all %}<dt>{% translate "Temps" %}</dt><dd>{{ chant.temps.all|join:", " }}</dd>{% endif %}
 <dt>{% translate "Utilisation" %}</dt><dd>{{ chant.usage }}</dd></dl></section>

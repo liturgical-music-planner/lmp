@@ -7,6 +7,7 @@ from pathlib import Path
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Case, Count, F, IntegerField, OuterRef, Prefetch, Subquery, Value, When, prefetch_related_objects
@@ -39,7 +40,7 @@ from .paroles import FILE, relever
 from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps, avec_extraits, indispensables, relayer
 from .feuille_chants import feuille_chants
 from .livret import livret, programmes, recueil_personnalise
-from .pdf import assembler, controler, feuille, pages
+from .pdf import assembler, controler, couverture, feuille, pages
 from .pdf import pages as pages_de
 from .programme import (
     adaptables,
@@ -522,8 +523,15 @@ def partition_traiter(request, pk):
 @droit("repertoire.voir_partitions")
 def recueils(request):
     tri = request.GET.get("sort") if request.GET.get("sort") in ("abbreviation", "count") else ""
-    liste = Recueil.objects.annotate(nombre=Count("reference"))
-    liste = liste.order_by(*{"abbreviation": ["sigle"], "count": ["-nombre", "nom"]}.get(tri, ["nom"]), "pk")
+    q, categorie, scannes = request.GET.get("q", "").strip()[:200], request.GET.get("category", ""), request.GET.get("scanned") == "1"
+    cherches = simple(q).split()
+
+    def trouve(*textes):
+        return all(mot in simple(" ".join(textes)) for mot in cherches)
+
+    tous = Recueil.objects.select_related("annexe_de").annotate(nombre=Count("reference"))
+    tous = tous.order_by(*{"abbreviation": ["sigle"], "count": ["-nombre", "nom"]}.get(tri, ["nom"]), "pk")
+    liste = [r for r in tous if trouve(r.nom, r.sigle, r.categorie) and categorie in ("", r.categorie) and (r.fichier or not scannes)]
     groupe = "category" if request.GET.get("group") == "category" else ""
     groupes = {}
     for r in liste:
@@ -532,7 +540,19 @@ def recueils(request):
     if groupe:
         groupes = [(nom or _("Sans catégorie"), membres) for nom, membres in groupes]
     perso = RecueilPersonnalise.objects.annotate(nombre=Count("chantrecueil")).order_by("titre", "pk")
-    return render(request, "repertoire/recueils.html", {"groupes": groupes, "tri": tri, "groupe": groupe, "perso": perso})
+    contexte = {
+        "groupes": groupes,
+        "tri": tri,
+        "groupe": groupe,
+        "perso": [r for r in perso if trouve(r.titre, r.sous_titre, r.lieu)],
+        "q": q,
+        "categorie": categorie,
+        "categories": sorted({r.categorie for r in tous if r.categorie}, key=simple),
+        "scannes": scannes,
+        "filtres": bool(categorie or scannes),  # sans objet pour les recueils personnalisés, alors masqués
+        "vue": "list" if request.GET.get("view") == "list" else "images",
+    }
+    return render(request, "repertoire/recueils.html", contexte)
 
 
 # Recueils personnalisés : mêmes droits que les recueils
@@ -641,16 +661,22 @@ def recueil_perso_ligne(request):
 
 @droit("repertoire.voir_partitions")
 def recueil(request, pk):
-    """Sommaire ; qui gère le répertoire y ajoute un chant, choisi dans la recherche ou créé au passage."""
+    """Fiche : couverture, informations, annexes et sommaire."""
+    objet = get_object_or_404(Recueil.objects.select_related("annexe_de"), pk=pk)
+    retenir(request)
+    annexes = objet.annexes.annotate(nombre=Count("reference"))
+    return render(request, "repertoire/recueil.html", {"recueil": objet, "annexes": annexes, "lignes": objet.sommaire(), "retour": reverse("recueils")})
+
+
+@droit("repertoire.gerer_repertoire")
+def recueil_sommaire(request, pk):
+    """Sommaire à remplir : chaque chant est choisi dans la recherche ou créé au passage."""
     objet = get_object_or_404(Recueil, pk=pk)
-    gere = request.user.has_perm("repertoire.gerer_repertoire")
     retenir(request)
     nouvelle = Reference(recueil=objet)
-    form = ReferenceForm(request.POST or None, instance=nouvelle) if gere else None
+    form = ReferenceForm(request.POST or None, instance=nouvelle)
     choisi = fiche = None
     if request.method == "POST":
-        if not gere:
-            raise PermissionDenied
         if "nouveau" in request.POST:
             fiche = ChantForm(request.POST, prefix="fiche", bref=True)
         else:
@@ -665,9 +691,9 @@ def recueil(request, pk):
             if fiche and nouvelle.nature == Reference.Nature.CELEBRATION:  # le champ, masqué, est déduit
                 nouvelle.chant.temps.set(Temps.objects.filter(saison=saison_de(nouvelle.numero, form.noms)))
             messages.success(request, _("%(numero)s : %(chant)s") % {"numero": nouvelle, "chant": nouvelle.chant})
-            return redirect("recueil", pk)
-    contexte = {"recueil": objet, "lignes": objet.sommaire(), "form": form, "retour": reverse("recueils")}
-    return render(request, "repertoire/recueil.html", contexte | {"choisi": choisi, "fiche": fiche})
+            return redirect("recueil_sommaire", pk)
+    contexte = {"recueil": objet, "lignes": objet.sommaire(), "form": form, "retour": reverse("recueil", args=[pk])}
+    return render(request, "repertoire/recueil_sommaire.html", contexte | {"choisi": choisi, "fiche": fiche})
 
 
 @droit("repertoire.gerer_repertoire")
@@ -707,20 +733,38 @@ def recueil_fichier(request, pk):
     return servir(objet.fichier.open, objet, "download" in request.GET, request.headers.get("Range", ""))
 
 
+@cache_control(private=True, no_cache=True)
+@droit("repertoire.voir_partitions")
+def recueil_couverture(request, pk):
+    """Image envoyée, sinon première page du PDF. Introuvable, elle laisse voir la couverture dessinée (`_couverture.html`)."""
+    objet = get_object_or_404(Recueil, pk=pk)
+    nom = objet.image.name or couverture(objet.fichier)
+    if not nom:
+        raise Http404
+    marque = f'"{Path(nom).stem}"'  # une image ne change jamais : remplacée, elle change de nom
+    if reponse := get_conditional_response(request, etag=marque):
+        return reponse
+    try:
+        contenu = default_storage.open(nom)
+    except FileNotFoundError:
+        raise Http404
+    return FileResponse(contenu, content_type="image/jpeg", headers={"ETag": marque})
+
+
 @droit("repertoire.gerer_repertoire")
 def reference_modifier(request, pk):
     objet = get_object_or_404(Reference.objects.select_related("recueil"), pk=pk)
     form = ReferenceForm(request.POST or None, instance=objet)
     if form.is_valid():
         form.save()
-        return redirect("recueil", objet.recueil_id)
-    return formulaire(request, form, str(objet.chant), reverse("recueil", args=[objet.recueil_id]))
+        return redirect("recueil_sommaire", objet.recueil_id)
+    return formulaire(request, form, str(objet.chant), reverse("recueil_sommaire", args=[objet.recueil_id]))
 
 
 @droit("repertoire.gerer_repertoire")
 def reference_supprimer(request, pk):
     objet = get_object_or_404(Reference.objects.select_related("recueil"), pk=pk)
-    return retirer_partitions(request, objet, reverse("recueil", args=[objet.recueil_id]), Partition.objects.filter(reference=pk))
+    return retirer_partitions(request, objet, reverse("recueil_sommaire", args=[objet.recueil_id]), Partition.objects.filter(reference=pk))
 
 
 @droit("repertoire.gerer_repertoire")

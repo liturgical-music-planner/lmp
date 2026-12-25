@@ -38,7 +38,7 @@ ENTIER, RENVOI = (int, type(None)), (str, type(None))
 SCHEMA = {
     "moments": [{"id": str, "nom": str, "etiquettes": [str], "reprend": RENVOI}],
     "temps": [{"id": str, "nom": str, "saison": str}],
-    "recueils": [{"id": str, "nom": str, "sigle": str, "categorie": str, "fichier": RENVOI}],
+    "recueils": [{"id": str, "nom": str, "sigle": str, "categorie": str, "fichier": RENVOI, "annexe_de": RENVOI}],
     "chants": [
         dict.fromkeys(CHAMPS, str)
         | {
@@ -113,14 +113,15 @@ def lire(archive):
             if isinstance(c, dict):  # « messe » manque aux exports d'avant ce champ
                 c.setdefault("messe", "")
         for r in m["recueils"] if isinstance(m.get("recueils"), list) else []:
-            if isinstance(r, dict):  # de même « categorie »
+            if isinstance(r, dict):  # de même « categorie » et « annexe_de »
                 r.setdefault("categorie", "")
+                r.setdefault("annexe_de", None)
         if m.get("version") != VERSION:
             raise ValidationError(_("Cet export vient d'une version plus récente de l'application : mettez d'abord celle-ci à jour."))
         if not conforme(m, SCHEMA) or len(m["chants"]) > NOMBRE_MAX:
             raise ValueError
         moments, temps, recueils = ({f["id"] for f in m[liste]} for liste in ("moments", "temps", "recueils"))
-        if not {x["reprend"] for x in m["moments"]} <= moments | {None}:
+        if not ({x["reprend"] for x in m["moments"]} <= moments | {None} and {x["annexe_de"] for x in m["recueils"]} <= recueils | {None}):
             raise ValueError
         fichiers = [r["fichier"] for r in m["recueils"] if r["fichier"]]
         for c in m["chants"]:
@@ -144,8 +145,9 @@ def lire(archive):
 
 
 def _empreinte_recueil(r):
-    # « categorie » seulement si remplie : les empreintes des imports d'avant ce champ restent les mêmes.
-    return [r.nom, r.sigle, r.fichier.name] + ([r.categorie] if r.categorie else [])
+    # Les champs ajoutés ensuite, seulement si remplis : les empreintes des imports d'avant restent les mêmes.
+    suite = [r.categorie] if r.categorie else []
+    return [r.nom, r.sigle, r.fichier.name] + suite + [[n, v] for n, v in (("annexe_de", r.annexe_de_id), ("image", r.image.name)) if v]
 
 
 def cle(valeurs):
@@ -191,6 +193,7 @@ def analyser(m):
     temps_voulus = {i for c in nouveaux for i in c["temps"]}
     sigles = {r.sigle: r for r in Recueil.objects.all()}
     recueils_voulus = {r["recueil"] for c in nouveaux for r in c["references"]}
+    recueils_voulus |= {recueils[i]["annexe_de"] for i in recueils_voulus if recueils[i]["sigle"] not in sigles} - {None}
     fonctions = {simple(f.nom): f for f in Fonction.objects.all()}
     # Par catégorie : [(fiche du zip, objet d'ici ou None)]
     return {
@@ -308,7 +311,7 @@ def _ajouter(archive, m, ecrits):
             temps_crees.append(ici)
         temps[fiche["id"]] = ici
 
-    recueils, recueils_crees, chants = {}, [], []
+    recueils, recueils_crees, annexes, chants = {}, [], [], []
     with ExitStack() as copies:
         for fiche, ici in plan["recueils"]:
             pdf = copies.enter_context(extraire(fiche["fichier"], fiche["nom"])) if fiche["fichier"] else None
@@ -319,11 +322,18 @@ def _ajouter(archive, m, ecrits):
                     ici.fichier = deposer(Recueil, pdf)
                 enregistrer(ici, fiche["nom"])
                 recueils_crees.append(ici)
+                annexes.append((ici, fiche["annexe_de"]))
             elif pdf and not (ici.fichier and default_storage.exists(ici.fichier.name) and identiques(pdf, ici.fichier)):
                 # Son PDF d'ici est absent ou différent : les numéros de page n'y vaudraient rien, chaque chant prend un extrait.
                 pdf.seek(0)
                 feuilles = PdfReader(pdf).pages
             recueils[fiche["id"]] = ici, bool(pdf) and feuilles is None, feuilles
+        for r, maitre in annexes:
+            vise = recueils[maitre][0] if maitre in recueils else None
+            # Mêmes conditions que `Recueil.clean`.
+            if vise and vise != r and not vise.annexe_de_id and not r.annexes.exists():
+                r.annexe_de = vise
+                r.save()
 
         for c in plan["nouveaux"]:
             chant = Chant(**{champ: c[champ] for champ in (*CHAMPS, "messe", "paroles_relevees", "archive")})
@@ -401,8 +411,9 @@ def defaire(objet):
         list(Chant.objects.select_for_update().filter(pk__in=list(chants)))
         intacts, gardes = trier(objet)
         intacts.delete()
-        for r in Recueil.objects.filter(pk__in=list(recueils), reference=None):
-            if _empreinte_recueil(r) == recueils[r.pk]:
+        # Les annexes d'abord : leur recueil principal reste s'il en garde une.
+        for r in Recueil.objects.filter(pk__in=list(recueils), reference=None).order_by(F("annexe_de").asc(nulls_last=True)):
+            if _empreinte_recueil(r) == recueils[r.pk] and not r.annexes.exists():
                 r.delete()
         # Ceux qui en reprennent un autre d'abord : l'autre est alors libre.
         for x in Moment.objects.filter(pk__in=list(moments)).order_by(F("partage").asc(nulls_last=True)):
