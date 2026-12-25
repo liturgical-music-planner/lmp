@@ -1,0 +1,3 @@
+{% load i18n %}<nav class="carte maker-liste" aria-label="{% translate 'Liste des offices' %}"><ul>{% for o in offices %}
+<li><a href="{% url 'maker_office' o.pk %}?{{ demande }}"{% if o.pk == office.pk %} aria-current="page"{% endif %}>{{ o.debut|date:"D j M, H:i" }} · {{ o.type }} <span class="doux">{{ o.etat }}</span></a></li>{% endfor %}
+</ul></nav>

@@ -5,7 +5,7 @@
 <p>{% blocktranslate with nom=instance.nom %}Ce site est édité par : {{ nom }}.{% endblocktranslate %}</p>
 <p>{% translate "Il est hébergé par le prestataire choisi par l'organisation." %}</p>
 {% else %}
-<p>{% translate "Ce site n'utilise que des cookies nécessaires à son fonctionnement : connexion, sécurité des formulaires, préférence d'affichage du menu, vue choisie sur l'écran des rôles et appareil mémorisé. Il n'utilise ni publicité ni mesure d'audience." %}</p>
+<p>{% translate "Ce site n'utilise que des cookies nécessaires à son fonctionnement : connexion, sécurité des formulaires, préférence d'affichage du menu, vues choisies sur les écrans des rôles et de préparation des programmes et appareil mémorisé. Il n'utilise ni publicité ni mesure d'audience." %}</p>
 {% endif %}
 <p>{% if instance.dpo_contact %}{% translate "Contact :" %} {{ instance.dpo_contact }}{% endif %}</p>{% endif %}
 </section>{% endblock %}

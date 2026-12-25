@@ -1,0 +1,10 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Publier les programmes" %}{% endblock %}
+{% block h1 %}{% translate "Publier les programmes" %}{% endblock %}
+{% block contenu %}<p><a class="b" href="{% url 'maker' %}?{{ demande }}">← {% translate "Revenir à la préparation" %}</a></p>
+<form class="carte maker-recap" method="post" data-lot>{% csrf_token %}<ul>{% for o in offices %}
+<li>{% if o.pret %}<label class="case"><input type="checkbox" name="p" value="{{ o.pk }}:{{ o.version }}"><span>{{ o.resume }}</span></label>{% else %}<span class="doux">{{ o.resume }} · {{ o.etat }}</span>{% endif %}</li>{% empty %}
+<li>{% translate "Aucun office à préparer pour ce choix." %}</li>{% endfor %}</ul>
+{% if prets %}<p class="doux">{% translate "Chaque personne affectée reçoit un seul avis pour tous ces offices." %}</p>
+{% include "socle/_tout.html" %}<div class="actions"><button class="b plein">{% translate "Publier les programmes cochés" %}</button></div>{% endif %}</form>
+{% endblock %}

@@ -6,8 +6,10 @@ from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
 from unittest import mock, skipUnless
+from urllib.parse import urlencode
 
 from django.conf import settings
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.shortcuts import get_object_or_404
@@ -24,7 +26,7 @@ from pypdf.generic import NameObject, RectangleObject, StreamObject, TextStringO
 
 from planning.liturgie import saison
 from planning.acces import creer
-from planning.tests import contenu_complet
+from planning.tests import avec_mail, contenu_complet
 from planning.models import Celebration, Exterieur, Fonction, Lien, Lieu, Office, TypeOffice
 from socle.apps import MAITRE
 from socle.droits import droits
@@ -2318,6 +2320,45 @@ class MakerTests(ProgrammeBase):
         self.assertEqual([x.chant for x in envoyer(replace="1").context["lignes"]], [k, g])
         self.assertContains(envoyer(mass=""), "Choisissez une messe.")
         self.assertFalse(Programme.objects.exists())  # la page enregistre ensuite, comme tout autre choix
+
+    def test_vues_liste_et_tableau(self):
+        second = self.creer_office(5)
+        self.composer((self.entree, self.ave, "", ""), office=second)
+        second.poste_set.create(fonction=self.chef, personne=self.ana)
+        self.entrer(self.ana)
+        grille = self.client.get(reverse("maker"), self.periode(view="grid"))
+        self.assertContains(grille, "maker-tableau")
+        self.assertContains(grille, "Ave")
+        self.assertContains(self.client.get(reverse("maker"), self.periode()), "maker-tableau")  # choix retenu
+        self.assertEqual(self.ouvrir().context["vue"], "single")  # ouvrir un office depuis le tableau
+        self.assertContains(self.ouvrir(demande=self.periode(view="list")), "maker-liste")
+        self.assertContains(self.ouvrir(), "maker-liste")
+        self.assertNotIn("view=", self.ouvrir(demande=self.periode(view="list")).context["demande"])
+
+    def test_publication_groupee_un_seul_avis_et_droits(self):
+        second, vide, autre = self.creer_office(5), self.creer_office(6), self.creer_office(7)
+        for office in (self.office, second, autre):
+            self.composer((self.entree, self.ave, "", ""), office=office)
+        for office in (second, vide):
+            office.poste_set.create(fonction=self.chef, personne=self.ana)
+        for office in (self.office, second):
+            office.poste_set.create(fonction=self.orgue, personne=self.bob)
+        self.entrer(self.ana)  # ne compose pas `autre`
+        adresse = f"{reverse('maker_publier')}?{urlencode(self.periode())}"
+        page = self.client.get(adresse)
+        self.assertEqual([o.pret for o in page.context["offices"]], [True, True, False])
+        coches = [f"{o.pk}:{Programme.objects.get(office=o).version}" for o in (self.office, second, autre)]
+        with avec_mail(), self.captureOnCommitCallbacks(execute=True):
+            self.client.post(adresse, {"p": coches})
+        self.assertEqual(set(Programme.objects.filter(publie=True).values_list("office", flat=True)), {self.office.pk, second.pk})
+        self.assertEqual(Notification.objects.filter(destinataire=self.bob, genre=Notification.Genre.REPERTOIRE).count(), 1)
+        self.assertEqual([m.to for m in mail.outbox].count([self.bob.email]), 1)
+        self.assertFalse(Notification.objects.filter(destinataire=self.ana, genre=Notification.Genre.REPERTOIRE).exists())
+        Programme.objects.filter(office=second).update(publie=False)
+        self.client.post(adresse, {"p": [coches[1]]})  # version périmée
+        self.assertFalse(Programme.objects.get(office=second).publie)
+        self.entrer(self.bob)
+        self.assertEqual(self.client.post(adresse, {"p": coches}).status_code, 403)
 
     def test_chef_par_sa_fonction(self):
         """Sans le droit « Composer les programmes » : le menu et la sélection du planning y mènent, pour ses offices."""

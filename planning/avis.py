@@ -131,7 +131,7 @@ def prevenir(acteur):
     return Notification.objects.envoyer(avis)
 
 
-def envoyer_par_mail(avis):
+def envoyer_par_mail(avis, sujet="", libelle=""):
     """Un e-mail par notification. Renvoie les personnes non jointes.
 
     shortcut: envoi pendant la requête, un message après l'autre ; une tâche de fond si les équipes dépassent la centaine."""
@@ -141,7 +141,7 @@ def envoyer_par_mail(avis):
         adresse = settings.URL_PUBLIQUE + a.lien
         try:
             with override(langue_de(a.destinataire)):
-                envoyer_compte("presences", a.destinataire.email, _("Vos présences aux offices"), f"{a.texte}\n\n{adresse}", adresse, _("Voir mes offices"))
+                envoyer_compte("presences", a.destinataire.email, str(sujet) or _("Vos présences aux offices"), f"{a.texte}\n\n{adresse}", adresse, str(libelle) or _("Voir mes offices"))
         except OSError as e:
             # Le message d'une erreur SMTP peut citer l'adresse : on n'en garde que le genre.
             logging.getLogger(__name__).error("Récapitulatif des présences non envoyé (%s)", type(e).__name__)

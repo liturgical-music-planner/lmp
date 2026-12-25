@@ -1,0 +1,8 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Préparer les programmes" %}{% endblock %}
+{% block h1 %}{% translate "Préparer les programmes" %}{% endblock %}
+{% block contenu %}<div class="maker-nav">{% include "repertoire/_maker_vues.html" %}<a class="b" href="{% url 'maker' %}">{% translate "Choisir d'autres offices" %}</a></div>
+<div class="maker-tableau" tabindex="0" role="region" aria-label="{% translate 'Moments et offices' %}"><table>
+<thead><tr><th scope="col">{% translate "Moment" %}</th>{% for o in offices %}<th scope="col"><a href="{% url 'maker_office' o.pk %}?{{ demande }}">{{ o.debut|date:"D j M, H:i" }}<br>{{ o.type }}</a><br><span class="doux">{{ o.etat }}</span></th>{% endfor %}</tr></thead>
+<tbody>{% for nom, cases in rangees %}<tr><th scope="row">{{ nom|default:"—" }}</th>{% for lignes in cases %}<td>{% for x in lignes %}<div>{{ x.chant|default:x.texte }}</div>{% endfor %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+{% endblock %}
