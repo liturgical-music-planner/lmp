@@ -1046,3 +1046,15 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .rec-fiche + section { margin-block-start: 1.2rem; }
 .rec-references { display: flex; flex-wrap: wrap; gap: .4rem .9rem; }
 .rec-references a { display: inline-flex; gap: .45rem; align-items: center; }
+
+/* Cases à cocher des listes et barre d'action en lot. */
+.lot-case { display: inline-flex; align-items: center; justify-content: center; min-inline-size: 2rem; min-block-size: var(--cible); cursor: pointer; }
+.lot-case input { inline-size: 1.2rem; block-size: 1.2rem; }
+.fiches > li > .lot-case ~ .rang { flex: 1 1 0; min-inline-size: 0; }
+.rec-livres > li { position: relative; }
+.rec-livres > li > .lot-case { position: absolute; inset: .2rem auto auto .2rem; z-index: 2; border-radius: .5rem; background: var(--carte); }
+.lot-barre { position: sticky; inset-block-end: .5rem; z-index: 4; display: grid; gap: .5rem; padding: .7rem 1rem; border: 1px solid var(--champ); border-radius: 1rem; background: var(--carte); box-shadow: 0 6px 24px #0003; }
+.lot-barre[hidden] { display: none; }
+.lot-tete { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.lot-barre .actions :is(select, input:not([type=checkbox])) { inline-size: auto; max-inline-size: 14rem; }
+@media (max-width: 47.99rem) { .lot-barre { inset-block-end: 4.2rem; max-block-size: 55dvh; overflow-y: auto; } }

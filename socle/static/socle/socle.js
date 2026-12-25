@@ -43,7 +43,7 @@ const change = c => {
   if (c.type === "select-multiple") return [...c.options].some(o => o.selected !== o.defaultSelected);
   return "defaultValue" in c && c.type !== "hidden" && c.type !== "search" && c.value !== c.defaultValue;
 };
-const nonEnregistres = () => tous("main form").filter(f => f.method === "post" && !f.closest("[popover], dialog")
+const nonEnregistres = () => tous("main form").filter(f => f.method === "post" && !f.matches(".lot-barre") && !f.closest("[popover], dialog")
   && (f.querySelector(".errorlist") || touches.has(f) && (f.dataset.deplace || [...f.elements].some(change))));
 // Un bouton nommé peut vouloir dire Accepter ou Refuser, un rouge supprime, et un visiteur envoie une demande : on ne devine pas.
 const boutonEnregistrer = f => f.dataset.confirmer || document.body.classList.contains("visiteur") ? null
@@ -321,7 +321,7 @@ document.addEventListener("keydown", e => {
 });
 
 // « Tout cocher » d'un bloc [data-lot] : le bouton décoche quand tout est déjà coché.
-const cases = bouton => tous("[type=checkbox]:not(:disabled)", bouton.closest("[data-lot]"));
+const cases = bouton => bouton.dataset.pour ? tous(`input[name=ids][form="${bouton.dataset.pour}"]`) : tous("[type=checkbox]:not(:disabled)", bouton.closest("[data-lot]"));
 const compter = () => tous("button[data-tout]").forEach(bouton => {
   const c = cases(bouton);
   bouton.hidden = !c.length;
@@ -340,6 +340,37 @@ document.addEventListener("change", e => {
 document.addEventListener("change", compter);
 document.addEventListener("htmx:load", compter);
 compter();
+
+// Barre d'action en lot : cases `name=ids form=<barre>`, gardées d'une recherche ou d'une page à l'autre (le temps de l'onglet).
+tous("form.lot-barre").forEach(barre => {
+  const cle = `lot:${barre.id}`, boites = () => tous(`input[name=ids][form="${barre.id}"]`);
+  if (barre.dataset.fait !== undefined) sessionStorage.removeItem(cle);
+  const choix = new Set(JSON.parse(sessionStorage.getItem(cle) || "[]"));
+  const montrer = () => {
+    boites().forEach(c => { c.checked = choix.has(c.value); });
+    const ici = new Set(boites().map(c => c.value)), ailleurs = [...choix].filter(v => !ici.has(v)).length;
+    barre.querySelector("output").value = choix.size;
+    const note = barre.querySelector(".lot-ailleurs");
+    note.hidden = !ailleurs;
+    note.textContent = `${note.dataset.texte} ${ailleurs}`;
+    barre.hidden = !choix.size;
+    sessionStorage.setItem(cle, JSON.stringify([...choix]));
+    compter();
+  };
+  document.addEventListener("change", e => {
+    if (e.target.name !== "ids" || e.target.form !== barre) return;
+    choix[e.target.checked ? "add" : "delete"](e.target.value);
+    montrer();
+  });
+  barre.querySelector("[data-vider]").addEventListener("click", () => { choix.clear(); montrer(); });
+  // Les cochées qui ne sont plus à l'écran partent aussi.
+  barre.addEventListener("formdata", e => {
+    const envoyees = new Set(e.formData.getAll("ids"));
+    choix.forEach(v => { if (!envoyees.has(v)) e.formData.append("ids", v); });
+  });
+  document.addEventListener("htmx:load", montrer);
+  montrer();
+});
 
 // Boutons à icône (`avec_icone`) : l'icône remplace le texte, seulement dans une rangée qui y gagne une ligne.
 const serrer = () => {

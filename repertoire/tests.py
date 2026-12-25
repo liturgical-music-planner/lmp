@@ -2881,3 +2881,56 @@ class RechercheParParolesTests(RepertoireBase):
         self.assertNotContains(trouves, f'value="{double.pk}"')
         self.assertContains(self.envoyer("chant_fusionner", double.pk, vers=self.chant.pk), "checked")
 
+
+
+class LotTests(Base):
+    """Actions en lot sur les listes (`vues_lot`)."""
+
+    def setUp(self):
+        super().setUp()
+        self.entrer(self.compte("lot@example.org", "gerer_repertoire", "voir_partitions"))
+        self.a, self.b = Chant.objects.create(titre="Un"), Chant.objects.create(titre="Deux")
+
+    def lot(self, nom, ids, **donnees):
+        return self.client.post(reverse(nom), {"ids": [o.pk for o in ids], **donnees}, follow=True)
+
+    def test_ajouter_puis_retirer_avec_confirmation(self):
+        moment = Moment.objects.create(nom="Lot entrée")
+        self.lot("chants_lot", [self.a, self.b], action="ajouter", moment=moment.pk, messe="Lot")
+        self.assertEqual(moment.chant_set.count(), 2)
+        self.assertEqual(Chant.objects.filter(messe="Lot").count(), 2)
+        self.lot("chants_lot", [self.a], action="retirer", moment=moment.pk)
+        self.assertEqual(moment.chant_set.count(), 2)  # pas encore confirmé
+        self.lot("chants_lot", [self.a], action="retirer", moment=moment.pk, confirme="1")
+        self.assertEqual(list(moment.chant_set.all()), [self.b])
+
+    def test_supprimer_compte_les_refus(self):
+        perso = RecueilPersonnalise.objects.create(titre="Lot")
+        ChantRecueil.objects.create(recueil=perso, ordre=1, chant=self.a)
+        self.assertContains(self.lot("chants_lot", [self.a, self.b], action="supprimer"), 'name="confirme"')
+        self.assertEqual(Chant.objects.count(), 2)
+        reponse = self.lot("chants_lot", [self.a, self.b], action="supprimer", confirme="1")
+        self.assertEqual(list(Chant.objects.all()), [self.a])
+        self.assertContains(reponse, "encore utilisé")
+
+    def test_recueil_personnalise_sans_doublon(self):
+        perso = RecueilPersonnalise.objects.create(titre="Lot")
+        ChantRecueil.objects.create(recueil=perso, ordre=1, chant=self.a)
+        self.lot("chants_lot", [self.a, self.b], action="perso", perso=perso.pk)
+        self.assertEqual([x.chant for x in perso.chantrecueil_set.all()], [self.a, self.b])
+
+    def test_annexe_impossible_ignoree(self):
+        a, b, c = [Recueil.objects.create(nom=n, sigle=n) for n in ("LA", "LB", "LC")]
+        Recueil.objects.filter(pk=b.pk).update(annexe_de=c)
+        self.lot("recueils_lot", [a, c], action="annexe", annexe=b.pk)  # b est déjà une annexe
+        self.assertFalse(Recueil.objects.filter(annexe_de=b).exists())
+
+    def test_etiqueter_des_moments(self):
+        moments = [Moment.objects.create(nom="Lot 1"), Moment.objects.create(nom="Lot 2")]
+        self.lot("moments_lot", moments, action="ajouter", nouvelle="Lot étiquette")
+        self.assertEqual(Etiquette.objects.get(nom="Lot étiquette").moment_set.count(), 2)
+
+    def test_droits(self):
+        self.entrer(self.compte("simple@example.org"))
+        for nom in ("chants_lot", "recueils_lot", "moments_lot", "temps_lot", "types_lot"):
+            self.assertEqual(self.client.post(reverse(nom), {"ids": [self.a.pk]}).status_code, 403, nom)

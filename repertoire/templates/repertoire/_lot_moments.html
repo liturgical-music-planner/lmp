@@ -1,0 +1,4 @@
+{% load i18n %}<select name="etiquette" aria-label="{% translate 'Étiquette' %}"><option value="">{% translate "Étiquette…" %}</option>{% for e in etiquettes %}<option value="{{ e.pk }}">{{ e }}</option>{% endfor %}</select>
+<input name="nouvelle" maxlength="50" placeholder="{% translate 'ou nouvelle étiquette' %}" aria-label="{% translate 'Nouvelle étiquette' %}">
+<button class="b plein" name="action" value="ajouter">{% translate "Étiqueter" %}</button><button class="b" name="action" value="retirer">{% translate "Retirer l’étiquette" %}</button>
+{% include "repertoire/_lot_supprimer.html" %}

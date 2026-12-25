@@ -1,0 +1,3 @@
+{% load i18n %}<form class="lot-barre" id="{{ id }}" method="post" action="{{ adresse }}" aria-label="{% translate 'Agir sur les éléments cochés' %}"{% for m in messages %}{% if "lot-fait" in m.tags %} data-fait{% endif %}{% endfor %}>{% csrf_token %}
+<div class="lot-tete"><strong role="status"><output>0</output> {% translate "coché(s)" %}</strong> <small class="doux lot-ailleurs" data-texte="{% translate 'dont hors de l’écran :' %}" hidden></small> <button type="button" class="b petit" data-vider>{% translate "Vider la sélection" %}</button></div>
+<div class="actions">{% include champs %}</div></form>

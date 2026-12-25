@@ -147,6 +147,7 @@ def chants(request):
         "tri": tri,
         "moments": Moment.par_etiquette(),
         "tous_temps": Temps.objects.all(),
+        "persos": RecueilPersonnalise.objects.all(),
         "filtres": adresse.urlencode(),
     }
     return render(request, "repertoire/chants.html", contexte)
@@ -547,6 +548,7 @@ def recueils(request):
         "perso": [r for r in perso if trouve(r.titre, r.sous_titre, r.lieu)],
         "q": q,
         "categorie": categorie,
+        "principaux": [r for r in tous if not r.annexe_de_id],
         "categories": sorted({r.categorie for r in tous if r.categorie}, key=simple),
         "scannes": scannes,
         "filtres": bool(categorie or scannes),  # sans objet pour les recueils personnalisés, alors masqués
@@ -867,6 +869,7 @@ def classement(request):
     contexte = {
         "moments": Moment.objects.select_related("partage").prefetch_related("etiquettes"),
         "tous_temps": Temps.objects.all(),
+        "etiquettes": Etiquette.objects.all(),
     }
     return render(request, "repertoire/classement.html", contexte)
 

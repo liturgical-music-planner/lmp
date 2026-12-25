@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, vues_maker
+from . import views, vues_lot, vues_maker
 
 # Connecté, puis par le lien d'un extérieur (voir `programme.avec_acces`).
 PROGRAMME = [
@@ -25,6 +25,10 @@ urlpatterns = [
     path("import/", views.importer, name="repertoire_importer"),
     path("import/<int:pk>/", views.importer_verifier, name="import"),
     path("import/<int:pk>/delete/", views.import_supprimer, name="import_supprimer"),
+    path("bulk/", vues_lot.chants_lot, name="chants_lot"),
+    path("books/bulk/", vues_lot.recueils_lot, name="recueils_lot"),
+    path("moments/bulk/", vues_lot.moments_lot, name="moments_lot"),
+    path("seasons/bulk/", vues_lot.temps_lot, name="temps_lot"),
     path("new/", views.chant_creer, name="chant_creer"),
     path("<int:pk>/", views.chant, name="chant"),
     path("<int:pk>/edit/", views.chant_modifier, name="chant_modifier"),

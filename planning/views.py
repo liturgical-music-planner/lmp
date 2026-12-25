@@ -30,6 +30,7 @@ from socle.emails import mail_configure
 from socle.forms import CouleurInput, Pastilles, PastilleUnique
 from socle.langues import NN, langue_de, plus_tard
 from socle.models import LIMITES, PALETTE, Instance, Journal, Notification, Utilisateur, trier
+from socle.lot import bilan, coches, confirmer, refuser
 from socle.views import depart_exterieur, droit, envoyer_lien, formulaire, ranger, retenir, retour_fiche, supprimer
 
 from . import aelf, calendrier_aelf
@@ -896,6 +897,7 @@ def types(request):
             for g in GroupeOffice.objects.all()
         ],
         "sans_groupe": [t for t in tous if not t.groupe_id],
+        "tous_groupes": GroupeOffice.objects.all(),
     }
     return render(request, "planning/types.html", contexte)
 
@@ -910,6 +912,37 @@ def types_ranger(request):
     groupe = get_object_or_404(GroupeOffice, pk=groupe) if groupe else None
     TypeOffice.objects.filter(pk__in=[pk for pk in request.POST.getlist("types") if pk.isdecimal()]).update(groupe=groupe)
     return redirect("types")
+
+
+@require_POST
+@droit("planning.gerer_types")
+def types_lot(request):
+    """Types cochés : les ranger dans un groupe, ou les supprimer (mêmes refus qu'à l'unité)."""
+    types = coches(request, TypeOffice.objects.all())
+    action, groupe = request.POST.get("action"), request.POST.get("groupe", "")
+    if not types:
+        return refuser(request, "types", _("Rien n'est coché."))
+    if action == "grouper":
+        cible = GroupeOffice.objects.filter(pk=groupe).first() if groupe.isdecimal() else None
+        if not cible and groupe != "0":
+            return refuser(request, "types")
+        TypeOffice.objects.filter(pk__in=[t.pk for t in types]).update(groupe=cible)
+        return bilan(request, "types", len(types))
+    if action != "supprimer":
+        return refuser(request, "types")
+    titre = ngettext("Supprimer %d type d'office ?", "Supprimer %d types d'office ?", len(types)) % len(types)
+    n = sum(t.habitude_set.count() for t in types)
+    detail = _("Habitudes d'affectation supprimées avec : %d.") % n if n else ""
+    if page := confirmer(request, titre, _("Supprimer"), "types", detail):
+        return page
+    faits, ignores = 0, Counter()
+    for objet in types:
+        try:
+            objet.delete()
+            faits += 1
+        except ProtectedError:
+            ignores[_("encore utilisé")] += 1
+    return bilan(request, "types", faits, ignores)
 
 
 @droit("planning.gerer_types")

@@ -61,6 +61,7 @@ urlpatterns = [
     path("feed/<str:jeton>.ics", views.agenda_ics, name="agenda"),
     path("service-types/", views.types, name="types"),
     path("service-types/reorder/", views.types_ranger, name="types_ranger"),
+    path("service-types/bulk/", views.types_lot, name="types_lot"),
     path("service-types/new/", views.type_editer, name="type_creer"),
     path("service-types/<int:pk>/", views.type_editer, name="type_modifier"),
     path("service-types/<int:pk>/transfer/", views.type_transferer, name="type_transferer"),

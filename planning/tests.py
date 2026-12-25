@@ -2407,3 +2407,20 @@ class HabitudeTests(AffectationBase):
         gardee = Habitude.objects.create(**commun)
         call_command("erase_data", stdout=mock.Mock())
         self.assertEqual(list(Habitude.objects.all()), [gardee])
+
+
+class TypesLotTests(Base):
+    """Types d'office cochés : rangés dans un groupe ou supprimés après confirmation."""
+
+    def test_grouper_puis_supprimer(self):
+        self.entrer(self.compte("lot@example.org", "gerer_types"))
+        groupe = GroupeOffice.objects.create(nom="Lot groupe")
+        objet = TypeOffice.objects.create(nom="Lot type")
+        donnees = {"ids": [objet.pk]}
+        self.client.post(reverse("types_lot"), {**donnees, "action": "grouper", "groupe": groupe.pk})
+        objet.refresh_from_db()
+        self.assertEqual(objet.groupe, groupe)
+        self.client.post(reverse("types_lot"), {**donnees, "action": "supprimer"})
+        self.assertTrue(TypeOffice.objects.filter(pk=objet.pk).exists())
+        self.client.post(reverse("types_lot"), {**donnees, "action": "supprimer", "confirme": "1"})
+        self.assertFalse(TypeOffice.objects.filter(pk=objet.pk).exists())

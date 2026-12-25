@@ -1,0 +1,3 @@
+{% load i18n %}<select name="groupe" aria-label="{% translate 'Groupe' %}"><option value="">{% translate "Groupe…" %}</option><option value="0">{% translate "Sans groupe" %}</option>{% for g in tous_groupes %}<option value="{{ g.pk }}">{{ g }}</option>{% endfor %}</select>
+<button class="b plein" name="action" value="grouper">{% translate "Ranger" %}</button>
+<button class="b danger" name="action" value="supprimer">{% translate "Supprimer" %}</button>

@@ -1,0 +1,4 @@
+{% load i18n %}<input name="categorie" maxlength="200" list="lot-categories" placeholder="{% translate 'Catégorie…' %}" aria-label="{% translate 'Catégorie' %}"><datalist id="lot-categories">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
+<button class="b" name="action" value="categorie">{% translate "Classer" %}</button><button class="b" name="action" value="sans_categorie">{% translate "Retirer la catégorie" %}</button>
+<select name="annexe" aria-label="{% translate 'Annexe de' %}"><option value="">{% translate "Annexe de…" %}</option><option value="0">{% translate "Aucun (recueil principal)" %}</option>{% for r in principaux %}<option value="{{ r.pk }}">{{ r }}</option>{% endfor %}</select><button class="b" name="action" value="annexe">{% translate "Rattacher" %}</button>
+{% include "repertoire/_lot_supprimer.html" %}

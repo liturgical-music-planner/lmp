@@ -1,0 +1,7 @@
+{% load i18n %}<select name="moment" aria-label="{% translate 'Moment' %}"><option value="">{% translate "Moment…" %}</option>{% for e, ms in moments %}{% if e %}<optgroup label="{{ e }}">{% endif %}{% for m in ms %}<option value="{{ m.pk }}">{{ m }}</option>{% endfor %}{% if e %}</optgroup>{% endif %}{% endfor %}</select>
+<select name="temps" aria-label="{% translate 'Temps liturgique' %}"><option value="">{% translate "Temps…" %}</option>{% for t in tous_temps %}<option value="{{ t.pk }}">{{ t }}</option>{% endfor %}</select>
+<input name="messe" maxlength="200" placeholder="{% translate 'Messe…' %}" aria-label="{% translate 'Messe' %}">
+<button class="b plein" name="action" value="ajouter">{% translate "Ajouter" %}</button><button class="b" name="action" value="retirer">{% translate "Retirer" %}</button>
+{% if persos %}<select name="perso" aria-label="{% translate 'Recueil personnalisé' %}"><option value="">{% translate "Recueil personnalisé…" %}</option>{% for r in persos %}<option value="{{ r.pk }}">{{ r }}</option>{% endfor %}</select><button class="b" name="action" value="perso">{% translate "Ajouter au recueil" %}</button>{% endif %}
+{% if archives %}<button class="b" name="action" value="desarchiver">{% translate "Désarchiver" %}</button>{% else %}<button class="b" name="action" value="archiver">{% translate "Archiver" %}</button>{% endif %}
+{% include "repertoire/_lot_supprimer.html" %}
