@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 11:52+0100\n"
+"POT-Creation-Date: 2026-12-25 23:23+0100\n"
 "Language-Team: nl\n"
 "Language: nl\n"
 "MIME-Version: 1.0\n"
@@ -434,7 +434,8 @@ msgstr ""
 msgid "Signalements réglés : nom et photos à effacer"
 msgstr "Afgehandelde meldingen: te wissen naam en foto's"
 
-#: orgues/forms.py planning/forms.py socle/views.py
+#: orgues/forms.py orgues/templates/orgues/orgues.html planning/forms.py
+#: socle/views.py
 msgid "Date"
 msgstr "Datum"
 
@@ -517,7 +518,7 @@ msgstr "Vink minstens één reservering aan."
 msgid "%d photos au plus."
 msgstr "Hoogstens %d foto's."
 
-#: orgues/forms.py
+#: orgues/forms.py repertoire/forms.py
 #, python-format
 msgid "« %(nom)s » dépasse %(max)d Mo."
 msgstr "‘%(nom)s’ is groter dan %(max)d MB."
@@ -699,9 +700,9 @@ msgstr "(gewist)"
 msgid "Travail ou répétition"
 msgstr "Studie of repetitie"
 
-#: orgues/models.py orgues/templates/orgues/_puce.html
-#: orgues/templates/orgues/orgue.html orgues/views.py
-#: socle/templates/socle/reglages_orgues.html
+#: orgues/models.py orgues/templates/orgues/_barre.html
+#: orgues/templates/orgues/_puce.html orgues/templates/orgues/orgue.html
+#: orgues/views.py socle/templates/socle/reglages_orgues.html
 msgid "Entretien"
 msgstr "Onderhoud"
 
@@ -801,7 +802,7 @@ msgstr ""
 "In het verleden: het onderhoud heeft plaatsgevonden. In de toekomst: het is "
 "gepland."
 
-#: orgues/models.py
+#: orgues/models.py planning/models.py
 msgid "jusqu'au"
 msgstr "tot en met"
 
@@ -853,7 +854,7 @@ msgstr "Opmerking"
 msgid "Ouvert"
 msgstr "Open"
 
-#: orgues/models.py
+#: orgues/models.py repertoire/templates/repertoire/_maker_ligne.html
 msgid "En cours"
 msgstr "In behandeling"
 
@@ -903,7 +904,7 @@ msgstr "sinds %s"
 msgid "jusqu'à %s"
 msgstr "tot %s"
 
-#: orgues/occupation.py
+#: orgues/occupation.py planning/lieux.py
 msgid "occupé"
 msgstr "bezet"
 
@@ -1033,6 +1034,48 @@ msgstr "Tijdslot geannuleerd."
 msgid "Entretien à prévoir avant le %(date)s : %(orgue)s (%(objet)s)"
 msgstr "Onderhoud te plannen vóór %(date)s: %(orgue)s (%(objet)s)"
 
+#: orgues/templates/orgues/_barre.html
+msgid "toute la journée"
+msgstr "de hele dag"
+
+#: orgues/templates/orgues/_barre.html
+#: planning/templates/planning/_semaine.html
+#: planning/templates/planning/attribution.html
+msgid "Office"
+msgstr "Viering"
+
+#: orgues/templates/orgues/_barre.html orgues/templates/orgues/_puce.html
+msgid "Occupé"
+msgstr "Bezet"
+
+#: orgues/templates/orgues/_barre.html orgues/templates/orgues/_puce.html
+#, python-format
+msgid "Orgue pris de %(du)s à %(au)s"
+msgstr "Orgel in gebruik van %(du)s tot %(au)s"
+
+#: orgues/templates/orgues/_barre.html orgues/templates/orgues/_puce.html
+#: planning/templates/planning/_legende.html
+msgid "brouillon"
+msgstr "concept"
+
+#: orgues/templates/orgues/_barre.html orgues/templates/orgues/reservation.html
+msgid "Réservation"
+msgstr "Reservering"
+
+#: orgues/templates/orgues/_barre.html orgues/templates/orgues/_puce.html
+msgid "Réservé"
+msgstr "Gereserveerd"
+
+#: orgues/templates/orgues/_barre.html orgues/templates/orgues/_puce.html
+#: orgues/templates/orgues/_traitees.html
+#: orgues/templates/orgues/reservation.html
+msgid "N'a pas eu lieu"
+msgstr "Niet doorgegaan"
+
+#: orgues/templates/orgues/_barre.html orgues/templates/orgues/_puce.html
+msgid "En conflit"
+msgstr "In conflict"
+
 #: orgues/templates/orgues/_choix.html
 msgid "Orgue ou lieu"
 msgstr "Orgel of locatie"
@@ -1067,9 +1110,9 @@ msgstr "Dit tijdslot annuleren?"
 #: orgues/templates/orgues/orgue_form.html orgues/templates/orgues/orgues.html
 #: orgues/templates/orgues/signaler.html
 #: orgues/templates/orgues/traiter_envoi.html
+#: planning/templates/planning/attribution.html
 #: planning/templates/planning/competences_droits.html
 #: planning/templates/planning/formulaire_equipe.html
-#: planning/templates/planning/masse_affecter.html
 #: planning/templates/planning/masse_supprimer.html
 #: planning/templates/planning/selection.html
 #: repertoire/templates/repertoire/chant_formulaire.html
@@ -1077,6 +1120,7 @@ msgstr "Dit tijdslot annuleren?"
 #: repertoire/templates/repertoire/composer.html
 #: repertoire/templates/repertoire/exporter.html
 #: repertoire/templates/repertoire/importer.html
+#: repertoire/templates/repertoire/recueil_pdf.html
 #: repertoire/templates/repertoire/recueil_perso_formulaire.html
 #: socle/templates/registration/verification.html
 #: socle/templates/socle/base.html socle/templates/socle/depart.html
@@ -1098,6 +1142,23 @@ msgstr "Toestemming voor de gegevens gegeven op"
 #, python-format
 msgid "Photo %(n)s"
 msgstr "Foto %(n)s"
+
+#: orgues/templates/orgues/_frise.html
+#, python-format
+msgid "Réserver %(orgue)s le %(jour)s"
+msgstr "%(orgue)s reserveren op %(jour)s"
+
+#: orgues/templates/orgues/_frise.html
+msgid "office (trait plein)"
+msgstr "viering (volle lijn)"
+
+#: orgues/templates/orgues/_frise.html
+msgid "réservation (pointillés)"
+msgstr "reservering (stippellijn)"
+
+#: orgues/templates/orgues/_frise.html
+msgid "entretien (hachures)"
+msgstr "onderhoud (arcering)"
 
 #: orgues/templates/orgues/_onglets.html
 msgid "Occupation"
@@ -1124,13 +1185,15 @@ msgstr "Klavieren, registers of notities nader aangeven (optioneel)"
 msgid "Claviers et plans sonores"
 msgstr "Klavieren en werken"
 
-#: orgues/templates/orgues/_precisions.html socle/templates/socle/annuaire.html
+#: orgues/templates/orgues/_precisions.html planning/filtres.py
+#: planning/templates/planning/_repetition.html
+#: socle/templates/socle/annuaire.html
 msgid "Tous"
 msgstr "Alles"
 
 #: orgues/templates/orgues/_precisions.html planning/models.py
 #: planning/templates/planning/selection.html
-#: repertoire/templates/repertoire/maker.html
+#: repertoire/templates/repertoire/recueil.html
 msgid "Aucun"
 msgstr "Geen"
 
@@ -1149,32 +1212,6 @@ msgstr "Geen toets"
 #: orgues/templates/orgues/_puce.html
 msgid "Toute la journée"
 msgstr "De hele dag"
-
-#: orgues/templates/orgues/_puce.html planning/templates/planning/_legende.html
-msgid "brouillon"
-msgstr "concept"
-
-#: orgues/templates/orgues/_puce.html
-msgid "Occupé"
-msgstr "Bezet"
-
-#: orgues/templates/orgues/_puce.html
-#, python-format
-msgid "Orgue pris de %(du)s à %(au)s"
-msgstr "Orgel in gebruik van %(du)s tot %(au)s"
-
-#: orgues/templates/orgues/_puce.html
-msgid "Réservé"
-msgstr "Gereserveerd"
-
-#: orgues/templates/orgues/_puce.html orgues/templates/orgues/_traitees.html
-#: orgues/templates/orgues/reservation.html
-msgid "N'a pas eu lieu"
-msgstr "Niet doorgegaan"
-
-#: orgues/templates/orgues/_puce.html
-msgid "En conflit"
-msgstr "In conflict"
 
 #: orgues/templates/orgues/_qui.html
 msgid "Page publique"
@@ -1198,11 +1235,13 @@ msgid "Même problème, signalé le %(date)s"
 msgstr "Zelfde probleem, gemeld op %(date)s"
 
 #: orgues/templates/orgues/_signalement.html orgues/templates/orgues/orgue.html
+#: repertoire/templates/repertoire/_lot_chants.html
 #: repertoire/templates/repertoire/chant.html
 msgid "Désarchiver"
 msgstr "Uit archief halen"
 
 #: orgues/templates/orgues/_signalement.html orgues/templates/orgues/orgue.html
+#: repertoire/templates/repertoire/_lot_chants.html
 #: repertoire/templates/repertoire/chant.html
 msgid "Archiver"
 msgstr "Archiveren"
@@ -1235,8 +1274,10 @@ msgid "Effacer ce demandeur"
 msgstr "Deze aanvrager wissen"
 
 #: orgues/templates/orgues/_traitees.html planning/forms.py
-#: planning/templates/planning/planning.html
-#: socle/templates/socle/notifications.html
+#: planning/templates/planning/_lot_types.html
+#: planning/templates/planning/planning.html planning/views.py
+#: repertoire/templates/repertoire/_lot_supprimer.html repertoire/vues_lot.py
+#: socle/templates/socle/depart.html socle/templates/socle/notifications.html
 #: socle/templates/socle/supprimer.html socle/templatetags/socle.py
 msgid "Supprimer"
 msgstr "Verwijderen"
@@ -1408,6 +1449,7 @@ msgstr "Een orgelbouwer toevoegen"
 #: orgues/templates/orgues/facteurs.html orgues/templates/orgues/orgue.html
 #: orgues/templates/orgues/reservation.html orgues/templates/orgues/usages.html
 #: planning/templates/planning/_case_calendrier.html
+#: planning/templates/planning/_habitudes.html
 #: planning/templates/planning/_types.html
 #: planning/templates/planning/calendrier_liste.html
 #: planning/templates/planning/exterieurs.html
@@ -1415,6 +1457,7 @@ msgstr "Een orgelbouwer toevoegen"
 #: planning/templates/planning/office.html
 #: repertoire/templates/repertoire/_partition.html
 #: repertoire/templates/repertoire/_programme.html
+#: repertoire/templates/repertoire/_sommaire.html
 #: repertoire/templates/repertoire/chant.html
 #: repertoire/templates/repertoire/classement.html
 #: repertoire/templates/repertoire/recueil.html
@@ -1442,6 +1485,7 @@ msgstr "Naam, locatie, orgelbouwer…"
 
 #: orgues/templates/orgues/fiches.html
 #: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/recueils.html
 #: socle/templates/socle/annuaire.html socle/templates/socle/journal.html
 #: socle/templates/socle/utilisateurs.html
 msgid "Rechercher"
@@ -1560,6 +1604,7 @@ msgid "Prévu"
 msgstr "Gepland"
 
 #: orgues/templates/orgues/orgue.html
+#: planning/templates/planning/_habitudes.html
 #, python-format
 msgid "jusqu'au %(fin)s"
 msgstr "tot en met %(fin)s"
@@ -1603,9 +1648,9 @@ msgstr "De rest handmatig invoeren"
 
 #: orgues/templates/orgues/orgue_form.html
 #: planning/templates/planning/_affecter.html
-#: planning/templates/planning/attribution.html
 #: planning/templates/planning/autorisation.html
 #: planning/templates/planning/formulaire_equipe.html
+#: repertoire/templates/repertoire/_ligne_programme.html
 #: repertoire/templates/repertoire/chant_formulaire.html
 #: repertoire/templates/repertoire/chant_paroles.html
 #: repertoire/templates/repertoire/composer.html
@@ -1621,6 +1666,20 @@ msgid "Enregistrer"
 msgstr "Opslaan"
 
 #: orgues/templates/orgues/orgues.html
+#: planning/templates/planning/attribution.html
+#: repertoire/templates/repertoire/_maker_vues.html
+msgid "Vue"
+msgstr "Weergave"
+
+#: orgues/templates/orgues/orgues.html
+msgid "Semaine en colonnes"
+msgstr "Week in kolommen"
+
+#: orgues/templates/orgues/orgues.html
+msgid "Frise par orgue"
+msgstr "Tijdlijn per orgel"
+
+#: orgues/templates/orgues/orgues.html
 msgid "Réserver"
 msgstr "Reserveren"
 
@@ -1629,11 +1688,15 @@ msgid "Ajouter un orgue"
 msgstr "Een orgel toevoegen"
 
 #: orgues/templates/orgues/orgues.html
+msgid "Échelle"
+msgstr "Schaal"
+
+#: orgues/templates/orgues/orgues.html
 msgid "Semaine du"
 msgstr "Week van"
 
 #: orgues/templates/orgues/orgues.html
-#: planning/templates/planning/attribution.html
+#: planning/templates/planning/_filtres.html
 #: repertoire/templates/repertoire/chant.html
 #: repertoire/templates/repertoire/import.html
 #: repertoire/templates/repertoire/recueils.html socle/forms.py
@@ -1696,10 +1759,6 @@ msgstr "Ja, importeren"
 msgid "Non, plus tard"
 msgstr "Nee, later"
 
-#: orgues/templates/orgues/reservation.html
-msgid "Réservation"
-msgstr "Reservering"
-
 #: orgues/templates/orgues/reservation.html orgues/views.py
 msgid "Noter après coup"
 msgstr "Achteraf noteren"
@@ -1754,7 +1813,7 @@ msgstr "Zelfde probleem als…"
 msgid "Rattaché à « %(p)s » (%(p.date|date:\"j F Y\")s)."
 msgstr "Gekoppeld aan ‘%(p)s’ (%(p.date|date:\"j F Y\")s)."
 
-#: orgues/templates/orgues/signalement.html
+#: orgues/templates/orgues/signalement.html repertoire/vues_lot.py
 msgid "Détacher"
 msgstr "Loskoppelen"
 
@@ -1896,7 +1955,7 @@ msgstr "Geen gebruik ingesteld: alleen ‘Andere’ wordt aangeboden."
 msgid "%s : tous ses orgues"
 msgstr "%s: al haar orgels"
 
-#: orgues/views.py
+#: orgues/views.py planning/filtres.py
 msgid "Offices"
 msgstr "Vieringen"
 
@@ -1911,6 +1970,23 @@ msgstr "Openbare reserveringen"
 #: orgues/views.py
 msgid "Entretiens"
 msgstr "Onderhoudsbeurten"
+
+#: orgues/views.py planning/templates/planning/_lectures_textes.html
+#: planning/templates/planning/_mois.html
+#: planning/templates/planning/_semaine.html socle/vues_assistant.py
+msgid "Jour"
+msgstr "Dag"
+
+#: orgues/views.py planning/templates/planning/_repetition.html
+#: planning/templates/planning/_vues_calendrier.html
+#: planning/templates/planning/planning.html
+msgid "Semaine"
+msgstr "Week"
+
+#: orgues/views.py planning/templates/planning/_vues_calendrier.html
+#: planning/templates/planning/planning.html
+msgid "Mois"
+msgstr "Maand"
 
 #: orgues/views.py
 #, python-format
@@ -3451,6 +3527,10 @@ msgid "Anciens offices : personnes et notes à effacer"
 msgstr "Oude vieringen: te wissen personen en notities"
 
 #: planning/effacement.py
+msgid "Habitudes d'affectation terminées, à supprimer"
+msgstr "Beëindigde toewijzingsgewoonten, te verwijderen"
+
+#: planning/effacement.py
 #, python-format
 msgid ""
 "%s a 18 ans : l'autorisation de ses responsables est effacée ; demandez-lui "
@@ -3462,6 +3542,22 @@ msgstr ""
 #: planning/effacement.py
 msgid "Autorisations de mineurs devenus majeurs, à effacer"
 msgstr "Te wissen toestemmingen van meerderjarig geworden personen"
+
+#: planning/filtres.py
+msgid "Jours"
+msgstr "Dagen"
+
+#: planning/filtres.py
+msgid "Dimanches et fêtes"
+msgstr "Zondagen en feesten"
+
+#: planning/filtres.py
+msgid "Dimanches et fêtes seulement"
+msgstr "Alleen zondagen en feesten"
+
+#: planning/filtres.py
+msgid "Seulement ceux qui me concernent"
+msgstr "Alleen die mij betreffen"
 
 #: planning/forms.py
 msgid "jours"
@@ -3475,11 +3571,12 @@ msgstr "weken"
 msgid "mois"
 msgstr "maanden"
 
-#: planning/forms.py
+#: planning/forms.py planning/models.py
+#: repertoire/templates/repertoire/_ligne_programme.html
 msgid "Tous les jours"
 msgstr "Elke dag"
 
-#: planning/forms.py
+#: planning/forms.py planning/templates/planning/_repetition.html
 msgid "Du lundi au samedi"
 msgstr "Van maandag tot zaterdag"
 
@@ -3511,6 +3608,14 @@ msgstr "Indien leeg: die van het type (%s)"
 #: planning/forms.py socle/vues_assistant.py
 msgid "aucun"
 msgstr "geen"
+
+#: planning/forms.py
+msgid "Nombre les autres jours"
+msgstr "Aantal op de andere dagen"
+
+#: planning/forms.py
+msgid "Le nombre de personnes « les autres jours » va de 0 à 50."
+msgstr "Het aantal personen ‘op de andere dagen’ gaat van 0 tot 50."
 
 #: planning/forms.py planning/templates/planning/types.html
 msgid "Nouveau type"
@@ -3555,17 +3660,21 @@ msgstr "Uur"
 msgid "Durée en minutes"
 msgstr "Duur in minuten"
 
-#: planning/forms.py
+#: planning/forms.py planning/templates/planning/_repetition.html
 msgid "Répéter"
 msgstr "Herhalen"
 
-#: planning/forms.py
-msgid "Ne pas répéter"
-msgstr "Niet herhalen"
+#: planning/forms.py planning/templates/planning/_repetition.html
+msgid "Une fois"
+msgstr "Eén keer"
 
-#: planning/forms.py
-msgid "Personnalisé (réglages plus bas)"
-msgstr "Aangepast (instellingen hieronder)"
+#: planning/forms.py planning/templates/planning/_repetition.html
+msgid "Certains jours"
+msgstr "Bepaalde dagen"
+
+#: planning/forms.py planning/templates/planning/_repetition.html
+msgid "Chaque mois"
+msgstr "Elke maand"
 
 #: planning/forms.py
 msgid "Jusqu'au"
@@ -3583,19 +3692,15 @@ msgstr "Of na"
 msgid "offices. La série s'arrête à la première des deux limites."
 msgstr "vieringen. De reeks stopt bij de eerste van beide grenzen."
 
-#: planning/forms.py
+#: planning/forms.py planning/templates/planning/_repetition.html
 msgid "Tous les"
 msgstr "Om de"
-
-#: planning/forms.py
-msgid "Répétition personnalisée."
-msgstr "Aangepaste herhaling."
 
 #: planning/forms.py
 msgid "Tous les (unité)"
 msgstr "Om de (eenheid)"
 
-#: planning/forms.py
+#: planning/forms.py planning/templates/planning/_repetition.html
 msgid "Jours de la semaine"
 msgstr "Dagen van de week"
 
@@ -3632,10 +3737,6 @@ msgid "Aucun : le jour de la première date."
 msgstr "Geen: de dag van de eerste datum."
 
 #: planning/forms.py
-msgid "Chaque mois"
-msgstr "Elke maand"
-
-#: planning/forms.py
 msgid "Le même jour du mois (ex. le 12)"
 msgstr "Op dezelfde dag van de maand (bv. de 12e)"
 
@@ -3663,6 +3764,18 @@ msgid ""
 msgstr ""
 "Op zaterdagavond en de vooravond van hoogfeesten de mis van de volgende dag "
 "vieren. Geen effect op andere dagen."
+
+#: planning/forms.py
+msgid "Vendredi saint"
+msgstr "Goede Vrijdag"
+
+#: planning/forms.py
+msgid "Samedi saint"
+msgstr "Stille Zaterdag"
+
+#: planning/forms.py
+msgid "Aucun office à créer : cochez au moins un des jours saints."
+msgstr "Geen viering aan te maken: vink minstens één van de heilige dagen aan."
 
 #: planning/forms.py
 msgid "Indiquez la fin de la répétition."
@@ -3708,15 +3821,15 @@ msgstr "Vrijwilligers"
 
 #: planning/forms.py socle/contexte.py
 #: socle/templates/socle/_onglets_personnes.html
-#: socle/templates/socle/utilisateur.html
 #: socle/templates/socle/utilisateurs.html
 msgid "Utilisateurs"
 msgstr "Gebruikers"
 
-#: planning/forms.py planning/templates/planning/_legende.html
+#: planning/forms.py planning/templates/planning/_habitudes.html
+#: planning/templates/planning/_legende.html
 #: planning/templates/planning/_poste.html
 #: planning/templates/planning/accueil.html
-#: planning/templates/planning/office.html
+#: planning/templates/planning/office.html planning/views.py
 msgid "À pourvoir"
 msgstr "In te vullen"
 
@@ -3726,7 +3839,7 @@ msgstr "In te vullen"
 msgid "Fonctions"
 msgstr "Functies"
 
-#: planning/forms.py
+#: planning/forms.py planning/models.py
 msgid "Cette date doit suivre la première."
 msgstr "Deze datum moet na de eerste komen."
 
@@ -3734,7 +3847,31 @@ msgstr "Deze datum moet na de eerste komen."
 msgid "Un an au plus."
 msgstr "Hoogstens een jaar."
 
-#: planning/forms.py planning/templates/planning/types.html repertoire/forms.py
+#: planning/forms.py planning/templates/planning/absences_planning.html
+#: planning/templates/planning/attribution.html socle/models.py
+msgid "Personne"
+msgstr "Persoon"
+
+#: planning/forms.py
+msgid "À partir du"
+msgstr "Vanaf"
+
+#: planning/forms.py
+msgid "Vide : sans fin."
+msgstr "Leeg: zonder einde."
+
+#: planning/forms.py
+msgid ""
+"Retirer aussi cette personne des offices à venir qui ne correspondent plus"
+msgstr ""
+"Deze persoon ook verwijderen uit de komende vieringen die niet meer "
+"overeenkomen"
+
+#: planning/forms.py
+msgid "Cette personne n'a pas cette fonction."
+msgstr "Deze persoon heeft die functie niet."
+
+#: planning/forms.py planning/templates/planning/types.html
 #: socle/templates/socle/_onglets_offices.html
 msgid "Types d'office"
 msgstr "Soorten vieringen"
@@ -3766,6 +3903,23 @@ msgstr "Het einde moet na het begin komen."
 #: planning/forms.py
 msgid "Choisissez une date après le début, un an plus tard au maximum."
 msgstr "Kies een datum na het begin, hoogstens een jaar later."
+
+#: planning/habitudes.py planning/vues_attribution.py
+msgid "n'a plus cette fonction"
+msgstr "heeft deze functie niet meer"
+
+#: planning/lieux.py
+#, python-format
+msgid "et %d autre"
+msgid_plural "et %d autres"
+msgstr[0] "en %d andere"
+msgstr[1] "en %d andere"
+
+#: planning/lieux.py
+#, python-format
+msgid "Ce lieu, ou un lieu lié, est déjà pris au même moment : %s."
+msgstr ""
+"Deze locatie, of een verbonden locatie, is al bezet op hetzelfde moment: %s."
 
 #: planning/liturgie.py
 msgid "lundi"
@@ -4328,6 +4482,7 @@ msgid "En résumé"
 msgstr "Samengevat"
 
 #: planning/models.py planning/templates/planning/_lectures_textes.html
+#: repertoire/templates/repertoire/_lot_chants.html
 #: repertoire/templates/repertoire/_maker_cote.html
 #: repertoire/templates/repertoire/chant.html
 msgid "Messe"
@@ -4423,6 +4578,51 @@ msgstr "soort viering"
 msgid "Gérer les types d'office et les fonctions"
 msgstr "Soorten vieringen en functies beheren"
 
+#: planning/models.py
+msgid "Dimanches"
+msgstr "Zondagen"
+
+#: planning/models.py
+msgid "Dimanches et solennités"
+msgstr "Zondagen en hoogfeesten"
+
+#: planning/models.py
+msgid "Dimanches, solennités et fêtes"
+msgstr "Zondagen, hoogfeesten en feesten"
+
+#: planning/models.py
+msgid "En semaine (hors solennités et fêtes)"
+msgstr "Weekdagen (behalve hoogfeesten en feesten)"
+
+#: planning/models.py
+msgid "jours concernés"
+msgstr "betrokken dagen"
+
+#: planning/models.py
+msgid "sauf pendant l'Avent"
+msgstr "behalve tijdens de Advent"
+
+#: planning/models.py
+msgid "sauf pendant le Carême"
+msgstr "behalve tijdens de Veertigdagentijd"
+
+#: planning/models.py
+msgid "sauf Avent"
+msgstr "behalve Advent"
+
+#: planning/models.py
+msgid "sauf Carême"
+msgstr "behalve Veertigdagentijd"
+
+#: planning/models.py
+msgid "nombre les autres jours"
+msgstr "aantal op de andere dagen"
+
+#: planning/models.py
+#, python-format
+msgid "%(nombre)d : %(regle)s ; %(autres)d les autres jours"
+msgstr "%(nombre)d: %(regle)s; %(autres)d op de andere dagen"
+
 #: planning/models.py repertoire/models.py
 msgid "titre"
 msgstr "titel"
@@ -4513,6 +4713,31 @@ msgstr "Zich aanbieden voor een viering"
 #: planning/models.py
 msgid "candidature"
 msgstr "kandidatuur"
+
+#: planning/models.py
+msgid "jour"
+msgstr "dag"
+
+#: planning/models.py
+msgid "heure"
+msgstr "uur"
+
+#: planning/models.py
+msgid "à partir du"
+msgstr "vanaf"
+
+#: planning/models.py
+msgid "habitude"
+msgstr "gewoonte"
+
+#: planning/models.py planning/vues_attribution.py
+#, python-format
+msgid "Tous les %(jour)ss à %(heure)s"
+msgstr "Elke %(jour)s om %(heure)s"
+
+#: planning/models.py
+msgid "Cette habitude existe déjà."
+msgstr "Deze gewoonte bestaat al."
 
 #: planning/models.py
 msgid "En attente"
@@ -4639,10 +4864,6 @@ msgid "couleur"
 msgstr "kleur"
 
 #: planning/models.py
-msgid "jour"
-msgstr "dag"
-
-#: planning/models.py
 msgid "jours après Pâques"
 msgstr "dagen na Pasen"
 
@@ -4739,9 +4960,8 @@ msgstr "minderjarig: toestemming ingetrokken"
 msgid "Annulé"
 msgstr "Geannuleerd"
 
-#: planning/mois.py planning/templates/planning/attribution.html
-#: planning/templates/planning/masse_affecter.html
-#: planning/templates/planning/masse_supprimer.html socle/models.py
+#: planning/mois.py planning/templates/planning/masse_supprimer.html
+#: socle/models.py
 msgid "Passé"
 msgstr "Voorbij"
 
@@ -4802,18 +5022,19 @@ msgid "Votre réponse est attendue : %s"
 msgstr "Uw antwoord wordt verwacht: %s"
 
 #: planning/templates/planning/_affecter.html
-#: planning/templates/planning/attribution.html
 #: planning/templates/planning/formulaire_equipe.html
 #: planning/templates/planning/office.html
 msgid "Vous modifiez quelque chose de passé : l'action sera enregistrée."
 msgstr "U wijzigt iets uit het verleden: de actie wordt geregistreerd."
 
 #: planning/templates/planning/_affecter.html
+#: planning/templates/planning/_affecter_direct.html
 #: planning/templates/planning/office.html
 msgid "Attention :"
 msgstr "Let op:"
 
 #: planning/templates/planning/_affecter.html
+#: planning/templates/planning/_affecter_direct.html
 #: planning/templates/planning/office.html
 msgid "Indisponibles :"
 msgstr "Niet beschikbaar:"
@@ -4821,6 +5042,165 @@ msgstr "Niet beschikbaar:"
 #: planning/templates/planning/_affecter.html
 msgid "Ouvrir l'office"
 msgstr "De viering openen"
+
+#: planning/templates/planning/_affecter_direct.html
+msgid "Chercher un nom"
+msgstr "Een naam zoeken"
+
+#: planning/templates/planning/_affecter_direct.html
+#, python-format
+msgid "Chercher un nom : %(role)s"
+msgstr "Een naam zoeken: %(role)s"
+
+#: planning/templates/planning/_attribution_choix.html
+msgid "Rôle"
+msgstr "Taak"
+
+#: planning/templates/planning/_attribution_choix.html
+msgid "Charge : rôle"
+msgstr "Belasting: rol"
+
+#: planning/templates/planning/_attribution_choix.html
+msgid "Charge : affichage"
+msgstr "Belasting: weergave"
+
+#: planning/templates/planning/_attribution_choix.html
+msgid "Barres"
+msgstr "Balken"
+
+#: planning/templates/planning/_attribution_choix.html
+msgid "Tableau par semaine"
+msgstr "Tabel per week"
+
+#: planning/templates/planning/_attribution_lots.html
+#, python-format
+msgid "%(qui)s, %(nom)s : %(n)s possibles, %(m)s impossibles. Continuer ?"
+msgstr "%(qui)s, %(nom)s: %(n)s mogelijk, %(m)s onmogelijk. Doorgaan?"
+
+#: planning/templates/planning/_attribution_lots.html
+#, python-format
+msgid "%(n)s possibles, %(m)s impossibles"
+msgstr "%(n)s mogelijk, %(m)s onmogelijk"
+
+#: planning/templates/planning/_attribution_lots.html
+#, python-format
+msgid "0 possibles, %(m)s impossibles"
+msgstr "0 mogelijk, %(m)s onmogelijk"
+
+#: planning/templates/planning/_attribution_lots.html
+msgid "Garder comme habitude"
+msgstr "Als gewoonte bewaren"
+
+#: planning/templates/planning/_attribution_lots.html
+msgid "Voir les impossibles"
+msgstr "De onmogelijke bekijken"
+
+#: planning/templates/planning/_attribution_personne.html
+#: socle/templates/socle/_onglets_personnes.html
+msgid "Personnes"
+msgstr "Personen"
+
+#: planning/templates/planning/_attribution_personne.html
+#: planning/templates/planning/attribution.html
+#, python-format
+msgid "%(n)s office"
+msgid_plural "%(n)s offices"
+msgstr[0] "%(n)s viering"
+msgstr[1] "%(n)s vieringen"
+
+#: planning/templates/planning/_attribution_personne.html
+msgid "Personne pour ce rôle."
+msgstr "Niemand voor deze rol."
+
+#: planning/templates/planning/_attribution_personne.html
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Mois précédent"
+msgstr "Vorige maand"
+
+#: planning/templates/planning/_attribution_personne.html
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Mois suivant"
+msgstr "Volgende maand"
+
+#: planning/templates/planning/_attribution_personne.html
+msgid "Choisissez une personne."
+msgstr "Kies een persoon."
+
+#: planning/templates/planning/_attribution_personne.html
+msgid "Raccourcis (offices à venir)"
+msgstr "Snelkeuzes (komende vieringen)"
+
+#: planning/templates/planning/_attribution_personne.html
+#: planning/templates/planning/attribution.html
+msgid "Aucun office à pourvoir avec ces filtres."
+msgstr "Geen in te vullen viering met deze filters."
+
+#: planning/templates/planning/_attribution_personne.html
+msgid ""
+"✓ prévu · ○ libre · ▨ impossible · • tenu par quelqu'un d'autre. Un clic met "
+"ou retire."
+msgstr ""
+"✓ ingepland · ○ vrij · ▨ onmogelijk · • ingenomen door iemand anders. Eén "
+"klik voegt toe of verwijdert."
+
+#: planning/templates/planning/_attribution_personne.html
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Lun"
+msgstr "Ma"
+
+#: planning/templates/planning/_attribution_personne.html
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Mar"
+msgstr "Di"
+
+#: planning/templates/planning/_attribution_personne.html
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Mer"
+msgstr "Wo"
+
+#: planning/templates/planning/_attribution_personne.html
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Jeu"
+msgstr "Do"
+
+#: planning/templates/planning/_attribution_personne.html
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Ven"
+msgstr "Vr"
+
+#: planning/templates/planning/_attribution_personne.html
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Sam"
+msgstr "Za"
+
+#: planning/templates/planning/_attribution_personne.html
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Dim"
+msgstr "Zo"
+
+#: planning/templates/planning/_attribution_personne.html
+#: planning/templates/planning/_mois.html
+#: planning/templates/planning/_semaine.html
+#: planning/templates/planning/attribution.html
+#: repertoire/templates/repertoire/_programme.html repertoire/vues_maker.py
+msgid "Brouillon"
+msgstr "Concept"
+
+#: planning/templates/planning/_attribution_personne.html
+msgid "prévu"
+msgstr "ingepland"
+
+#: planning/templates/planning/_attribution_personne.html
+msgid "libre"
+msgstr "vrij"
+
+#: planning/templates/planning/_attribution_personne.html
+msgid "tenu par"
+msgstr "ingenomen door"
+
+#: planning/templates/planning/_attribution_personne.html
+msgid "impossible :"
+msgstr "onmogelijk:"
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid ""
@@ -4932,6 +5312,10 @@ msgstr "Nieuwe viering (kalender)"
 msgid "Nouvel office"
 msgstr "Nieuwe viering"
 
+#: planning/templates/planning/_filtres.html
+msgid "Masquer les offices complets"
+msgstr "Volledige vieringen verbergen"
+
 #: planning/templates/planning/_gens.html
 msgid "Repérer une personne"
 msgstr "Een persoon markeren"
@@ -4940,12 +5324,47 @@ msgstr "Een persoon markeren"
 msgid "Repérer"
 msgstr "Markeren"
 
+#: planning/templates/planning/_habitudes.html
+msgid "Habitudes"
+msgstr "Gewoonten"
+
+#: planning/templates/planning/_habitudes.html
+msgid ""
+"Une habitude donne d'avance les postes vides des offices à venir, y compris "
+"ceux créés plus tard. Elle ne remplace personne, et chaque date se confirme "
+"comme d'habitude."
+msgstr ""
+"Een gewoonte vult vooraf de lege plaatsen van de komende vieringen in, ook "
+"van vieringen die later worden aangemaakt. Ze vervangt niemand, en elke "
+"datum wordt zoals gewoonlijk bevestigd."
+
+#: planning/templates/planning/_habitudes.html
+#, python-format
+msgid "à partir du %(debut)s"
+msgstr "vanaf %(debut)s"
+
+#: planning/templates/planning/_habitudes.html planning/vues_habitudes.py
+msgid "Arrêter"
+msgstr "Stoppen"
+
+#: planning/templates/planning/_habitudes.html
+#, python-format
+msgid "%(n)s date à venir sans cette personne"
+msgid_plural "%(n)s dates à venir sans cette personne"
+msgstr[0] "%(n)s komende datum zonder deze persoon"
+msgstr[1] "%(n)s komende data zonder deze persoon"
+
+#: planning/templates/planning/_habitudes.html planning/vues_habitudes.py
+msgid "Nouvelle habitude"
+msgstr "Nieuwe gewoonte"
+
 #: planning/templates/planning/_jour.html
 #, python-format
 msgid "Tout le %(jour)s"
 msgstr "De hele %(jour)s"
 
 #: planning/templates/planning/_jour_liturgique.html
+#: repertoire/templates/repertoire/_maker_entete.html
 msgid "Au choix :"
 msgstr "Naar keuze:"
 
@@ -4953,12 +5372,6 @@ msgstr "Naar keuze:"
 #: planning/templates/planning/_legende.html
 msgid "aujourd'hui"
 msgstr "vandaag"
-
-#: planning/templates/planning/_lectures_textes.html
-#: planning/templates/planning/_mois.html
-#: planning/templates/planning/_semaine.html socle/vues_assistant.py
-msgid "Jour"
-msgstr "Dag"
 
 #: planning/templates/planning/_lectures_textes.html
 msgid "Plusieurs jours sont possibles : choisissez celui des lectures."
@@ -5020,16 +5433,26 @@ msgstr "geen taak voorzien"
 msgid "passé"
 msgstr "voorbij"
 
+#: planning/templates/planning/_lot_types.html
+msgid "Groupe"
+msgstr "Groep"
+
+#: planning/templates/planning/_lot_types.html
+msgid "Groupe…"
+msgstr "Groep…"
+
+#: planning/templates/planning/_lot_types.html
+#: planning/templates/planning/types.html planning/views.py
+msgid "Sans groupe"
+msgstr "Zonder groep"
+
+#: planning/templates/planning/_lot_types.html
+msgid "Ranger"
+msgstr "Ordenen"
+
 #: planning/templates/planning/_mois.html
 msgid "Pas d'office"
 msgstr "Geen viering"
-
-#: planning/templates/planning/_mois.html
-#: planning/templates/planning/_semaine.html
-#: planning/templates/planning/attribution.html
-#: repertoire/templates/repertoire/_programme.html repertoire/vues_maker.py
-msgid "Brouillon"
-msgstr "Concept"
 
 #: planning/templates/planning/_mois.html
 #, python-format
@@ -5046,14 +5469,46 @@ msgstr "te bevestigen"
 msgid "Non pourvu"
 msgstr "Niet ingevuld"
 
-#: planning/templates/planning/_semaine.html
-#: planning/templates/planning/attribution.html
-msgid "Office"
-msgstr "Viering"
+#: planning/templates/planning/_repetition.html
+msgid "Répétition"
+msgstr "Herhaling"
+
+#: planning/templates/planning/_repetition.html
+msgid "semaines (vide : 1)"
+msgstr "weken (leeg: 1)"
+
+#: planning/templates/planning/_repetition.html
+msgid "mois (vide : 1)"
+msgstr "maanden (leeg: 1)"
+
+#: planning/templates/planning/_repetition_resume.html
+msgid "Jours saints : pas d'office créé, sauf ceux cochés."
+msgstr ""
+"Heilige dagen: er wordt geen viering aangemaakt, behalve voor de aangevinkte."
+
+#: planning/templates/planning/_repetition_resume.html
+#, python-format
+msgid "%(n)s office sera créé."
+msgid_plural "%(n)s offices seront créés."
+msgstr[0] "%(n)s viering wordt aangemaakt."
+msgstr[1] "%(n)s vieringen worden aangemaakt."
+
+#: planning/templates/planning/_repetition_resume.html
+msgid "Moments prévus seulement certains jours :"
+msgstr "Momenten die alleen op bepaalde dagen voorzien zijn:"
 
 #: planning/templates/planning/_semaine.html
 msgid "Aucun office."
 msgstr "Geen viering."
+
+#: planning/templates/planning/_types.html
+#: repertoire/templates/repertoire/_recueil_vignette.html
+#: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/classement.html
+#: repertoire/templates/repertoire/recueils.html
+#, python-format
+msgid "Cocher %(nom)s"
+msgstr "%(nom)s aanvinken"
 
 #: planning/templates/planning/_types.html
 #, python-format
@@ -5072,16 +5527,6 @@ msgstr "Overdragen"
 #: planning/templates/planning/_vues_calendrier.html
 msgid "Vues du calendrier"
 msgstr "Kalenderweergaven"
-
-#: planning/templates/planning/_vues_calendrier.html
-#: planning/templates/planning/planning.html
-msgid "Semaine"
-msgstr "Week"
-
-#: planning/templates/planning/_vues_calendrier.html
-#: planning/templates/planning/planning.html
-msgid "Mois"
-msgstr "Maand"
 
 #: planning/templates/planning/_vues_calendrier.html
 msgid "Année"
@@ -5196,12 +5641,6 @@ msgstr "Goedgekeurde afwezigheden, lopend en toekomstig"
 msgid "Saisir une absence"
 msgstr "Een afwezigheid invoeren"
 
-#: planning/templates/planning/absences_planning.html
-#: planning/templates/planning/attribution.html
-#: planning/templates/planning/masse_affecter.html socle/models.py
-msgid "Personne"
-msgstr "Persoon"
-
 #: planning/templates/planning/absences_planning.html planning/views.py
 msgid "absence validée"
 msgstr "goedgekeurde afwezigheid"
@@ -5265,6 +5704,10 @@ msgstr "Start"
 #: planning/templates/planning/accueil.html socle/templates/socle/profil.html
 msgid "Voir le planning dans mon agenda"
 msgstr "De planning in mijn agenda zien"
+
+#: planning/templates/planning/accueil.html
+msgid "Mes programmes (PDF)"
+msgstr "Mijn programma's (PDF)"
 
 #: planning/templates/planning/accueil.html
 msgid "Votre réponse est attendue"
@@ -5359,14 +5802,9 @@ msgstr "Goed te keuren afwezigheden"
 msgid "Voir toutes les demandes"
 msgstr "Alle aanvragen zien"
 
-#: planning/templates/planning/attribution.html
+#: planning/templates/planning/attribution.html socle/contexte.py
 msgid "Attribution des rôles"
 msgstr "Taken toewijzen"
-
-#: planning/templates/planning/attribution.html
-#: repertoire/templates/repertoire/_maker_vues.html
-msgid "Vue"
-msgstr "Weergave"
 
 #: planning/templates/planning/attribution.html
 msgid "Grille"
@@ -5390,8 +5828,13 @@ msgid "Prévenir (%(n)s)"
 msgstr "Verwittigen (%(n)s)"
 
 #: planning/templates/planning/attribution.html
-msgid "Rôle"
-msgstr "Taak"
+#: repertoire/templates/repertoire/_maker_etat.html repertoire/vues_maker.py
+msgid "Enregistré."
+msgstr "Opgeslagen."
+
+#: planning/templates/planning/attribution.html
+msgid "Aussi :"
+msgstr "Ook:"
 
 #: planning/templates/planning/attribution.html
 msgid ""
@@ -5416,22 +5859,12 @@ msgstr "Belasting in de periode"
 
 #: planning/templates/planning/attribution.html
 #, python-format
-msgid "%(n)s office"
-msgid_plural "%(n)s offices"
-msgstr[0] "%(n)s viering"
-msgstr[1] "%(n)s vieringen"
+msgid "Sem. du %(jour)s"
+msgstr "Week van %(jour)s"
 
 #: planning/templates/planning/attribution.html
-msgid "Aussi prévus :"
-msgstr "Ook voorzien:"
-
-#: planning/templates/planning/attribution.html
-msgid "Aucun office sur cette période."
-msgstr "Geen vieringen in deze periode."
-
-#: planning/templates/planning/attribution.html
-msgid "Choisissez un rôle, puis une personne, et « Afficher »."
-msgstr "Kies een taak, dan een persoon en „Tonen“."
+msgid "Total"
+msgstr "Totaal"
 
 #: planning/templates/planning/attribution.html
 msgid "Aucun poste"
@@ -5440,6 +5873,10 @@ msgstr "Geen plaats"
 #: planning/templates/planning/attribution.html
 msgid "« ? » après un nom : pas encore confirmé. « ! » avant un nom : alerte."
 msgstr "„?“ na een naam: nog niet bevestigd. „!“ vóór een naam: waarschuwing."
+
+#: planning/templates/planning/attribution.html
+msgid "Aucun office sur cette période."
+msgstr "Geen vieringen in deze periode."
 
 #: planning/templates/planning/attribution.html
 #: planning/templates/planning/planning.html
@@ -5726,6 +6163,7 @@ msgstr "Alleen de functies opslaan"
 
 #: planning/templates/planning/ecrire.html
 #: planning/templates/planning/selection.html
+#: repertoire/templates/repertoire/_proposer.html
 #: socle/templates/socle/utilisateurs.html
 msgid "Voir"
 msgstr "Bekijken"
@@ -5822,11 +6260,6 @@ msgid "Autorisation"
 msgstr "Toestemming"
 
 #: planning/templates/planning/exterieurs.html
-#: socle/templates/socle/depart.html socle/templates/socle/utilisateur.html
-msgid "Anonymiser (départ définitif)"
-msgstr "Anonimiseren (definitief vertrek)"
-
-#: planning/templates/planning/exterieurs.html
 msgid "Aucun extérieur pour le moment."
 msgstr "Nog geen externen."
 
@@ -5858,14 +6291,6 @@ msgid "Nouveau groupe"
 msgstr "Nieuwe groep"
 
 #: planning/templates/planning/formulaire_equipe.html
-msgid "Répétition"
-msgstr "Repetitie"
-
-#: planning/templates/planning/formulaire_equipe.html
-msgid "Réglages personnalisés"
-msgstr "Aangepaste instellingen"
-
-#: planning/templates/planning/formulaire_equipe.html
 msgid "Équipe"
 msgstr "Team"
 
@@ -5874,13 +6299,25 @@ msgid "Nombre de personnes attendues pour chaque fonction."
 msgstr "Aantal verwachte personen per functie."
 
 #: planning/templates/planning/formulaire_equipe.html
+msgid "Selon le jour"
+msgstr "Volgens de dag"
+
+#: planning/templates/planning/formulaire_equipe.html
+msgid ""
+"« Selon le jour » vaut pour les offices créés ensuite. « Sauf » ne "
+"s'applique ni aux solennités ni aux fêtes."
+msgstr ""
+"‘Volgens de dag’ geldt voor de vieringen die daarna worden aangemaakt. "
+"‘Behalve’ geldt niet voor hoogfeesten of feesten."
+
+#: planning/templates/planning/formulaire_equipe.html
 #: repertoire/templates/repertoire/programme_type.html
 msgid "Ajouter un moment"
 msgstr "Een moment toevoegen"
 
 #: planning/templates/planning/lectures.html
 #: repertoire/templates/repertoire/_lectures.html
-#: repertoire/templates/repertoire/_maker_cote.html
+#: repertoire/templates/repertoire/_maker_entete.html
 #: repertoire/templates/repertoire/_programme.html
 msgid "Lectures"
 msgstr "Lezingen"
@@ -5901,52 +6338,6 @@ msgstr ""
 "Hij is verlopen of vervangen. Vraag een nieuwe aan de persoon die hem aan u "
 "bezorgd heeft."
 
-#: planning/templates/planning/masse_affecter.html
-msgid "Affecter à plusieurs offices"
-msgstr "Aan meerdere vieringen toewijzen"
-
-#: planning/templates/planning/masse_affecter.html
-msgid "Aucun office choisi."
-msgstr "Geen viering geselecteerd."
-
-#: planning/templates/planning/masse_affecter.html
-#: planning/templates/planning/masse_supprimer.html
-msgid "Retour au planning"
-msgstr "Terug naar de planning"
-
-#: planning/templates/planning/masse_affecter.html
-msgid "Ces offices n'ont aucun poste à pourvoir."
-msgstr "Bij deze vieringen is er geen taak in te vullen."
-
-#: planning/templates/planning/masse_affecter.html planning/views.py
-msgid "Fonction"
-msgstr "Functie"
-
-#: planning/templates/planning/masse_affecter.html
-#, python-format
-msgid "disponible %(n)s sur %(total)s"
-msgstr "beschikbaar bij %(n)s van %(total)s"
-
-#: planning/templates/planning/masse_affecter.html
-#, python-format
-msgid "%(n)s service sur la période"
-msgid_plural "%(n)s services sur la période"
-msgstr[0] "%(n)s dienst in de periode"
-msgstr[1] "%(n)s diensten in de periode"
-
-#: planning/templates/planning/masse_affecter.html
-#: socle/templates/socle/base.html
-msgid "Voir l'aperçu"
-msgstr "Het voorbeeld bekijken"
-
-#: planning/templates/planning/masse_affecter.html
-msgid "Affecter aux offices cochés"
-msgstr "Aan de aangevinkte vieringen toewijzen"
-
-#: planning/templates/planning/masse_affecter.html
-msgid "Aucune affectation possible."
-msgstr "Geen toewijzing mogelijk."
-
 #: planning/templates/planning/masse_supprimer.html
 msgid "Supprimer des offices"
 msgstr "Vieringen verwijderen"
@@ -5956,6 +6347,10 @@ msgid "Aucun office à venir choisi. Ce qui est passé ne se supprime plus."
 msgstr ""
 "Geen komende viering geselecteerd. Wat voorbij is, kan niet meer worden "
 "verwijderd."
+
+#: planning/templates/planning/masse_supprimer.html
+msgid "Retour au planning"
+msgstr "Terug naar de planning"
 
 #: planning/templates/planning/masse_supprimer.html planning/views.py
 msgid ""
@@ -5973,6 +6368,7 @@ msgstr "Aangevinkte vieringen verwijderen"
 #: planning/templates/planning/planning.html
 #: repertoire/templates/repertoire/_programme.html
 #: repertoire/templates/repertoire/demandes.html
+#: repertoire/templates/repertoire/maker_publier.html
 msgid "Publier"
 msgstr "Publiceren"
 
@@ -6083,6 +6479,7 @@ msgid "Célébration"
 msgstr "Liturgische viering"
 
 #: planning/templates/planning/office.html
+#: repertoire/templates/repertoire/_proposer.html
 #: socle/templates/socle/sauvegardes_ajouter.html
 msgid "Choisir"
 msgstr "Kiezen"
@@ -6092,8 +6489,8 @@ msgid "Fait partie d'une série."
 msgstr "Maakt deel uit van een reeks."
 
 #: planning/templates/planning/office.html
-msgid "Affecter quelqu'un sur toute la série"
-msgstr "Iemand aan de hele reeks toewijzen"
+msgid "Affecter quelqu'un sur toute la série :"
+msgstr "Iemand aan de hele reeks toewijzen:"
 
 #: planning/templates/planning/planning.html
 #, python-format
@@ -6152,8 +6549,7 @@ msgstr "Toewijzen aan…"
 
 #: planning/templates/planning/planning.html
 #: repertoire/templates/repertoire/maker.html
-#: repertoire/templates/repertoire/maker_office.html
-#: repertoire/templates/repertoire/maker_tableau.html socle/contexte.py
+#: repertoire/templates/repertoire/maker_office.html socle/contexte.py
 msgid "Préparer les programmes"
 msgstr "Programma’s voorbereiden"
 
@@ -6162,7 +6558,6 @@ msgid "Aucun office ce mois-ci."
 msgstr "Geen vieringen deze maand."
 
 #: planning/templates/planning/selection.html
-#: repertoire/templates/repertoire/maker.html
 msgid "Tous les types"
 msgstr "Alle soorten"
 
@@ -6228,6 +6623,8 @@ msgid "sans groupe"
 msgstr "zonder groep"
 
 #: planning/templates/planning/types.html
+#: repertoire/templates/repertoire/_lot_chants.html
+#: repertoire/templates/repertoire/programme_type.html
 #: socle/templates/socle/double_auth.html
 #: socle/templates/socle/mediatheque.html
 msgid "Ajouter"
@@ -6235,12 +6632,9 @@ msgstr "Toevoegen"
 
 #: planning/templates/planning/types.html
 #: repertoire/templates/repertoire/_lecteur.html
+#: repertoire/templates/repertoire/_maker_entete.html
 msgid "Fermer"
 msgstr "Sluiten"
-
-#: planning/templates/planning/types.html
-msgid "Sans groupe"
-msgstr "Zonder groep"
 
 #: planning/templates/planning/types.html
 msgid "Aucun type sans groupe."
@@ -6361,6 +6755,11 @@ msgstr "Wijzigingen opgeslagen."
 #, python-format
 msgid "Retirez d'abord cette personne. %s"
 msgstr "Haal deze persoon eerst weg. %s"
+
+#: planning/views.py
+#, python-format
+msgid "Habitude non suivie, poste laissé vide : %s."
+msgstr "Gewoonte niet gevolgd, plaats leeg gelaten: %s."
 
 #: planning/views.py
 #, python-format
@@ -6528,6 +6927,30 @@ msgstr[0] "%d viering publiceren"
 msgstr[1] "%d vieringen publiceren"
 
 #: planning/views.py
+msgid "Types d'office rangés"
+msgstr "Geordende soorten vieringen"
+
+#: planning/views.py repertoire/vues_lot.py
+msgid "Rien n'est coché."
+msgstr "Niets aangevinkt."
+
+#: planning/views.py
+#, python-format
+msgid "Supprimer %d type d'office ?"
+msgid_plural "Supprimer %d types d'office ?"
+msgstr[0] "%d soort viering verwijderen?"
+msgstr[1] "%d soorten vieringen verwijderen?"
+
+#: planning/views.py
+#, python-format
+msgid "Habitudes d'affectation supprimées avec : %d."
+msgstr "Toewijzingsgewoonten die mee verwijderd zijn: %d."
+
+#: planning/views.py repertoire/vues_lot.py
+msgid "encore utilisé"
+msgstr "nog in gebruik"
+
+#: planning/views.py
 msgid "Type d'office"
 msgstr "Soort viering"
 
@@ -6546,6 +6969,10 @@ msgstr "De vieringen ‘%s’ overdragen"
 #: planning/views.py
 msgid "Groupe d'offices"
 msgstr "Groep vieringen"
+
+#: planning/views.py
+msgid "Fonction"
+msgstr "Functie"
 
 #: planning/views.py
 #, python-format
@@ -6569,6 +6996,28 @@ msgstr "Veel bleker getoond, om de externen te onderscheiden."
 #: planning/views.py socle/annuaire.py
 msgid "Extérieur"
 msgstr "Externe"
+
+#: planning/views.py
+#, python-format
+msgid ""
+"« %s » a déjà servi (office ou réservation d'orgue) : effacer ses données "
+"demande un droit que vous n'avez pas."
+msgstr ""
+"‘%s’ is al gebruikt (viering of orgelreservering): voor het wissen van de "
+"gegevens is een recht nodig dat u niet hebt."
+
+#: planning/views.py socle/views.py
+#, python-format
+msgid "Extérieur n° %d"
+msgstr "Externe nr. %d"
+
+#: planning/views.py
+msgid ""
+"Cette fiche n'a jamais servi : elle sera effacée définitivement, avec ses "
+"liens d'accès, ses propositions et son autorisation parentale s'il y en a."
+msgstr ""
+"Deze fiche is nooit gebruikt: ze wordt definitief gewist, samen met de "
+"toegangslinks, de voorstellen en de eventuele ouderlijke toestemming."
 
 #: planning/views.py
 #, python-format
@@ -6707,14 +7156,34 @@ msgstr "meerdere taken bij deze viering: %s"
 msgid "plusieurs rôles à cet office"
 msgstr "meerdere taken bij deze viering"
 
-#: planning/vues_attribution.py planning/vues_masse.py
+#: planning/vues_attribution.py
+#, python-format
+msgid "Toute la série : %(office)s du %(jour)s à %(heure)s"
+msgstr "Hele reeks: %(office)s van %(jour)s om %(heure)s"
+
+#: planning/vues_attribution.py planning/vues_habitudes.py
+#, python-format
+msgid "%d affectation enregistrée."
+msgid_plural "%d affectations enregistrées."
+msgstr[0] "%d toewijzing opgeslagen."
+msgstr[1] "%d toewijzingen opgeslagen."
+
+#: planning/vues_attribution.py planning/vues_habitudes.py
 #, python-format
 msgid "Non affecté : %s."
 msgstr "Niet toegewezen: %s."
 
 #: planning/vues_attribution.py
-msgid "n'a plus cette fonction"
-msgstr "heeft deze functie niet meer"
+msgid "Aucun office à venir dans la sélection."
+msgstr "Geen komende viering in de selectie."
+
+#: planning/vues_attribution.py
+msgid "Dimanches et fêtes (tous ceux à venir)"
+msgstr "Zondagen en feesten (alle komende)"
+
+#: planning/vues_attribution.py
+msgid "Les offices sélectionnés"
+msgstr "De geselecteerde vieringen"
 
 #: planning/vues_attribution.py
 #, python-format
@@ -6732,16 +7201,37 @@ msgstr "Alleen in de toepassing: het verzenden van e-mails is niet ingesteld."
 msgid "E-mail non envoyé, avis visible dans l'application : %s."
 msgstr "E-mail niet verzonden, melding zichtbaar in de toepassing: %s."
 
-#: planning/vues_masse.py
-#, python-format
-msgid "%d affectation enregistrée."
-msgid_plural "%d affectations enregistrées."
-msgstr[0] "%d toewijzing opgeslagen."
-msgstr[1] "%d toewijzingen opgeslagen."
+#: planning/vues_habitudes.py
+msgid "Modifier une habitude"
+msgstr "Een gewoonte wijzigen"
 
-#: planning/vues_masse.py
-msgid "Rien à faire : cochez au moins un office."
-msgstr "Niets te doen: vink minstens één viering aan."
+#: planning/vues_habitudes.py
+msgid "Habitude enregistrée."
+msgstr "Gewoonte opgeslagen."
+
+#: planning/vues_habitudes.py
+msgid "Habitude arrêtée."
+msgstr "Gewoonte gestopt."
+
+#: planning/vues_habitudes.py
+#, python-format
+msgid "Retirer aussi cette personne de %d office à venir"
+msgid_plural "Retirer aussi cette personne de %d offices à venir"
+msgstr[0] "Deze persoon ook verwijderen uit %d komende viering"
+msgstr[1] "Deze persoon ook verwijderen uit %d komende vieringen"
+
+#: planning/vues_habitudes.py
+msgid "Arrêter cette habitude ?"
+msgstr "Deze gewoonte stoppen?"
+
+#: planning/vues_habitudes.py
+#, python-format
+msgid ""
+"%s. Les offices créés ensuite ne seront plus attribués d'avance. Les "
+"affectations déjà faites restent."
+msgstr ""
+"%s. Vieringen die daarna worden aangemaakt, worden niet meer vooraf "
+"toegewezen. Bestaande toewijzingen blijven."
 
 #: repertoire/apps.py
 msgctxt "moment de la célébration"
@@ -6887,9 +7377,9 @@ msgstr ""
 msgid "Mise en forme possible : **gras** et *italique*."
 msgstr "Mogelijke opmaak: **vet** en *cursief*."
 
-#: repertoire/forms.py repertoire/templates/repertoire/chants.html
-msgid "Titre, auteur, cote, recueil…"
-msgstr "Titel, auteur, signatuur, bundel…"
+#: repertoire/forms.py
+msgid "Titre, paroles, auteur, cote, recueil…"
+msgstr "Titel, tekst, auteur, signatuur, bundel…"
 
 #: repertoire/forms.py
 msgid "Auteur, compositeur, arrangeur ou harmonisateur"
@@ -6927,7 +7417,7 @@ msgstr "Met of zonder"
 msgid "Avec partition"
 msgstr "Met partituur"
 
-#: repertoire/forms.py repertoire/templates/repertoire/_ligne.html
+#: repertoire/forms.py repertoire/templates/repertoire/_ligne_partition.html
 #: repertoire/templates/repertoire/_programme.html
 #: repertoire/templates/repertoire/chants.html
 #: repertoire/templates/repertoire/recueil_perso.html
@@ -6980,11 +7470,37 @@ msgstr "Ik bevestig dat het hetzelfde lied is"
 
 #: repertoire/forms.py
 #, python-format
+msgid "« %s » n'est pas une image lisible (JPEG, PNG ou WebP)."
+msgstr "‘%s’ is geen leesbare afbeelding (JPEG, PNG of WebP)."
+
+#: repertoire/forms.py
+#, python-format
 msgid ""
 "Ce PDF n'a que %(pages)d pages, mais le sommaire va jusqu'à la page %(fin)d."
 msgstr ""
 "Deze PDF heeft maar %(pages)d pagina's, maar de inhoudstafel loopt tot "
 "pagina %(fin)d."
+
+#: repertoire/forms.py
+msgid "Image de couverture"
+msgstr "Omslagafbeelding"
+
+#: repertoire/forms.py
+msgid ""
+"Facultatif : JPEG, PNG ou WebP, 15 Mo au plus. Sans image, la couverture est "
+"la première page du PDF, ou à défaut un dessin avec le titre et le sigle."
+msgstr ""
+"Optioneel: JPEG, PNG of WebP, maximaal 15 MB. Zonder afbeelding is de omslag "
+"de eerste pagina van de pdf, of anders een tekening met de titel en de "
+"afkorting."
+
+#: repertoire/forms.py
+msgid "Retirer l'image de couverture actuelle"
+msgstr "De huidige omslagafbeelding verwijderen"
+
+#: repertoire/forms.py
+msgid "Aucun : c'est un recueil ordinaire"
+msgstr "Geen: het is een gewone bundel"
 
 #: repertoire/forms.py repertoire/models.py
 msgid "Numéro"
@@ -7802,6 +8318,7 @@ msgstr "Zoeloe"
 
 #: repertoire/livret.py repertoire/templates/repertoire/recueil.html
 #: repertoire/templates/repertoire/recueil_perso.html
+#: repertoire/templates/repertoire/recueil_sommaire.html
 msgid "Sommaire"
 msgstr "Inhoudstafel"
 
@@ -7813,7 +8330,7 @@ msgstr "Onleesbare partituur: ze ontbreekt in dit bestand."
 msgid "Pas de partition dans ce fichier."
 msgstr "Geen partituur in dit bestand."
 
-#: repertoire/livret.py repertoire/templates/repertoire/_ligne.html
+#: repertoire/livret.py repertoire/templates/repertoire/_ligne_partition.html
 #: repertoire/templates/repertoire/_programme.html
 #, python-format
 msgid "Même partition que « %(moment)s »"
@@ -8057,8 +8574,32 @@ msgid "Facultatif : sert à grouper les recueils."
 msgstr "Optioneel: dient om de bundels te groeperen."
 
 #: repertoire/models.py
+msgid "image de couverture"
+msgstr "omslagafbeelding"
+
+#: repertoire/models.py
+msgid "annexe de"
+msgstr "bijlage bij"
+
+#: repertoire/models.py
+msgid ""
+"Facultatif : le recueil principal, par exemple pour un cahier de "
+"contrechants. Une annexe n'a pas elle-même d'annexe."
+msgstr ""
+"Optioneel: de hoofdbundel, bijvoorbeeld voor een schrift met tegenstemmen. "
+"Een bijlage heeft zelf geen bijlage."
+
+#: repertoire/models.py
 msgid "recueil"
 msgstr "bundel"
+
+#: repertoire/models.py
+msgid ""
+"Un recueil qui a des annexes ne peut pas en devenir une, et une annexe ne "
+"peut pas avoir d'annexe."
+msgstr ""
+"Een bundel met bijlagen kan er zelf geen worden, en een bijlage kan geen "
+"bijlage hebben."
 
 #: repertoire/models.py
 msgid "sous-titre"
@@ -8255,6 +8796,22 @@ msgstr "Zonder trefwoord"
 msgid "Aucun moment à ajouter."
 msgstr "Geen moment om toe te voegen."
 
+#: repertoire/templates/repertoire/_chant_radios.html
+#: repertoire/templates/repertoire/_choix.html
+#: repertoire/templates/repertoire/chant_formulaire.html
+msgid "archivé"
+msgstr "gearchiveerd"
+
+#: repertoire/templates/repertoire/_chant_radios.html
+#: repertoire/templates/repertoire/_proposer.html
+#: repertoire/templates/repertoire/_recueil_perso_chercher.html
+msgid "Aucun chant trouvé."
+msgstr "Geen lied gevonden."
+
+#: repertoire/templates/repertoire/_chant_radios.html
+msgid "D'autres chants correspondent : précisez la recherche."
+msgstr "Er komen nog andere liederen overeen: verfijn de zoekopdracht."
+
 #: repertoire/templates/repertoire/_chercher.html
 #: repertoire/templates/repertoire/_proposer.html
 #, python-format
@@ -8276,11 +8833,6 @@ msgid "Ce titre ressemble à un chant déjà présent. Est-ce le même ?"
 msgstr "Deze titel lijkt op een al aanwezig lied. Is het hetzelfde?"
 
 #: repertoire/templates/repertoire/_choix.html
-#: repertoire/templates/repertoire/chant_formulaire.html
-msgid "archivé"
-msgstr "gearchiveerd"
-
-#: repertoire/templates/repertoire/_choix.html
 msgid "Créer le chant et l'ajouter"
 msgstr "Het lied aanmaken en toevoegen"
 
@@ -8294,18 +8846,17 @@ msgstr "Een ander lied kiezen"
 
 #: repertoire/templates/repertoire/_choix.html
 #: repertoire/templates/repertoire/recueil_perso_formulaire.html
-msgid "Titre, auteur…"
-msgstr "Titel, auteur…"
+msgid "Titre, paroles, auteur…"
+msgstr "Titel, tekst, auteur…"
 
 #: repertoire/templates/repertoire/_lecteur.html
 #: repertoire/templates/repertoire/_partition.html
-#: repertoire/templates/repertoire/_programme.html
-#: repertoire/templates/repertoire/exporter.html repertoire/views.py
+#: repertoire/templates/repertoire/_programme.html repertoire/views.py
 msgid "Télécharger"
 msgstr "Downloaden"
 
 #: repertoire/templates/repertoire/_lecteur.html
-#: repertoire/templates/repertoire/recueil.html
+#: repertoire/templates/repertoire/recueil_sommaire.html
 msgid "Pages du PDF"
 msgstr "Pagina's van de PDF"
 
@@ -8339,10 +8890,12 @@ msgid "Page"
 msgstr "Pagina"
 
 #: repertoire/templates/repertoire/_lectures.html
+#: repertoire/templates/repertoire/_maker_entete.html
 msgid "Lecture des références chez AELF…"
 msgstr "Verwijzingen worden bij AELF gelezen…"
 
 #: repertoire/templates/repertoire/_lectures.html
+#: repertoire/templates/repertoire/_maker_entete.html
 msgid ""
 "Références à préciser : AELF ne les donne pas encore, ou plusieurs jours ou "
 "messes sont possibles."
@@ -8351,12 +8904,12 @@ msgstr ""
 "dagen of missen mogelijk."
 
 #: repertoire/templates/repertoire/_lectures.html
-#: repertoire/templates/repertoire/_maker_cote.html
+#: repertoire/templates/repertoire/_maker_entete.html
 msgid "Pas de références pour cet office."
 msgstr "Geen verwijzingen voor deze viering."
 
 #: repertoire/templates/repertoire/_lectures.html
-#: repertoire/templates/repertoire/_maker_cote.html
+#: repertoire/templates/repertoire/_maker_entete.html
 msgid "Lire les textes"
 msgstr "De teksten lezen"
 
@@ -8373,48 +8926,9 @@ msgid "Enregistrer les lectures"
 msgstr "De lezingen opslaan"
 
 #: repertoire/templates/repertoire/_ligne.html
-#: repertoire/templates/repertoire/chants.html
-#: repertoire/templates/repertoire/maker_tableau.html repertoire/views.py
-msgid "Moment"
-msgstr "Moment"
-
-#: repertoire/templates/repertoire/_ligne.html repertoire/views.py
-msgid "Sans moment"
-msgstr "Zonder moment"
-
-#: repertoire/templates/repertoire/_ligne.html
-msgid "Personnalisé…"
-msgstr "Aangepast…"
-
-#: repertoire/templates/repertoire/_ligne.html
-msgid "Nom du moment"
-msgstr "Naam van het moment"
-
-#: repertoire/templates/repertoire/_ligne.html
 #: socle/templates/socle/_version.html
 msgid "Changer"
 msgstr "Wijzigen"
-
-#: repertoire/templates/repertoire/_ligne.html
-msgid "Partition et note"
-msgstr "Partituur en notitie"
-
-#: repertoire/templates/repertoire/_ligne.html
-#: repertoire/templates/repertoire/_partition.html
-#: repertoire/templates/repertoire/_recueil_perso_ligne.html
-#: repertoire/templates/repertoire/chant_paroles.html
-#: repertoire/templates/repertoire/recueil_perso.html
-msgid "Partition"
-msgstr "Partituur"
-
-#: repertoire/templates/repertoire/_ligne.html
-#: repertoire/templates/repertoire/_recueil_perso_ligne.html
-msgid "Aucune partition au répertoire"
-msgstr "Geen partituur in het repertoire"
-
-#: repertoire/templates/repertoire/_ligne.html
-msgid "Choisir un chant"
-msgstr "Een lied kiezen"
 
 #: repertoire/templates/repertoire/_ligne.html
 #: repertoire/templates/repertoire/maker_office.html
@@ -8426,60 +8940,203 @@ msgstr "Een lied zoeken…"
 msgid "Chercher un chant"
 msgstr "Een lied zoeken"
 
-#: repertoire/templates/repertoire/_ligne.html
-msgid "Note : couplets 1 et 3…"
-msgstr "Notitie: coupletten 1 en 3…"
-
-#: repertoire/templates/repertoire/_ligne.html
-msgid "Ou un simple texte : Silence…"
-msgstr "Of een eenvoudige tekst: Stilte…"
-
-#: repertoire/templates/repertoire/_ligne.html
-msgid "Note ou texte"
-msgstr "Notitie of tekst"
-
-#: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_ligne_gestes.html
 msgid "cette ligne"
 msgstr "deze regel"
 
-#: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_ligne_gestes.html
 #: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "Monter"
 msgstr "Omhoog"
 
-#: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_ligne_gestes.html
 #: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "Descendre"
 msgstr "Omlaag"
 
-#: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_ligne_gestes.html
 msgid "Ajouter un chant au même moment"
 msgstr "Nog een lied bij hetzelfde moment"
 
-#: repertoire/templates/repertoire/_ligne.html
+#: repertoire/templates/repertoire/_ligne_gestes.html
 #: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "Retirer la ligne"
 msgstr "De regel verwijderen"
 
+#: repertoire/templates/repertoire/_ligne_moment.html
+#: repertoire/templates/repertoire/_lot_chants.html
+#: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/maker_publier.html repertoire/views.py
+msgid "Moment"
+msgstr "Moment"
+
+#: repertoire/templates/repertoire/_ligne_moment.html
+#: repertoire/templates/repertoire/_maker_ligne.html repertoire/views.py
+msgid "Sans moment"
+msgstr "Zonder moment"
+
+#: repertoire/templates/repertoire/_ligne_moment.html
+msgid "Personnalisé…"
+msgstr "Aangepast…"
+
+#: repertoire/templates/repertoire/_ligne_moment.html
+msgid "Nom du moment"
+msgstr "Naam van het moment"
+
+#: repertoire/templates/repertoire/_ligne_partition.html
+#: repertoire/templates/repertoire/_partition.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
+#: repertoire/templates/repertoire/chant_paroles.html
+#: repertoire/templates/repertoire/recueil_perso.html
+msgid "Partition"
+msgstr "Partituur"
+
+#: repertoire/templates/repertoire/_ligne_partition.html
+#: repertoire/templates/repertoire/_recueil_perso_ligne.html
+msgid "Aucune partition au répertoire"
+msgstr "Geen partituur in het repertoire"
+
 #: repertoire/templates/repertoire/_ligne_programme.html
-#: repertoire/templates/repertoire/recueil.html repertoire/views.py
-#: socle/templates/socle/double_auth.html
+#: repertoire/templates/repertoire/_lot_chants.html
+#: repertoire/templates/repertoire/_sommaire.html
+#: repertoire/templates/repertoire/programme_type.html repertoire/views.py
+#: repertoire/vues_lot.py socle/templates/socle/double_auth.html
 #: socle/templates/socle/sauvegardes.html socle/vues_double_auth.py
 #: socle/vues_sauvegarde.py
 msgid "Retirer"
 msgstr "Verwijderen"
 
-#: repertoire/templates/repertoire/_maker_cote.html
-msgid "À côté du programme"
-msgstr "Naast het programma"
+#: repertoire/templates/repertoire/_ligne_texte.html
+msgid "Note : couplets 1 et 3…"
+msgstr "Notitie: coupletten 1 en 3…"
 
-#: repertoire/templates/repertoire/_maker_cote.html
-msgid "Offices voisins"
-msgstr "Aangrenzende vieringen"
+#: repertoire/templates/repertoire/_ligne_texte.html
+msgid "Ou un simple texte : Silence…"
+msgstr "Of een eenvoudige tekst: Stilte…"
 
-#: repertoire/templates/repertoire/_maker_cote.html
-msgid "Aucun programme."
-msgstr "Geen programma."
+#: repertoire/templates/repertoire/_ligne_texte.html
+msgid "Note ou texte"
+msgstr "Notitie of tekst"
+
+#: repertoire/templates/repertoire/_lot_chants.html
+msgid "Moment…"
+msgstr "Moment…"
+
+#: repertoire/templates/repertoire/_lot_chants.html
+#: repertoire/templates/repertoire/chants.html repertoire/views.py
+msgid "Temps liturgique"
+msgstr "Liturgische tijd"
+
+#: repertoire/templates/repertoire/_lot_chants.html
+msgid "Temps…"
+msgstr "Tijd…"
+
+#: repertoire/templates/repertoire/_lot_chants.html
+msgid "Messe…"
+msgstr "Mis…"
+
+#: repertoire/templates/repertoire/_lot_chants.html
+#: repertoire/templates/repertoire/recueil_perso_formulaire.html
+msgid "Recueil personnalisé"
+msgstr "Eigen bundel"
+
+#: repertoire/templates/repertoire/_lot_chants.html
+msgid "Recueil personnalisé…"
+msgstr "Eigen bundel…"
+
+#: repertoire/templates/repertoire/_lot_chants.html
+msgid "Ajouter au recueil"
+msgstr "Aan de bundel toevoegen"
+
+#: repertoire/templates/repertoire/_lot_moments.html
+msgid "Étiquette"
+msgstr "Label"
+
+#: repertoire/templates/repertoire/_lot_moments.html
+msgid "Étiquette…"
+msgstr "Label…"
+
+#: repertoire/templates/repertoire/_lot_moments.html
+msgid "ou nouvelle étiquette"
+msgstr "of nieuw label"
+
+#: repertoire/templates/repertoire/_lot_moments.html
+msgid "Nouvelle étiquette"
+msgstr "Nieuw label"
+
+#: repertoire/templates/repertoire/_lot_moments.html
+msgid "Étiqueter"
+msgstr "Labelen"
+
+#: repertoire/templates/repertoire/_lot_moments.html
+msgid "Retirer l’étiquette"
+msgstr "Het label verwijderen"
+
+#: repertoire/templates/repertoire/_lot_recueils.html
+msgid "Catégorie…"
+msgstr "Categorie…"
+
+#: repertoire/templates/repertoire/_lot_recueils.html
+#: repertoire/templates/repertoire/recueil.html
+#: repertoire/templates/repertoire/recueils.html
+msgid "Catégorie"
+msgstr "Categorie"
+
+#: repertoire/templates/repertoire/_lot_recueils.html
+msgid "Classer"
+msgstr "Indelen"
+
+#: repertoire/templates/repertoire/_lot_recueils.html
+msgid "Retirer la catégorie"
+msgstr "De categorie verwijderen"
+
+#: repertoire/templates/repertoire/_lot_recueils.html
+#: repertoire/templates/repertoire/recueil.html
+msgid "Annexe de"
+msgstr "Bijlage bij"
+
+#: repertoire/templates/repertoire/_lot_recueils.html
+msgid "Annexe de…"
+msgstr "Bijlage bij…"
+
+#: repertoire/templates/repertoire/_lot_recueils.html
+msgid "Aucun (recueil principal)"
+msgstr "Geen (hoofdbundel)"
+
+#: repertoire/templates/repertoire/_lot_recueils.html
+msgid "Rattacher"
+msgstr "Koppelen"
+
+#: repertoire/templates/repertoire/_maker_aucun.html
+msgid ""
+"Aucun office à préparer avec ces filtres. Les offices complets sont masqués."
+msgstr ""
+"Geen viering voor te bereiden met deze filters. Volledige vieringen zijn "
+"verborgen."
+
+#: repertoire/templates/repertoire/_maker_aucun.html
+msgid "Aucun office à venir avec ces filtres."
+msgstr "Geen komende viering met deze filters."
+
+#: repertoire/templates/repertoire/_maker_avancement.html
+msgid "PDF envoyé"
+msgstr "Pdf verzonden"
+
+#: repertoire/templates/repertoire/_maker_avancement.html
+msgid "Publié"
+msgstr "Gepubliceerd"
+
+#: repertoire/templates/repertoire/_maker_avancement.html
+msgid "Fini"
+msgstr "Klaar"
+
+#: repertoire/templates/repertoire/_maker_avancement.html
+msgid "Partiel"
+msgstr "Gedeeltelijk"
+
+#: repertoire/templates/repertoire/_maker_avancement.html
+msgid "Pas commencé"
+msgstr "Niet begonnen"
 
 #: repertoire/templates/repertoire/_maker_cote.html
 msgid "Notes de réunion"
@@ -8505,6 +9162,14 @@ msgstr "Ook al ingevulde regels vervangen"
 msgid "Poser sur cet office"
 msgstr "In deze viering plaatsen"
 
+#: repertoire/templates/repertoire/_maker_entete.html
+msgid "Jour liturgique"
+msgstr "Liturgische dag"
+
+#: repertoire/templates/repertoire/_maker_entete.html
+msgid "couleur :"
+msgstr "kleur:"
+
 #: repertoire/templates/repertoire/_maker_etat.html
 msgid ""
 "Quelqu'un a modifié ce programme entre-temps : votre dernier choix n'est pas "
@@ -8517,13 +9182,50 @@ msgstr ""
 msgid "Recharger"
 msgstr "Herladen"
 
-#: repertoire/templates/repertoire/_maker_etat.html repertoire/vues_maker.py
-msgid "Enregistré."
-msgstr "Opgeslagen."
+#: repertoire/templates/repertoire/_maker_filtres.html
+msgid "Choisir sur un agenda"
+msgstr "Kiezen in een agenda"
+
+#: repertoire/templates/repertoire/_maker_filtres.html
+msgid "Choisir les offices"
+msgstr "De vieringen kiezen"
+
+#: repertoire/templates/repertoire/_maker_filtres.html
+msgid "Voir tous les offices à venir"
+msgstr "Alle komende vieringen bekijken"
+
+#: repertoire/templates/repertoire/_maker_ligne.html
+msgid "Fait"
+msgstr "Gedaan"
+
+#: repertoire/templates/repertoire/_maker_ligne.html
+msgid "À faire"
+msgstr "Te doen"
+
+#: repertoire/templates/repertoire/_maker_ligne.html
+msgid "Avant :"
+msgstr "Vóór:"
+
+#: repertoire/templates/repertoire/_maker_ligne.html
+msgid "Après :"
+msgstr "Na:"
+
+#: repertoire/templates/repertoire/_maker_ligne.html
+msgid "Partition, note et ordre"
+msgstr "Partituur, notitie en volgorde"
+
+#: repertoire/templates/repertoire/_maker_ligne.html
+msgid "Retirer le chant"
+msgstr "Het lied verwijderen"
 
 #: repertoire/templates/repertoire/_maker_liste.html
 msgid "Liste des offices"
 msgstr "Lijst van vieringen"
+
+#: repertoire/templates/repertoire/_maker_liste.html
+#, python-format
+msgid "Semaine du %(jour)s"
+msgstr "Week van %(jour)s"
 
 #: repertoire/templates/repertoire/_maker_messe.html
 msgid "Posé :"
@@ -8541,21 +9243,35 @@ msgstr "Geen regel voor dit moment:"
 msgid "Choisissez une messe."
 msgstr "Kies een mis."
 
-#: repertoire/templates/repertoire/_maker_vues.html
-msgid "Un office"
-msgstr "Eén viering"
+#: repertoire/templates/repertoire/_maker_nav.html
+msgid "Offices à préparer"
+msgstr "Voor te bereiden vieringen"
+
+#: repertoire/templates/repertoire/_maker_nav.html
+#: socle/templates/socle/assistant.html
+#: socle/templates/socle/configuration.html
+msgid "Précédent"
+msgstr "Vorige"
+
+#: repertoire/templates/repertoire/_maker_nav.html
+#: socle/templates/socle/assistant.html
+#: socle/templates/socle/configuration.html
+msgid "Suivant"
+msgstr "Volgende"
 
 #: repertoire/templates/repertoire/_maker_vues.html
+#: repertoire/templates/repertoire/_programme.html
+msgid "Composer"
+msgstr "Samenstellen"
+
+#: repertoire/templates/repertoire/_maker_vues.html
+#: repertoire/templates/repertoire/recueils.html
 msgid "Liste"
 msgstr "Lijst"
 
 #: repertoire/templates/repertoire/_maker_vues.html
-msgid "Tableau"
-msgstr "Tabel"
-
-#: repertoire/templates/repertoire/_maker_vues.html
-msgid "Publier…"
-msgstr "Publiceren…"
+msgid "Récapitulatif"
+msgstr "Overzicht"
 
 #: repertoire/templates/repertoire/_non_publie.html
 msgid "Programme des chants :"
@@ -8576,6 +9292,7 @@ msgstr "Voorgestelde partituren"
 
 #: repertoire/templates/repertoire/_partition.html
 #: repertoire/templates/repertoire/depots.html
+#: repertoire/templates/repertoire/recueil.html
 #, python-format
 msgid "%(n)s page"
 msgid_plural "%(n)s pages"
@@ -8598,10 +9315,6 @@ msgstr "Zangprogramma"
 #: repertoire/templates/repertoire/_programme.html
 msgid "Préparer"
 msgstr "Voorbereiden"
-
-#: repertoire/templates/repertoire/_programme.html
-msgid "Composer"
-msgstr "Samenstellen"
 
 #: repertoire/templates/repertoire/_programme.html
 msgid "Repasser en brouillon"
@@ -8676,6 +9389,8 @@ msgid "Votre PDF sert de programme pour cet office."
 msgstr "Uw PDF dient als programma voor deze viering."
 
 #: repertoire/templates/repertoire/_programme.html
+#: repertoire/templates/repertoire/recueil.html
+#: repertoire/templates/repertoire/recueil_pdf.html
 msgid "Remplacer le PDF"
 msgstr "De PDF vervangen"
 
@@ -8716,13 +9431,13 @@ msgid "Prévu pour ce jour"
 msgstr "Voorzien voor deze dag"
 
 #: repertoire/templates/repertoire/_proposer.html
-msgid "Aucun chant trouvé pour ce moment."
-msgstr "Geen lied gevonden voor dit moment."
+#, python-format
+msgid "Voir « %(c)s »"
+msgstr "‘%(c)s’ bekijken"
 
 #: repertoire/templates/repertoire/_proposer.html
-#: repertoire/templates/repertoire/_recueil_perso_chercher.html
-msgid "Aucun chant trouvé."
-msgstr "Geen lied gevonden."
+msgid "Aucun chant trouvé pour ce moment."
+msgstr "Geen lied gevonden voor dit moment."
 
 #: repertoire/templates/repertoire/_proposer.html
 msgid "Tout afficher"
@@ -8735,6 +9450,36 @@ msgstr "al toegevoegd"
 #: repertoire/templates/repertoire/_recueil_perso_ligne.html
 msgid "principale"
 msgstr "voornaamste"
+
+#: repertoire/templates/repertoire/_recueil_vignette.html
+#: repertoire/templates/repertoire/chants.html
+#: repertoire/templates/repertoire/recueil.html
+#: repertoire/templates/repertoire/recueils.html
+#, python-format
+msgid "%(n)s chant"
+msgid_plural "%(n)s chants"
+msgstr[0] "%(n)s lied"
+msgstr[1] "%(n)s liederen"
+
+#: repertoire/templates/repertoire/_recueil_vignette.html
+#: repertoire/templates/repertoire/recueils.html
+#, python-format
+msgid "Annexe de %(nom)s"
+msgstr "Bijlage bij %(nom)s"
+
+#: repertoire/templates/repertoire/_sommaire.html
+#, python-format
+msgid "page %(p)s"
+msgstr "pagina %(p)s"
+
+#: repertoire/templates/repertoire/_sommaire.html
+#, python-format
+msgid "pages %(p)s à %(d)s"
+msgstr "pagina's %(p)s tot %(d)s"
+
+#: repertoire/templates/repertoire/_sommaire.html
+msgid "Sommaire vide pour le moment."
+msgstr "Inhoudstafel voorlopig leeg."
 
 #: repertoire/templates/repertoire/chant.html
 msgid "Fusionner"
@@ -8837,12 +9582,12 @@ msgid "Déposer des partitions"
 msgstr "Partituren uploaden"
 
 #: repertoire/templates/repertoire/chants.html
+msgid "Titre, paroles, auteur, cote…"
+msgstr "Titel, tekst, auteur, signatuur…"
+
+#: repertoire/templates/repertoire/chants.html
 msgid "Tous les moments"
 msgstr "Alle momenten"
-
-#: repertoire/templates/repertoire/chants.html repertoire/views.py
-msgid "Temps liturgique"
-msgstr "Liturgische tijd"
 
 #: repertoire/templates/repertoire/chants.html
 msgid "Tous les temps"
@@ -8898,14 +9643,6 @@ msgstr "Groeperen op bundel"
 #: repertoire/templates/repertoire/chants.html
 msgid "Grouper par langue"
 msgstr "Groeperen op taal"
-
-#: repertoire/templates/repertoire/chants.html
-#: repertoire/templates/repertoire/recueils.html
-#, python-format
-msgid "%(n)s chant"
-msgid_plural "%(n)s chants"
-msgstr[0] "%(n)s lied"
-msgstr[1] "%(n)s liederen"
 
 #: repertoire/templates/repertoire/chants.html
 msgid "Pas de partition disponible"
@@ -9075,11 +9812,26 @@ msgstr "Het repertoire exporteren"
 #: repertoire/templates/repertoire/exporter.html
 msgid ""
 "Un fichier zip des chants choisis, avec leurs partitions publiées, pour les "
-"ajouter à une autre instance. Sans filtre : tous les chants non archivés."
+"ajouter à une autre instance."
 msgstr ""
 "Een zipbestand van de gekozen liederen, met hun gepubliceerde partituren, om "
-"ze aan een andere installatie toe te voegen. Zonder filter: alle niet-"
-"gearchiveerde liederen."
+"ze aan een andere installatie toe te voegen."
+
+#: repertoire/templates/repertoire/exporter.html
+msgid "Tout exporter"
+msgstr "Alles exporteren"
+
+#: repertoire/templates/repertoire/exporter.html
+msgid "Tous les chants non archivés, sans aucun filtre."
+msgstr "Alle niet-gearchiveerde liederen, zonder enige filter."
+
+#: repertoire/templates/repertoire/exporter.html
+msgid "Ou choisir les chants"
+msgstr "Of de liederen kiezen"
+
+#: repertoire/templates/repertoire/exporter.html
+msgid "Auteur, partitions, archives"
+msgstr "Auteur, partituren, archief"
 
 #: repertoire/templates/repertoire/exporter.html
 #, python-format
@@ -9087,6 +9839,10 @@ msgid "%(n)s chant à exporter"
 msgid_plural "%(n)s chants à exporter"
 msgstr[0] "%(n)s lied te exporteren"
 msgstr[1] "%(n)s liederen te exporteren"
+
+#: repertoire/templates/repertoire/exporter.html
+msgid "Télécharger la sélection"
+msgstr "De selectie downloaden"
 
 #: repertoire/templates/repertoire/import.html
 msgid "Import"
@@ -9171,35 +9927,30 @@ msgstr "Importgeschiedenis"
 msgid "Aucun import pour le moment."
 msgstr "Nog geen import."
 
-#: repertoire/templates/repertoire/maker.html
-#: repertoire/templates/repertoire/maker_publier.html
-msgid "Aucun office à préparer pour ce choix."
-msgstr "Geen viering voor te bereiden voor deze keuze."
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Choisir les offices à préparer"
+msgstr "De voor te bereiden vieringen kiezen"
 
-#: repertoire/templates/repertoire/maker.html socle/vues_assistant.py
-msgid "Commencer"
-msgstr "Beginnen"
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Cochés aussi hors de l’écran :"
+msgstr "Ook buiten beeld aangevinkt:"
 
-#: repertoire/templates/repertoire/maker_office.html
-msgid "Offices à préparer"
-msgstr "Voor te bereiden vieringen"
+#: repertoire/templates/repertoire/maker_agenda.html
+#: socle/templates/socle/_lot.html
+msgid "Vider la sélection"
+msgstr "De selectie wissen"
 
-#: repertoire/templates/repertoire/maker_office.html
-#: socle/templates/socle/assistant.html
-#: socle/templates/socle/configuration.html
-msgid "Précédent"
-msgstr "Vorige"
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Tous les offices du"
+msgstr "Alle vieringen van"
 
-#: repertoire/templates/repertoire/maker_office.html
-#: socle/templates/socle/assistant.html
-#: socle/templates/socle/configuration.html
-msgid "Suivant"
-msgstr "Volgende"
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Préparer les offices cochés"
+msgstr "De aangevinkte vieringen voorbereiden"
 
-#: repertoire/templates/repertoire/maker_office.html
-#: repertoire/templates/repertoire/maker_tableau.html
-msgid "Choisir d'autres offices"
-msgstr "Andere vieringen kiezen"
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Voir leur récapitulatif"
+msgstr "Hun overzicht bekijken"
 
 #: repertoire/templates/repertoire/maker_office.html
 msgid "Ce programme est masqué par le PDF de cet office."
@@ -9223,17 +9974,41 @@ msgstr ""
 msgid "Voir l'office"
 msgstr "De viering bekijken"
 
+#: repertoire/templates/repertoire/maker_office.html repertoire/vues_maker.py
+msgid "Aucun chant"
+msgstr "Geen lied"
+
 #: repertoire/templates/repertoire/maker_office.html
-msgid "Ligne :"
-msgstr "Regel:"
+msgid "Aucun programme semblable"
+msgstr "Geen vergelijkbaar programma"
+
+#: repertoire/templates/repertoire/maker_office.html
+msgid "Recherche dans le titre ou les paroles."
+msgstr "Zoeken in de titel of de tekst."
 
 #: repertoire/templates/repertoire/maker_publier.html
-msgid "Publier les programmes"
-msgstr "Programma’s publiceren"
+msgid "Récapitulatif des programmes"
+msgstr "Overzicht van de programma's"
 
 #: repertoire/templates/repertoire/maker_publier.html
-msgid "Revenir à la préparation"
-msgstr "Terug naar de voorbereiding"
+msgid ""
+"Pour modifier, cliquez sur la date d'un office ou sur une case : il s'ouvre "
+"dans « Composer »."
+msgstr ""
+"Klik om te wijzigen op de datum van een viering of op een vakje: ze wordt "
+"geopend in ‘Samenstellen’."
+
+#: repertoire/templates/repertoire/maker_publier.html
+msgid "Moments et offices"
+msgstr "Momenten en vieringen"
+
+#: repertoire/templates/repertoire/maker_publier.html
+msgid "à choisir"
+msgstr "te kiezen"
+
+#: repertoire/templates/repertoire/maker_publier.html
+msgid "non prévu ce jour"
+msgstr "niet voorzien op deze dag"
 
 #: repertoire/templates/repertoire/maker_publier.html
 msgid "Chaque personne affectée reçoit un seul avis pour tous ces offices."
@@ -9243,10 +10018,6 @@ msgstr ""
 #: repertoire/templates/repertoire/maker_publier.html
 msgid "Publier les programmes cochés"
 msgstr "Aangevinkte programma’s publiceren"
-
-#: repertoire/templates/repertoire/maker_tableau.html
-msgid "Moments et offices"
-msgstr "Momenten en vieringen"
 
 #: repertoire/templates/repertoire/programme_type.html
 #, python-format
@@ -9262,6 +10033,49 @@ msgstr ""
 "Momenten die bij het begin worden voorgesteld wanneer u het programma van "
 "een viering van dit type samenstelt. Versleep ze om de volgorde te wijzigen; "
 "al aangemaakte programma's veranderen niet."
+
+#: repertoire/templates/repertoire/programme_type.html
+msgid ""
+"Sous chaque moment : les jours où il est prévu. « Sauf » ne s'applique ni "
+"aux solennités ni aux fêtes ; la Semaine sainte compte avec le Carême."
+msgstr ""
+"Onder elk moment: de dagen waarop het voorzien is. ‘Behalve’ geldt niet voor "
+"hoogfeesten of feesten; de Goede Week telt bij de Veertigdagentijd."
+
+#: repertoire/templates/repertoire/programme_type.html
+msgid "Appliquer les règles habituelles de la messe"
+msgstr "De gebruikelijke regels van de mis toepassen"
+
+#: repertoire/templates/repertoire/programme_type.html
+msgid "dimanches, solennités et fêtes, sauf Avent et Carême"
+msgstr "zondagen, hoogfeesten en feesten, behalve Advent en Veertigdagentijd"
+
+#: repertoire/templates/repertoire/programme_type.html
+msgid "dimanches et solennités"
+msgstr "zondagen en hoogfeesten"
+
+#: repertoire/templates/repertoire/programme_type.html
+msgid "Programmes déjà ouverts"
+msgstr "Reeds geopende programma's"
+
+#: repertoire/templates/repertoire/programme_type.html
+msgid ""
+"Ces programmes, encore sans aucun chant, ne suivent pas les jours réglés "
+"ici. Décochez ceux à laisser tels quels."
+msgstr ""
+"Deze programma's, nog zonder enig lied, volgen niet de hier ingestelde "
+"dagen. Vink de programma's uit die u zo wilt laten."
+
+#: repertoire/templates/repertoire/programme_type.html
+#, python-format
+msgid "%(n)s programme"
+msgid_plural "%(n)s programmes"
+msgstr[0] "%(n)s programma"
+msgstr[1] "%(n)s programma's"
+
+#: repertoire/templates/repertoire/programme_type.html
+msgid "Adapter ces programmes"
+msgstr "Deze programma's aanpassen"
 
 #: repertoire/templates/repertoire/programme_type.html
 msgid "Montrer les lectures de la messe"
@@ -9291,39 +10105,43 @@ msgstr ""
 "Deze vieringen van de periode staan niet in de pdf (viering niet "
 "gepubliceerd, of zonder gepubliceerd programma met zangen):"
 
+#: repertoire/templates/repertoire/recherche_chant.html
+msgid "Titre, paroles, référence…"
+msgstr "Titel, tekst, referentie…"
+
 #: repertoire/templates/repertoire/recueil.html
+#: repertoire/templates/repertoire/recueil_sommaire.html
 msgid "Ouvrir le PDF"
 msgstr "De PDF openen"
 
 #: repertoire/templates/repertoire/recueil.html
-msgid "Ajouter un chant au sommaire"
-msgstr "Een lied aan de inhoudstafel toevoegen"
+msgid "Informations"
+msgstr "Informatie"
 
 #: repertoire/templates/repertoire/recueil.html
-msgid "PDF du recueil"
-msgstr "PDF van de bundel"
+msgid "Sigle"
+msgstr "Afkorting"
 
 #: repertoire/templates/repertoire/recueil.html
-msgid "Première page"
-msgstr "Eerste pagina"
+msgid "PDF"
+msgstr "PDF"
 
 #: repertoire/templates/repertoire/recueil.html
-msgid "Dernière page"
-msgstr "Laatste pagina"
+msgid "Annexes"
+msgstr "Bijlagen"
 
 #: repertoire/templates/repertoire/recueil.html
-#, python-format
-msgid "page %(p)s"
-msgstr "pagina %(p)s"
+msgid "Modifier le sommaire"
+msgstr "De inhoudstafel wijzigen"
 
-#: repertoire/templates/repertoire/recueil.html
-#, python-format
-msgid "pages %(p)s à %(d)s"
-msgstr "pagina's %(p)s tot %(d)s"
-
-#: repertoire/templates/repertoire/recueil.html
-msgid "Sommaire vide pour le moment."
-msgstr "Inhoudstafel voorlopig leeg."
+#: repertoire/templates/repertoire/recueil_pdf.html
+msgid ""
+"Remplacer le PDF peut casser le sommaire : si les pages sont décalées, "
+"chaque chant renverra à la mauvaise page. Continuer ?"
+msgstr ""
+"Als u de pdf vervangt, kan de inhoudstafel niet meer kloppen: zijn de "
+"pagina's verschoven, dan verwijst elk lied naar de verkeerde pagina. "
+"Doorgaan?"
 
 #: repertoire/templates/repertoire/recueil_perso.html
 msgid ""
@@ -9338,16 +10156,28 @@ msgid "Aucun chant pour le moment."
 msgstr "Nog geen liederen."
 
 #: repertoire/templates/repertoire/recueil_perso_formulaire.html
-msgid "Recueil personnalisé"
-msgstr "Eigen bundel"
-
-#: repertoire/templates/repertoire/recueil_perso_formulaire.html
 msgid "Chants, dans l'ordre"
 msgstr "Liederen, in volgorde"
 
 #: repertoire/templates/repertoire/recueil_perso_formulaire.html
 msgid "Ajouter un chant"
 msgstr "Een lied toevoegen"
+
+#: repertoire/templates/repertoire/recueil_sommaire.html
+msgid "Ajouter un chant au sommaire"
+msgstr "Een lied aan de inhoudstafel toevoegen"
+
+#: repertoire/templates/repertoire/recueil_sommaire.html
+msgid "PDF du recueil"
+msgstr "PDF van de bundel"
+
+#: repertoire/templates/repertoire/recueil_sommaire.html
+msgid "Première page"
+msgstr "Eerste pagina"
+
+#: repertoire/templates/repertoire/recueil_sommaire.html
+msgid "Dernière page"
+msgstr "Laatste pagina"
 
 #: repertoire/templates/repertoire/recueils.html
 msgid "Nouveau recueil"
@@ -9356,6 +10186,14 @@ msgstr "Nieuwe bundel"
 #: repertoire/templates/repertoire/recueils.html
 msgid "Nouveau recueil personnalisé"
 msgstr "Nieuwe eigen bundel"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Nom, sigle, catégorie…"
+msgstr "Naam, afkorting, categorie…"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Toutes les catégories"
+msgstr "Alle categorieën"
 
 #: repertoire/templates/repertoire/recueils.html socle/forms.py socle/models.py
 msgid "Par nom"
@@ -9374,8 +10212,25 @@ msgid "Grouper par catégorie"
 msgstr "Groeperen op categorie"
 
 #: repertoire/templates/repertoire/recueils.html
+msgid "Scannés"
+msgstr "Gescand"
+
+#: repertoire/templates/repertoire/recueils.html
+#: socle/templates/socle/reglages_general.html
+msgid "Affichage"
+msgstr "Weergave"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Couvertures"
+msgstr "Omslagen"
+
+#: repertoire/templates/repertoire/recueils.html
 msgid "Scanné"
 msgstr "Gescand"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Aucun recueil ne correspond."
+msgstr "Geen enkele bundel komt overeen."
 
 #: repertoire/templates/repertoire/recueils.html
 msgid "Aucun recueil pour le moment."
@@ -9384,6 +10239,10 @@ msgstr "Nog geen bundels."
 #: repertoire/templates/repertoire/recueils.html
 msgid "Recueils personnalisés"
 msgstr "Eigen bundels"
+
+#: repertoire/templates/repertoire/recueils.html
+msgid "Aucun recueil personnalisé ne correspond."
+msgstr "Geen enkele eigen bundel komt overeen."
 
 #: repertoire/templates/repertoire/recueils.html
 msgid "Aucun recueil personnalisé pour le moment."
@@ -9639,6 +10498,13 @@ msgstr[1] "%d partituren toegevoegd."
 
 #: repertoire/views.py
 #, python-format
+msgid "%d programme adapté."
+msgid_plural "%d programmes adaptés."
+msgstr[0] "%d programma aangepast."
+msgstr[1] "%d programma's aangepast."
+
+#: repertoire/views.py
+#, python-format
 msgid "Programme type copié depuis « %s »."
 msgstr "Standaardprogramma gekopieerd van ‘%s’."
 
@@ -9724,6 +10590,65 @@ msgstr "Het ingevoerde programma komt terug, als concept."
 msgid "Retirer le PDF du programme ?"
 msgstr "De PDF van het programma verwijderen?"
 
+#: repertoire/vues_lot.py
+#, python-format
+msgid "Supprimer %d élément coché ?"
+msgid_plural "Supprimer %d éléments cochés ?"
+msgstr[0] "%d aangevinkt element verwijderen?"
+msgstr[1] "%d aangevinkte elementen verwijderen?"
+
+#: repertoire/vues_lot.py
+msgid "partition déposée par d'autres personnes (archivez plutôt)"
+msgstr "partituur ingediend door anderen (archiveer liever)"
+
+#: repertoire/vues_lot.py
+msgid "déjà dans le recueil"
+msgstr "al in de bundel"
+
+#: repertoire/vues_lot.py
+#, python-format
+msgid "%d chants au plus par recueil"
+msgstr "maximaal %d liederen per bundel"
+
+#: repertoire/vues_lot.py
+#, python-format
+msgid "%d chant a déjà une autre messe, qui sera remplacée."
+msgid_plural "%d chants ont déjà une autre messe, qui sera remplacée."
+msgstr[0] "%d lied heeft al een andere mis, die wordt vervangen."
+msgstr[1] "%d liederen hebben al een andere mis, die wordt vervangen."
+
+#: repertoire/vues_lot.py
+#, python-format
+msgid "Modifier %d chant coché ?"
+msgid_plural "Modifier %d chants cochés ?"
+msgstr[0] "%d aangevinkt lied wijzigen?"
+msgstr[1] "%d aangevinkte liederen wijzigen?"
+
+#: repertoire/vues_lot.py socle/vues_assistant.py
+msgid "Appliquer"
+msgstr "Toepassen"
+
+#: repertoire/vues_lot.py
+msgid "seule partition d'un chant déjà chanté"
+msgstr "enige partituur van een al gezongen lied"
+
+#: repertoire/vues_lot.py
+msgid "Retirer la catégorie des recueils cochés ?"
+msgstr "De categorie van de aangevinkte bundels verwijderen?"
+
+#: repertoire/vues_lot.py
+msgid "Détacher les recueils cochés de leur recueil principal ?"
+msgstr "De aangevinkte bundels loskoppelen van hun hoofdbundel?"
+
+#: repertoire/vues_lot.py
+msgid "annexe impossible (une annexe n'a pas d'annexe)"
+msgstr "bijlage onmogelijk (een bijlage heeft geen bijlage)"
+
+#: repertoire/vues_lot.py
+#, python-format
+msgid "Retirer l'étiquette « %s » des moments cochés ?"
+msgstr "Het label ‘%s’ van de aangevinkte momenten verwijderen?"
+
 #: repertoire/vues_maker.py
 msgid "PDF envoyé à la place"
 msgstr "Pdf verzonden in de plaats"
@@ -9731,10 +10656,6 @@ msgstr "Pdf verzonden in de plaats"
 #: repertoire/vues_maker.py
 msgid "Déjà publié"
 msgstr "Al gepubliceerd"
-
-#: repertoire/vues_maker.py
-msgid "Aucun chant"
-msgstr "Geen lied"
 
 #: repertoire/vues_maker.py
 #, python-format
@@ -9793,7 +10714,7 @@ msgctxt "modèle de droits"
 msgid "Chantre"
 msgstr "Cantor"
 
-#: socle/apps.py socle/emails.py
+#: socle/apps.py socle/emails.py socle/views.py
 msgid "Application"
 msgstr "Toepassing"
 
@@ -10956,6 +11877,471 @@ msgstr ""
 msgid "Recherche de mises à jour et canal suivi."
 msgstr "Zoeken naar updates en gevolgd kanaal."
 
+#: socle/forms.py
+msgid ""
+"état santé diagnostic alerte avertissement contrôle test résumé tableau de "
+"bord"
+msgstr ""
+"status gezondheid diagnose waarschuwing melding controle test samenvatting "
+"dashboard"
+
+#: socle/forms.py
+msgid ""
+"installation démarrage configuration initiale guide questions recommencer"
+msgstr "installatie opstarten beginconfiguratie gids vragen herbeginnen"
+
+#: socle/forms.py
+msgid ""
+"apparence thème personnalisation image marque établissement paroisse charte"
+msgstr ""
+"uiterlijk thema personalisatie afbeelding merk instelling parochie huisstijl"
+
+#: socle/forms.py
+msgid "traduction heure date région pays liturgie"
+msgstr "vertaling tijd datum regio land liturgie"
+
+#: socle/forms.py
+msgid "utilisateurs comptes annuaire ordre alphabétique validation"
+msgstr "gebruikers accounts adresboek alfabetische volgorde goedkeuring"
+
+#: socle/forms.py
+msgid ""
+"offices équipe attribution proposition volontaire inscription disponibilité"
+msgstr ""
+"vieringen team toewijzing voorstel vrijwilliger inschrijving beschikbaarheid"
+
+#: socle/forms.py
+msgid "chants recueils impression livret feuille de messe"
+msgstr "liederen bundels afdrukken boekje misblad"
+
+#: socle/forms.py
+msgid "instruments organiste location salle accord facteur maintenance"
+msgstr "instrumenten organist verhuur zaal stemming orgelbouwer onderhoud"
+
+#: socle/forms.py
+msgid "courriel mail message modèle notification signature apparence"
+msgstr "e-mail mail bericht sjabloon melding handtekening uiterlijk"
+
+#: socle/forms.py
+msgid "rgpd vie privée confidentialité effacement anonymisation consentement"
+msgstr "avg privacy vertrouwelijkheid wissen anonimisering toestemming"
+
+#: socle/forms.py
+msgid "connexion mot de passe 2fa a2f code protection"
+msgstr "aanmelden wachtwoord 2fa tweestaps code beveiliging"
+
+#: socle/forms.py
+msgid "logs historique traces débogage suivi"
+msgstr "logboek geschiedenis sporen foutopsporing opvolging"
+
+#: socle/forms.py
+msgid "mise à jour actualisation nouveauté bêta stable"
+msgstr "update bijwerken nieuw bèta stabiel"
+
+#: socle/forms.py
+msgid "smtp courriel mail envoi port identifiant mot de passe"
+msgstr "smtp e-mail mail verzenden poort gebruikersnaam wachtwoord"
+
+#: socle/forms.py
+msgid "backup copie restauration récupération archive"
+msgstr "backup kopie herstel terugzetten archief"
+
+#: socle/forms.py
+msgid "mcp intelligence artificielle ia assistant bêta essai connecteur"
+msgstr "mcp kunstmatige intelligentie ai assistent bèta proef connector"
+
+#: socle/forms.py
+msgid "nom de l'équipe groupe chorale titre application"
+msgstr "naam van het team groep koor titel toepassing"
+
+#: socle/forms.py
+msgid "établissement paroisse sanctuaire organisation titre"
+msgstr "instelling parochie heiligdom organisatie titel"
+
+#: socle/forms.py
+msgid "image emblème blason écusson"
+msgstr "afbeelding embleem wapen schild"
+
+#: socle/forms.py
+msgid "image emblème arrière-plan clair sombre pastille"
+msgstr "afbeelding embleem achtergrond licht donker badge"
+
+#: socle/forms.py
+msgid "icône onglet navigateur raccourci image"
+msgstr "pictogram tabblad browser snelkoppeling afbeelding"
+
+#: socle/forms.py
+msgid "menu barre titre haut de page bandeau"
+msgstr "menu balk titel bovenkant pagina band"
+
+#: socle/forms.py
+msgid "menu barre titre alignement centré"
+msgstr "menu balk titel uitlijning gecentreerd"
+
+#: socle/forms.py
+msgid "page de connexion accueil login titre"
+msgstr "aanmeldpagina login welkom titel"
+
+#: socle/forms.py
+msgid "page de connexion login alignement centré"
+msgstr "aanmeldpagina login uitlijning gecentreerd"
+
+#: socle/forms.py
+msgid "thème teinte accent apparence palette"
+msgstr "thema tint accent uiterlijk palet"
+
+#: socle/forms.py
+msgid "traduction français anglais interface"
+msgstr "vertaling frans engels interface"
+
+#: socle/forms.py
+msgid "heure timezone région décalage"
+msgstr "tijd tijdzone regio verschuiving"
+
+#: socle/forms.py
+msgid "lundi dimanche calendrier agenda"
+msgstr "maandag zondag kalender agenda"
+
+#: socle/forms.py
+msgid "multilingue traduction célébration latin"
+msgstr "meertalig vertaling viering latijn"
+
+#: socle/forms.py
+msgid "monolingue célébration latin"
+msgstr "eentalig viering latijn"
+
+#: socle/forms.py
+msgid "lectures liturgie pays diocèse calendrier liturgique"
+msgstr "lezingen liturgie land bisdom liturgische kalender"
+
+#: socle/forms.py
+msgid "lectures liturgie importation automatique psaume évangile"
+msgstr "lezingen liturgie importeren automatisch psalm evangelie"
+
+#: socle/forms.py
+msgid "ordre alphabétique prénom nom liste classement"
+msgstr "alfabetische volgorde voornaam naam lijst sortering"
+
+#: socle/forms.py
+msgid "courriel mail destinataires cci copie cachée envoi groupé messagerie"
+msgstr "e-mail mail ontvangers bcc blinde kopie groepsverzending berichten"
+
+#: socle/forms.py
+msgid "courriel mail destinataire cc copie envoi groupé messagerie"
+msgstr "e-mail mail ontvanger cc kopie groepsverzending berichten"
+
+#: socle/forms.py
+msgid "fenêtre popup validation alerte demander avant supprimer"
+msgstr "venster popup bevestiging waarschuwing vragen vóór verwijderen"
+
+#: socle/forms.py
+msgid ""
+"attribution proposition volontaire inscription désigner confirmer accepter "
+"refuser rôle"
+msgstr ""
+"toewijzing voorstel vrijwilliger inschrijving aanduiden bevestigen "
+"aanvaarden weigeren rol"
+
+#: socle/forms.py
+msgid "cumul deux rôles fonctions même office conflit"
+msgstr "cumulatie twee rollen functies dezelfde viering conflict"
+
+#: socle/forms.py
+msgid "limite maximum quota fatigue hebdomadaire"
+msgstr "limiet maximum quota vermoeidheid wekelijks"
+
+#: socle/forms.py
+msgid "limite maximum quota fatigue mensuelle"
+msgstr "limiet maximum quota vermoeidheid maandelijks"
+
+#: socle/forms.py
+msgid "limite maximum quota fatigue annuelle"
+msgstr "limiet maximum quota vermoeidheid jaarlijks"
+
+#: socle/forms.py
+msgid "limite dépassement dispense quota"
+msgstr "limiet overschrijding vrijstelling quota"
+
+#: socle/forms.py
+msgid "barre latérale couleur thème teinte"
+msgstr "zijbalk kleur thema tint"
+
+#: socle/forms.py
+msgid "limite pause intervalle entre deux services fatigue"
+msgstr "limiet pauze interval tussen twee diensten vermoeidheid"
+
+#: socle/forms.py
+msgid "limite maximum quota fatigue quotidienne"
+msgstr "limiet maximum quota vermoeidheid dagelijks"
+
+#: socle/forms.py
+msgid "limite congé pause minimum fatigue"
+msgstr "limiet verlof pauze minimum vermoeidheid"
+
+#: socle/forms.py
+msgid "alerte avertir postes vides à pourvoir"
+msgstr "waarschuwing verwittigen lege plaatsen in te vullen"
+
+#: socle/forms.py
+msgid "alerte avertir offices non publiés"
+msgstr "waarschuwing verwittigen niet-gepubliceerde vieringen"
+
+#: socle/forms.py
+msgid "alerte relance sans réponse confirmation"
+msgstr "waarschuwing herinnering zonder antwoord bevestiging"
+
+#: socle/forms.py
+msgid "notification courriel avant office alerte"
+msgstr "melding e-mail vóór viering waarschuwing"
+
+#: socle/forms.py
+msgid "récapitulatif hebdomadaire résumé courriel semaine"
+msgstr "wekelijks overzicht samenvatting e-mail week"
+
+#: socle/forms.py
+msgid "expiration durée lien e-mail répondre accepter"
+msgstr "vervaldatum duur link e-mail antwoorden aanvaarden"
+
+#: socle/forms.py
+msgid "invité bénévole volontaire inscription proposition"
+msgstr "gast vrijwilliger inschrijving voorstel"
+
+#: socle/forms.py
+msgid "enfant jeune nom protection affichage publication"
+msgstr "kind jongere naam bescherming weergave publicatie"
+
+#: socle/forms.py
+msgid "enfant jeune autorisation parentale retirer attribution"
+msgstr "kind jongere ouderlijke toestemming intrekken toewijzing"
+
+#: socle/forms.py
+msgid "poids limite maximum fichier téléversement envoi"
+msgstr "gewicht limiet maximum bestand uploaden verzenden"
+
+#: socle/forms.py
+msgid "droits d'auteur téléchargement accès copie"
+msgstr "auteursrecht downloaden toegang kopie"
+
+#: socle/forms.py
+msgid "impression programme livret messe assemblée"
+msgstr "afdrukken programma boekje mis gemeente"
+
+#: socle/forms.py
+msgid "impression programme texte livret assemblée"
+msgstr "afdrukken programma tekst boekje gemeente"
+
+#: socle/forms.py
+msgid "notification avertir publication programme non publié"
+msgstr "melding verwittigen publicatie programma niet gepubliceerd"
+
+#: socle/forms.py
+msgid "répétition fréquence historique proposition"
+msgstr "repetitie frequentie geschiedenis voorstel"
+
+#: socle/forms.py
+msgid "fréquence historique assemblée habitude proposition"
+msgstr "frequentie geschiedenis gemeente gewoonte voorstel"
+
+#: socle/forms.py
+msgid "pdf impression titre haut de page"
+msgstr "pdf afdrukken titel bovenkant pagina"
+
+#: socle/forms.py
+msgid "pdf impression page de titre"
+msgstr "pdf afdrukken titelpagina"
+
+#: socle/forms.py
+msgid "page de garde pdf couverture impression"
+msgstr "schutblad pdf omslag afdrukken"
+
+#: socle/forms.py
+msgid "réservation automatique sans validation approbation"
+msgstr "reservering automatisch zonder bevestiging goedkeuring"
+
+#: socle/forms.py
+msgid "réservation invité automatique sans validation"
+msgstr "reservering gast automatisch zonder bevestiging"
+
+#: socle/forms.py
+msgid "réservation en ligne sans compte visiteur demande"
+msgstr "reservering online zonder account bezoeker aanvraag"
+
+#: socle/forms.py
+msgid "courriel mail responsable téléphone"
+msgstr "e-mail mail verantwoordelijke telefoon"
+
+#: socle/forms.py
+msgid "coordonnées visiteur affichage responsable"
+msgstr "contactgegevens bezoeker weergave verantwoordelijke"
+
+#: socle/forms.py
+msgid "coordonnées affichage responsable"
+msgstr "contactgegevens weergave verantwoordelijke"
+
+#: socle/forms.py
+msgid "chevauchement double réservation occupé"
+msgstr "overlapping dubbele reservering bezet"
+
+#: socle/forms.py
+msgid "marge occupation préparation office"
+msgstr "marge bezetting voorbereiding viering"
+
+#: socle/forms.py
+msgid "marge occupation rangement office"
+msgstr "marge bezetting opruimen viering"
+
+#: socle/forms.py
+msgid "accord maintenance réparation facteur rappel"
+msgstr "stemming onderhoud reparatie orgelbouwer herinnering"
+
+#: socle/forms.py
+msgid "couleur thème apparence"
+msgstr "kleur thema uiterlijk"
+
+#: socle/forms.py
+msgid "couleur arrière-plan apparence"
+msgstr "kleur achtergrond uiterlijk"
+
+#: socle/forms.py
+msgid "image dimension apparence"
+msgstr "afbeelding afmeting uiterlijk"
+
+#: socle/forms.py
+msgid "dimension mise en page apparence"
+msgstr "afmeting opmaak uiterlijk"
+
+#: socle/forms.py
+msgid "couleur apparence lien"
+msgstr "kleur uiterlijk link"
+
+#: socle/forms.py
+msgid "bouton forme apparence"
+msgstr "knop vorm uiterlijk"
+
+#: socle/forms.py
+msgid "signature bas de page mention"
+msgstr "handtekening voettekst vermelding"
+
+#: socle/forms.py
+msgid "code personnalisé mise en forme avancé"
+msgstr "aangepaste code geavanceerde opmaak"
+
+#: socle/forms.py
+msgid "pied de page url site internet réseaux sociaux"
+msgstr "voettekst url website internet sociale netwerken"
+
+#: socle/forms.py
+msgid "activer désactiver notification courriel mail"
+msgstr "activeren uitschakelen melding e-mail mail"
+
+#: socle/forms.py
+msgid "demander avant envoi validation courriel mail"
+msgstr "vragen vóór verzenden bevestiging e-mail mail"
+
+#: socle/forms.py
+msgid "couleur statut réservation acceptée refusée"
+msgstr "kleur status reservering aanvaard geweigerd"
+
+#: socle/forms.py
+msgid "objet titre courriel mail message"
+msgstr "onderwerp titel e-mail mail bericht"
+
+#: socle/forms.py
+msgid "contenu corps courriel mail message modèle"
+msgstr "inhoud tekst e-mail mail bericht sjabloon"
+
+#: socle/forms.py
+msgid "rgpd notification avertir effacement rappel"
+msgstr "avg melding verwittigen wissen herinnering"
+
+#: socle/forms.py
+msgid "rgpd délégué à la protection des données responsable"
+msgstr "avg functionaris voor gegevensbescherming verantwoordelijke"
+
+#: socle/forms.py
+msgid "rgpd consentement formulaire public visiteur case à cocher"
+msgstr "avg toestemming openbaar formulier bezoeker selectievakje"
+
+#: socle/forms.py
+msgid "rgpd consentement utilisateurs charte conditions"
+msgstr "avg toestemming gebruikers charter voorwaarden"
+
+#: socle/forms.py
+msgid "légales juridique éditeur hébergeur"
+msgstr "juridisch wettelijk uitgever host"
+
+#: socle/forms.py
+msgid "rgpd politique de confidentialité vie privée"
+msgstr "avg privacybeleid privacy"
+
+#: socle/forms.py
+msgid "traceurs politique consentement"
+msgstr "trackers beleid toestemming"
+
+#: socle/forms.py
+msgid "rgpd conservation effacement automatique anonymisation délai archive"
+msgstr "avg bewaring wissen automatisch anonimisering termijn archief"
+
+#: socle/forms.py
+msgid "2fa a2f authentification à deux facteurs code connexion mot de passe"
+msgstr "2fa tweestaps authenticatie in twee stappen code aanmelden wachtwoord"
+
+#: socle/forms.py
+msgid "logs détail verbosité débogage"
+msgstr "logboek detail uitgebreidheid foutopsporing"
+
+#: socle/forms.py
+msgid "logs conservation durée purge effacement"
+msgstr "logboek bewaring duur opschonen wissen"
+
+#: socle/forms.py
+msgid "logs conservation durée purge effacement avertissement"
+msgstr "logboek bewaring duur opschonen wissen waarschuwing"
+
+#: socle/forms.py
+msgid "logs conservation durée purge effacement erreur critique"
+msgstr "logboek bewaring duur opschonen wissen kritieke fout"
+
+#: socle/forms.py
+msgid "courriel mail bcc copie cachée test diagnostic"
+msgstr "e-mail mail bcc blinde kopie test diagnose"
+
+#: socle/forms.py
+msgid "mise à jour automatique actualisation nouveauté"
+msgstr "automatische update bijwerken nieuw"
+
+#: socle/forms.py
+msgid "mise à jour bêta alpha stable préversion"
+msgstr "update bèta alfa stabiel voorversie"
+
+#: socle/forms.py
+msgid "smtp courriel mail adresse hébergeur"
+msgstr "smtp e-mail mail adres host"
+
+#: socle/forms.py
+msgid "smtp tls ssl chiffrement"
+msgstr "smtp tls ssl versleuteling"
+
+#: socle/forms.py
+msgid "smtp utilisateur login compte"
+msgstr "smtp gebruiker login account"
+
+#: socle/forms.py
+msgid "smtp secret connexion"
+msgstr "smtp geheim verbinding"
+
+#: socle/forms.py
+msgid "smtp secret supprimer"
+msgstr "smtp geheim verwijderen"
+
+#: socle/forms.py
+msgid "from adresse de l'envoyeur courriel mail"
+msgstr "from adres van de afzender e-mail mail"
+
+#: socle/forms.py
+msgid "tls ssl certificat pem sécurité"
+msgstr "tls ssl certificaat pem beveiliging"
+
 #: socle/forms.py socle/vues_installation.py
 msgid "Nom"
 msgstr "Naam"
@@ -11264,6 +12650,24 @@ msgstr "Weghaling"
 #: socle/journal.py
 msgid "Retrait de tout"
 msgstr "Alles weggehaald"
+
+#: socle/lot.py
+#, python-format
+msgid "%d élément traité."
+msgid_plural "%d éléments traités."
+msgstr[0] "%d element verwerkt."
+msgstr[1] "%d elementen verwerkt."
+
+#: socle/lot.py
+#, python-format
+msgid "%(n)d élément ignoré : %(motif)s."
+msgid_plural "%(n)d éléments ignorés : %(motif)s."
+msgstr[0] "%(n)d element overgeslagen: %(motif)s."
+msgstr[1] "%(n)d elementen overgeslagen: %(motif)s."
+
+#: socle/lot.py
+msgid "Choisissez ce qu'il faut appliquer."
+msgstr "Kies wat er moet worden toegepast."
 
 #: socle/models.py
 msgid "Couleur attendue sous la forme #rrvvbb."
@@ -12104,6 +13508,18 @@ msgid "adresse"
 msgstr "adres"
 
 #: socle/models.py
+msgid "un événement ici occupe aussi"
+msgstr "een evenement hier bezet ook"
+
+#: socle/models.py
+msgid ""
+"À sens unique : pour que l'inverse soit vrai, le cocher aussi sur l'autre "
+"lieu."
+msgstr ""
+"Eenrichtingsverkeer: wilt u ook het omgekeerde, vink het dan ook aan bij de "
+"andere locatie."
+
+#: socle/models.py
 msgid "Gérer les lieux"
 msgstr "De locaties beheren"
 
@@ -12874,9 +14290,17 @@ msgstr "Opnieuw activeren"
 msgid "Ou copiez cette adresse dans votre navigateur :"
 msgstr "Of kopieer dit adres in uw browser:"
 
-#: socle/templates/socle/_onglets_personnes.html
-msgid "Personnes"
-msgstr "Personen"
+#: socle/templates/socle/_lot.html
+msgid "Agir sur les éléments cochés"
+msgstr "Actie op de aangevinkte elementen"
+
+#: socle/templates/socle/_lot.html
+msgid "coché(s)"
+msgstr "aangevinkt"
+
+#: socle/templates/socle/_lot.html
+msgid "dont hors de l’écran :"
+msgstr "waarvan buiten beeld:"
 
 #: socle/templates/socle/_poignee.html
 #, python-format
@@ -13157,6 +14581,10 @@ msgid "Calendrier liturgique : AELF donne autre chose pour certains jours."
 msgstr "Liturgische kalender: AELF geeft voor sommige dagen iets anders."
 
 #: socle/templates/socle/base.html
+msgid "Voir l'aperçu"
+msgstr "Het voorbeeld bekijken"
+
+#: socle/templates/socle/base.html
 msgid "Ignorer"
 msgstr "Negeren"
 
@@ -13261,10 +14689,54 @@ msgstr ""
 "Er is niets opgeslagen of verstuurd. Ga terug naar de vorige pagina om de "
 "rondleiding voort te zetten."
 
+#: socle/templates/socle/depart.html socle/templates/socle/utilisateur.html
+msgid "Anonymiser"
+msgstr "Anonimiseren"
+
+#: socle/templates/socle/depart.html socle/templates/socle/supprimer.html
+#, python-format
+msgid "Supprimer « %(objet)s » ?"
+msgstr "‘%(objet)s’ verwijderen?"
+
 #: socle/templates/socle/depart.html
 #, python-format
 msgid "Anonymiser %(personne)s"
 msgstr "%(personne)s anonimiseren"
+
+#: socle/templates/socle/depart.html
+msgid ""
+"La fiche d'une personne qui a déjà servi (office ou réservation d'orgue) "
+"n'est pas supprimée mais anonymisée : elle disparaît des listes, et "
+"l'historique (offices, affectations, réservations) reste, avec « Ancien "
+"membre » à la place du nom."
+msgstr ""
+"De fiche van een persoon die al gebruikt is (viering of orgelreservering) "
+"wordt niet verwijderd maar geanonimiseerd: ze verdwijnt uit de lijsten, en "
+"de geschiedenis (vieringen, toewijzingen, reserveringen) blijft, met "
+"‘Voormalig lid’ in plaats van de naam."
+
+#: socle/templates/socle/depart.html
+msgid ""
+"Seront effacés, définitivement : nom, e-mail, téléphone, fonctions, liens "
+"d'accès, autorisation parentale, coordonnées saisies dans ses demandes "
+"d'orgue."
+msgstr ""
+"Worden definitief gewist: naam, e-mail, telefoon, functies, toegangslinks, "
+"ouderlijke toestemming, contactgegevens ingevoerd bij zijn orgelaanvragen."
+
+#: socle/templates/socle/depart.html
+msgid ""
+"Ses affectations et ses réservations d'orgue à venir ne sont pas retirées : "
+"elles restent sous « Ancien membre ». Pour les libérer, retirez-les d'abord."
+msgstr ""
+"Zijn komende toewijzingen en orgelreserveringen worden niet verwijderd: ze "
+"blijven onder ‘Voormalig lid’ staan. Om ze vrij te geven, verwijdert u ze "
+"eerst."
+
+#: socle/templates/socle/depart.html
+#, python-format
+msgid "Affectations à venir : %(a_venir)s."
+msgstr "Komende toewijzingen: %(a_venir)s."
 
 #: socle/templates/socle/depart.html
 msgid ""
@@ -13592,6 +15064,10 @@ msgid "Nouveau lieu"
 msgstr "Nieuwe locatie"
 
 #: socle/templates/socle/lieux.html
+msgid "Occupe aussi :"
+msgstr "Bezet ook:"
+
+#: socle/templates/socle/lieux.html
 msgid "Aucun lieu pour le moment."
 msgstr "Nog geen locaties."
 
@@ -13819,10 +15295,6 @@ msgstr "Geen bijzondere rechten: u ziet de vieringen waar u verwacht wordt."
 #: socle/templates/socle/reglages_accueil.html
 msgid "Chercher un réglage"
 msgstr "Een instelling zoeken"
-
-#: socle/templates/socle/reglages_accueil.html
-msgid "Chercher"
-msgstr "Zoeken"
 
 #: socle/templates/socle/reglages_accueil.html
 msgid "Résultats"
@@ -14067,10 +15539,6 @@ msgid ""
 msgstr ""
 "De oorspronkelijke opmaak herstellen? De visuele instellingen en de "
 "voettekst worden gewist; de teksten van de e-mails veranderen niet."
-
-#: socle/templates/socle/reglages_general.html
-msgid "Affichage"
-msgstr "Weergave"
 
 #: socle/templates/socle/reglages_general.html
 msgid "Langues des offices"
@@ -14529,11 +15997,6 @@ msgstr "De verbinding testen"
 #: socle/templates/socle/serveur_email.html
 msgid "Envoyer un essai"
 msgstr "Een test versturen"
-
-#: socle/templates/socle/supprimer.html
-#, python-format
-msgid "Supprimer « %(objet)s » ?"
-msgstr "‘%(objet)s’ verwijderen?"
 
 #: socle/templates/socle/utilisateur.html
 #: socle/templates/socle/utilisateurs.html
@@ -15248,6 +16711,22 @@ msgid "Lien du pied de page"
 msgstr "Link in de voettekst"
 
 #: socle/views.py
+msgid "Modules"
+msgstr "Modules"
+
+#: socle/views.py
+msgid "Personnes et données"
+msgstr "Personen en gegevens"
+
+#: socle/views.py
+msgid "Envois"
+msgstr "Verzendingen"
+
+#: socle/views.py
+msgid "Maintenance"
+msgstr "Onderhoud"
+
+#: socle/views.py
 msgid "Seul un administrateur peut changer ce réglage."
 msgstr "Alleen een beheerder kan deze instelling wijzigen."
 
@@ -15338,11 +16817,6 @@ msgstr "U kunt uw eigen account niet wissen."
 #, python-format
 msgid "Compte n° %d"
 msgstr "Account nr. %d"
-
-#: socle/views.py
-#, python-format
-msgid "Extérieur n° %d"
-msgstr "Externe nr. %d"
 
 #: socle/vues_assistant.py
 msgid "Comment vous présentez-vous ?"
@@ -15566,12 +17040,20 @@ msgid "Configurons votre application"
 msgstr "Laten we uw toepassing instellen"
 
 #: socle/vues_assistant.py
+msgid "Commencer"
+msgstr "Beginnen"
+
+#: socle/vues_assistant.py
 msgid "Où se tiennent vos offices ?"
 msgstr "Waar vinden uw vieringen plaats?"
 
 #: socle/vues_assistant.py
-msgid "Une ligne par église ou chapelle."
-msgstr "Eén regel per kerk of kapel."
+msgid ""
+"Une ligne par église ou chapelle. Si un événement dans un lieu en occupe un "
+"autre, cela se règle ensuite dans Lieux."
+msgstr ""
+"Eén regel per kerk of kapel. Bezet een evenement op een locatie ook een "
+"andere, dan stelt u dat daarna in bij Locaties."
 
 #: socle/vues_assistant.py
 msgid "De qui avez-vous besoin aux offices ?"
@@ -15634,10 +17116,6 @@ msgstr "Dit gaat er veranderen"
 #: socle/vues_assistant.py
 msgid "Rien ne change."
 msgstr "Er verandert niets."
-
-#: socle/vues_assistant.py
-msgid "Appliquer"
-msgstr "Toepassen"
 
 #: socle/vues_double_auth.py
 msgid "Votre mot de passe de connexion (pour confirmer)"
