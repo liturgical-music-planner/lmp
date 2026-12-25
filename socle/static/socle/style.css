@@ -103,6 +103,7 @@ main > h2, #liste > h2, #sommaire > h2 { margin-block-start: 1.75rem; }
 .visiteur main { inline-size: 100%; max-inline-size: 44rem; margin-inline: auto; }
 
 .b { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--cible); padding: .3rem 1rem; border: 1px solid var(--trait); border-radius: 2rem; background: var(--carte); color: var(--encre); font-weight: 600; white-space: nowrap; }
+.attribution-lot .b { white-space: normal; }
 .b:hover { background: var(--creux); }
 .b.plein { background: var(--bouton); border-color: transparent; color: var(--sur-bouton); }
 .b.plein:hover { background: color-mix(in oklab, var(--bouton) 86%, var(--encre)); }
@@ -1030,7 +1031,7 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
   #maker-aide { display: none; }
   .maker-lignes > li { scroll-margin-block-end: calc(45dvh + 5rem); }
 }
-.maker-tableau { overflow: auto; max-block-size: 80vh; }
+.maker-tableau { position: relative; overflow: auto; max-block-size: 80vh; }
 .maker-tableau table { border-collapse: separate; border-spacing: 0; }
 .maker-tableau :is(th, td) { min-inline-size: 10rem; padding: .4rem .6rem; border-block-end: 1px solid var(--trait); text-align: start; vertical-align: top; background: var(--carte); }
 .maker-tableau thead th { position: sticky; inset-block-start: 0; z-index: 1; }
