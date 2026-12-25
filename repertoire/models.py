@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from datetime import timedelta
 from functools import reduce
 from operator import or_
@@ -162,7 +163,7 @@ class ChantQuerySet(models.QuerySet):
         )
 
     def chercher(self, texte):
-        """Chaque mot doit se trouver dans la fiche, sans tenir compte des accents ni des majuscules.
+        """Chaque mot doit se trouver dans la fiche ou les paroles, sans tenir compte des accents ni des majuscules.
 
         Ou bien tout le texte est une référence de recueil : « ABC 123 ».
         """
@@ -173,7 +174,7 @@ class ChantQuerySet(models.QuerySet):
         par_reference = models.Q(pk__in=references.values("chant")) if texte else models.Q()
         for mot in texte.split():
             trouve = models.Q()
-            for champ in ("titre", "messe", *Chant.CREDITS, "cote", "note"):
+            for champ in ("titre", "messe", *Chant.CREDITS, "cote", "note", "paroles"):
                 trouve |= models.Q(**{f"{champ}__unaccent__icontains": mot})
             chants = chants.filter(trouve | par_reference)
         return chants
@@ -801,3 +802,24 @@ def relier(lignes):
             possible = lambda y: y.moment_id == x.moment.partage_id and y.chant_id and not y.partagee  # noqa: B023, E731
             x.source = next((y for y in [*reversed(lignes[:n]), *lignes[n + 1 :]] if possible(y)), None)
     return lignes
+
+
+def _plat(texte):
+    """Sans accents ni majuscules, un caractère pour un caractère : les positions restent celles du texte d'origine."""
+    return "".join(unicodedata.normalize("NFD", c)[0].lower()[0] for c in texte)
+
+
+def avec_extraits(chants, texte):
+    """Donne à un chant trouvé par ses paroles un `extrait` du passage ; rien si la fiche seule contient tous les mots.
+
+    Références à précharger. À n'appeler que pour une personne connectée qui voit les paroles.
+    """
+    chants, mots = list(chants), _plat(texte).split()
+    for c in chants if mots else ():
+        fiche = _plat(" ".join([c.titre, c.messe, *(getattr(c, n) for n in Chant.CREDITS), c.cote, c.note, *map(str, c.reference_set.all())]))
+        absent = next((m for m in mots if m not in fiche), None)
+        paroles = " ".join(c.paroles.split())
+        if absent and (i := _plat(paroles).find(absent)) >= 0:
+            debut, fin = max(0, i - 30), i + len(absent) + 50
+            c.extrait = ("…" if debut else "") + paroles[debut:fin].strip() + ("…" if fin < len(paroles) else "")
+    return chants

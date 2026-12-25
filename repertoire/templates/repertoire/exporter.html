@@ -2,8 +2,15 @@
 {% block titre %}{% translate "Exporter le répertoire" %}{% endblock %}
 {% block h1 %}{% translate "Exporter le répertoire" %}{% endblock %}
 {% block contenu %}
-<p class="doux">{% translate "Un fichier zip des chants choisis, avec leurs partitions publiées, pour les ajouter à une autre instance. Sans filtre : tous les chants non archivés." %}</p>
-<form class="carte champs" method="get" hx-get="{% url 'repertoire_exporter' %}" hx-trigger="change, input delay:250ms" hx-target="#compte" hx-select="#compte" hx-swap="outerHTML" hx-sync="this:replace">{{ form.as_div }}
+<div class="export">
+<p class="doux">{% translate "Un fichier zip des chants choisis, avec leurs partitions publiées, pour les ajouter à une autre instance." %}</p>
+<p><a class="b plein" href="?download=1" target="_blank" hx-boost="false">{% translate "Tout exporter" %}</a> <span class="doux">{% translate "Tous les chants non archivés, sans aucun filtre." %}</span></p>
+<form class="carte champs" method="get" hx-get="{% url 'repertoire_exporter' %}" hx-trigger="change, input delay:250ms" hx-target="#compte" hx-select="#compte" hx-swap="outerHTML" hx-sync="this:replace">
+<h2>{% translate "Ou choisir les chants" %}</h2>
+{{ form.non_field_errors }}<div>{{ form.q.as_field_group }}</div>
+{% for f in form %}{% if f.name == "recueils" or f.name == "moments" or f.name == "temps" or f.name == "langues" %}<details{% if f.value or f.errors %} open{% endif %}><summary>{{ f.label }}</summary>{{ f.errors }}<fieldset><legend class="cache">{{ f.label }}</legend>{{ f }}</fieldset></details>{% endif %}{% endfor %}
+<details{% if form.auteur.value or form.partitions.value or form.archives.value %} open{% endif %}><summary>{% translate "Auteur, partitions, archives" %}</summary><div class="champs"><div>{{ form.auteur.as_field_group }}</div><div>{{ form.partitions.as_field_group }}</div><div>{{ form.archives.as_field_group }}</div></div></details>
 <p id="compte" role="status">{% blocktranslate count n=nombre %}{{ n }} chant à exporter{% plural %}{{ n }} chants à exporter{% endblocktranslate %}</p>
-<div class="actions"><button class="b plein" name="download" value="1" formtarget="_blank">{% translate "Télécharger" %}</button> <a class="b" href="{% url 'chants' %}">{% translate "Annuler" %}</a></div></form>
+<div class="actions"><button class="b plein" name="download" value="1" formtarget="_blank">{% translate "Télécharger la sélection" %}</button> <a class="b" href="{% url 'chants' %}">{% translate "Annuler" %}</a></div></form>
+</div>
 {% endblock %}

@@ -35,7 +35,7 @@ from . import export, importation
 from .forms import ChantForm, ChantFusionForm, ExportForm, ImportForm, MomentForm, PartitionForm, ProgrammePdfForm, RecueilForm, RecueilPdfForm, RecueilPersonnaliseForm, ReferenceForm, saison_de
 from .langues import afficher
 from .paroles import FILE, relever
-from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps, indispensables, relayer
+from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps, avec_extraits, indispensables, relayer
 from .feuille_chants import feuille_chants
 from .livret import livret, programmes, recueil_personnalise
 from .pdf import assembler, controler, feuille, pages
@@ -123,9 +123,11 @@ def chants(request):
         page = Paginator(en_groupes(liste, groupe, {"moment": moment, "season": temps}.get(groupe)), 50).get_page(request.GET.get("page"))
         fiches = {c.pk: c for c in complets.filter(pk__in=[pk for _g, pk in page])}
         groupes = [(g[1], [fiches[pk] for _g, pk in lignes]) for g, lignes in groupby(page, key=itemgetter(0))]
+        avec_extraits(fiches.values(), q)
         total = liste.count()
     else:
         page = Paginator(complets, 50).get_page(request.GET.get("page"))
+        page.object_list = avec_extraits(page.object_list, q)
         groupes = [("", page.object_list)] if page.object_list else []
         total = page.paginator.count
     contexte = {
@@ -620,6 +622,7 @@ def recueil_perso_supprimer(request, pk):
 def recueil_perso_chercher(request):
     q = request.GET.get("q", "").strip()[:200]
     trouves = Chant.objects.filter(archive=False).chercher(q).prefetch_related("reference_set__recueil")[:8] if q else []
+    trouves = avec_extraits(trouves, q)
     deja = {nombre(v) for v in request.GET.getlist("chant")}
     return render(request, "repertoire/_recueil_perso_chercher.html", {"q": q, "chants": trouves, "deja": deja})
 
@@ -721,7 +724,12 @@ def reference_supprimer(request, pk):
 def chants_chercher(request):
     """Chants à choisir pendant la saisie d'un sommaire."""
     q = request.GET.get("q", "").strip()[:200]
+    if champ := request.GET.get("field", "")[:30]:  # `RechercheChant` : boutons radio, archivés compris
+        trouves = Chant.objects.exclude(pk=nombre(request.GET.get("exclude"))).chercher(q).prefetch_related("reference_set__recueil")[:21] if q else []
+        contexte = {"q": q, "champ": champ, "chants": avec_extraits(trouves[:20], q), "davantage": len(trouves) > 20}
+        return render(request, "repertoire/_chant_radios.html", contexte)
     trouves = Chant.objects.filter(archive=False).chercher(q).prefetch_related("reference_set__recueil")[:8] if q else []
+    trouves = avec_extraits(trouves, q)
     return render(request, "repertoire/_chercher.html", {"q": q, "chants": trouves})
 
 
@@ -1014,7 +1022,10 @@ def programme_chercher(request, acces):
     trouves = trouves.proposes(moment, temps_du_jour(acces.office), jour_liturgique(acces.office), tout)
     if "maker" in request.GET:
         trouves = trouves.pour_reunion(acces.office)
-    contexte = {"acces": acces, "q": q, "moment": moment, "tout": tout, "chants": trouves[: 100 if tout else 12], "maker": "maker" in request.GET}
+    trouves = trouves[: 100 if tout else 12]
+    if not acces.jeton and acces.titulaire.has_perm("repertoire.voir_partitions"):  # aucune parole par un lien sans connexion
+        trouves = avec_extraits(trouves, q)
+    contexte = {"acces": acces, "q": q, "moment": moment, "tout": tout, "chants": trouves, "maker": "maker" in request.GET}
     return render(request, "repertoire/_proposer.html", contexte)
 
 

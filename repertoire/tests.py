@@ -25,6 +25,7 @@ from pypdf import PdfReader, PdfWriter, Transformation
 from pypdf.annotations import FreeText, Link
 from pypdf.generic import NameObject, RectangleObject, StreamObject, TextStringObject
 
+from assistants.lecture import chercher_chants
 from planning.liturgie import saison
 from planning.acces import creer
 from planning.tests import avec_mail, contenu_complet
@@ -1396,6 +1397,10 @@ class ProgrammeTests(ProgrammeBase):
         self.assertContains(self.lire("acces", jeton), "Composer")
         self.assertIsNotNone(self.composer((self.entree, self.ave, "", ""), jeton=jeton, publier="1"))
         self.assertNotContains(self.lire("programme_chercher_lien", jeton, self.office.pk, q="ave"), reverse("chant_creer"))
+        Chant.objects.filter(pk=self.ave.pk).update(paroles="Parolesecrete")
+        par_lien = self.lire("programme_chercher_lien", jeton, self.office.pk, q="parolesecrete", all=1)
+        self.assertContains(par_lien, str(self.ave))
+        self.assertNotContains(par_lien, "Parolesecrete")
         self.assertContains(self.lire("acces", jeton), "Ave Maria")
         self.assertEqual(self.lire("programme_chercher_lien", "faux", self.office.pk).status_code, 404)
         self.assertEqual(self.lire("chants").status_code, 302)
@@ -2530,3 +2535,29 @@ class MakerTests(ProgrammeBase):
         self.bob.user_permissions.add(permission("voir_planning"))
         self.entrer(self.bob)
         self.assertNotContains(self.lire("planning", view="month", select=1), reverse("maker"))
+
+
+class RechercheParParolesTests(RepertoireBase):
+    def setUp(self):
+        super().setUp()
+        self.chant = Chant.objects.create(titre="Ave", paroles="Sous l'abri de ta miséricorde,\nnous nous réfugions")
+
+    def test_trouve_par_les_paroles_avec_un_extrait(self):
+        for nom in ("chants", "chants_chercher", "recueil_perso_chercher"):
+            with self.subTest(nom):
+                self.assertContains(self.lire(nom, q="MISERICORDE"), "ta miséricorde, nous")
+        self.assertNotContains(self.lire("chants_chercher", q="ave"), 'class="extrait"')
+        self.assertContains(self.lire("repertoire_exporter", q="refugions"), "1 chant à exporter")
+        trouve = chercher_chants(self.maitre, "refugions")["chants"][0]
+        self.assertIn("réfugions", trouve["extrait"])
+
+    def test_fusion_par_recherche(self):
+        double = Chant.objects.create(titre="Ave bis")
+        page = self.lire("chant_fusionner", double.pk)
+        self.assertContains(page, "field=vers&amp;exclude=%d" % double.pk)
+        self.assertNotContains(page, '<select name="vers"')
+        trouves = self.lire("chants_chercher", q="ave", field="vers", exclude=double.pk)
+        self.assertContains(trouves, f'name="vers" value="{self.chant.pk}"')
+        self.assertNotContains(trouves, f'value="{double.pk}"')
+        self.assertContains(self.envoyer("chant_fusionner", double.pk, vers=self.chant.pk), "checked")
+

@@ -317,7 +317,7 @@ document.addEventListener("keydown", e => {
   if (e.key !== "Enter" || !e.target.matches("[data-lignes] input, [data-choix] input")) return;
   e.preventDefault();
   const liste = e.target.closest("li, [data-choix]").querySelector(".choisir");
-  if (e.target.type === "search" && liste?.dataset.q === e.target.value.trim()) liste.querySelector("button")?.click();
+  if (e.target.type === "search" && liste?.dataset.q === e.target.value.trim()) liste.querySelector("button, [type=radio]")?.click();
 });
 
 // « Tout cocher » d'un bloc [data-lot] : le bouton décoche quand tout est déjà coché.

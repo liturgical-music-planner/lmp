@@ -5,7 +5,7 @@
 <form class="carte champs programme" method="post">{% csrf_token %}{{ form.as_div }}
 <h2>{% translate "Chants, dans l'ordre" %}</h2>
 <ol class="saisie" id="chants" data-lignes>{% for x in lignes %}{% include "repertoire/_recueil_perso_ligne.html" %}{% endfor %}</ol>
-<div data-choix class="champs"><div><label for="q">{% translate "Ajouter un chant" %}</label><input type="search" id="q" name="q" autocomplete="off" placeholder="{% translate 'Titre, auteur…' %}" hx-get="{% url 'recueil_perso_chercher' %}" hx-include="#chants [name=chant]" hx-trigger="input changed delay:250ms" hx-target="#trouves" hx-sync="this:replace"></div>
+<div data-choix class="champs"><div><label for="q">{% translate "Ajouter un chant" %}</label><input type="search" id="q" name="q" autocomplete="off" placeholder="{% translate 'Titre, paroles, auteur…' %}" hx-get="{% url 'recueil_perso_chercher' %}" hx-include="#chants [name=chant]" hx-trigger="input changed delay:250ms" hx-target="#trouves" hx-sync="this:replace"></div>
 <div id="trouves" role="status"></div></div>
 <div class="actions pied"><button class="b plein">{% translate "Enregistrer" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
 {% endblock %}

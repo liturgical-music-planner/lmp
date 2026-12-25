@@ -1,0 +1,2 @@
+{% load i18n %}<div class="recherche-chant" data-choix><input type="search" id="{{ widget.attrs.id }}" name="q" autocomplete="off" placeholder="{% translate 'Titre, paroles, référence…' %}" hx-get="{% url 'chants_chercher' %}?field={{ widget.name }}&amp;exclude={{ exclu }}" hx-trigger="input changed delay:250ms" hx-target="next .trouves" hx-sync="this:replace">
+<div class="trouves" role="status">{% if choisis %}{% include "repertoire/_chant_radios.html" with chants=choisis champ=widget.name coche=True q="" %}{% endif %}</div></div>

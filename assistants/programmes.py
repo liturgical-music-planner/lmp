@@ -3,11 +3,12 @@
 from django.utils.timezone import localdate
 
 from repertoire import views
-from repertoire.models import Chant, Ligne, Moment, Partition, Programme
+from repertoire.models import Chant, Ligne, Moment, Partition, Programme, avec_extraits
 from repertoire.programme import LIGNES_MAX, Acces, contexte, contexte_lectures, depart, enregistrer, jour_liturgique, partition_commune, temps_du_jour
 
 from .chants import ID, par_nom
 from .formulaires import soumettre
+from .lecture import extrait
 from .offices import office_visible
 from .outils import ErreurOutil, objet, outil
 
@@ -63,13 +64,16 @@ def proposer_chants(compte, office, moment="", texte="", tout=False):
     office = office_visible(compte, office)
     [pk] = par_nom(Moment, [moment]) if moment else [None]
     trouves = Chant.objects.visibles(compte).filter(archive=False).chercher(texte).avec_usage().proposes(pk, temps_du_jour(office), jour_liturgique(office), tout)
+    trouves = trouves[:30]
+    if texte and compte.has_perm("repertoire.voir_partitions"):
+        trouves = avec_extraits(trouves.prefetch_related("reference_set__recueil"), texte)
     return {
         "chants": [
             {
                 "id": c.pk, "titre": c.titre, "messe": c.messe, "signature": c.signature, "du_moment": c.du_moment, "prevu_ce_jour": c.du_jour, "du_temps": c.du_temps == 2,
-                "fois_chante": c.fois or 0, "derniere_fois": localdate(c.derniere).isoformat() if c.derniere else None,
+                "fois_chante": c.fois or 0, "derniere_fois": localdate(c.derniere).isoformat() if c.derniere else None, **extrait(c),
             }
-            for c in trouves[:30]
+            for c in trouves
         ]
     }
 

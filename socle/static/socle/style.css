@@ -504,6 +504,15 @@ form:has([name=nature][value=celebration]:checked) #choix > div:has([name=fiche-
 .choisir button { padding: .5rem .8rem; border: 1px solid var(--trait); border-radius: .7rem; background: var(--carte); text-align: start; }
 .choisir button:hover { background: var(--teinte); }
 .choisir button span { color: var(--doux); font-size: .875rem; }
+.extrait { display: block; color: var(--doux); font-size: .875rem; }
+.recherche-chant { display: grid; gap: .4rem; }
+.recherche-chant .choisir { max-block-size: 19rem; overflow-y: auto; }
+.recherche-chant .choisir label { display: flex; align-items: start; justify-content: start; gap: .6rem; padding: .5rem .8rem; border: 1px solid var(--trait); border-radius: .7rem; background: var(--carte); font-weight: normal; }
+.recherche-chant .choisir label:has(:checked) { background: var(--teinte); border-color: var(--encre); }
+.export > p { max-inline-size: 48rem; }
+.export .champs > details { display: block; border-block-start: 1px solid var(--trait); padding-block-start: .5rem; }
+.export .champs summary { cursor: pointer; font-weight: 600; min-block-size: var(--cible); align-content: center; }
+.export .champs h2 { margin: 0; }
 summary { cursor: pointer; color: var(--doux); font-size: .875rem; padding-block: .5rem; }
 .programme > .outil { padding-block: 0 .6rem; }
 .programme ol { margin: 0; padding: 0; list-style: none; }

@@ -44,6 +44,18 @@ class Suggestions(forms.TextInput):
         return super().get_context(*args) | {"valeurs": self.valeurs}
 
 
+class RechercheChant(forms.Widget):
+    """Un chant à choisir en tapant titre, paroles ou référence, à la place d'une longue liste (`chants_chercher`)."""
+
+    template_name = "repertoire/recherche_chant.html"
+    exclu = None  # pk d'un chant à ne pas proposer
+
+    def get_context(self, name, value, attrs):
+        contexte = super().get_context(name, value, attrs)
+        choisi = Chant.objects.filter(pk=value).prefetch_related("reference_set__recueil") if str(value or "").isdecimal() else []
+        return contexte | {"choisis": choisi, "exclu": self.exclu}
+
+
 def personnes():
     """Tous les noms déjà donnés à un chant."""
     noms = Chant.objects.order_by().values_list(*Chant.CREDITS)
@@ -119,7 +131,7 @@ class ChantForm(forms.ModelForm):
 class ExportForm(forms.Form):
     """Filtres de l'export : au choix dans un même filtre, cumulés d'un filtre à l'autre. Rien : tout, sauf les archivés."""
 
-    q = forms.CharField(label=gettext_lazy("Titre, auteur, cote, recueil…"), max_length=200, required=False)
+    q = forms.CharField(label=gettext_lazy("Titre, paroles, auteur, cote, recueil…"), max_length=200, required=False)
     auteur = forms.CharField(label=gettext_lazy("Auteur, compositeur, arrangeur ou harmonisateur"), max_length=200, required=False)
     recueils = forms.ModelMultipleChoiceField(Recueil.objects, label=gettext_lazy("Recueils"), required=False, widget=Pastilles)
     moments = forms.ModelMultipleChoiceField(Moment.objects, label=gettext_lazy("Moments"), required=False, widget=Pastilles)
@@ -182,14 +194,15 @@ class ChantFusionForm(forms.Form):
     vers = forms.ModelChoiceField(
         Chant.objects,
         label=gettext_lazy("Fiche à garder"),
+        widget=RechercheChant,
         help_text=gettext_lazy("Elle reprend tout ce qui dépend de celle-ci. Ses propres informations ne changent pas."),
     )
     confirmer = forms.BooleanField(label=gettext_lazy("Je confirme que c'est le même chant"), label_suffix="")
 
     def __init__(self, *args, chant, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["vers"].queryset = Chant.objects.exclude(pk=chant.pk).prefetch_related("reference_set__recueil")
-        self.fields["vers"].label_from_instance = lambda c: f"{c.nom_complet} – {c.signature}" if c.signature else c.nom_complet
+        self.fields["vers"].queryset = Chant.objects.exclude(pk=chant.pk)
+        self.fields["vers"].widget.exclu = chant.pk
 
 
 class FichierForm(forms.ModelForm):

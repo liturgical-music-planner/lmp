@@ -7,7 +7,7 @@ from django.db.models.functions import Lower
 from django.utils.timezone import localtime
 
 from planning.models import Office
-from repertoire.models import Chant, Partition
+from repertoire.models import Chant, Partition, avec_extraits
 from socle.models import Instance
 
 from .outils import ErreurOutil, outil
@@ -25,9 +25,14 @@ def mon_compte(compte):
     }
 
 
+def extrait(chant):
+    """Après `avec_extraits`."""
+    return {"extrait": chant.extrait} if hasattr(chant, "extrait") else {}
+
+
 @outil(
     "Chercher un chant",
-    "Cherche dans le répertoire par titre, auteur, compositeur, cote ou référence de recueil (« ABC 123 »). Sans texte : tout le répertoire. 50 chants par page.",
+    "Cherche dans le répertoire par titre, auteur, compositeur, cote, paroles ou référence de recueil (« ABC 123 »). `extrait` : le passage des paroles qui a répondu. Sans texte : tout le répertoire. 50 chants par page.",
     droit="repertoire.voir_partitions",
     parametres={
         "texte": {"type": "string", "maxLength": 200, "description": "Mots cherchés, accents et majuscules sans importance."},
@@ -37,10 +42,10 @@ def mon_compte(compte):
 def chercher_chants(compte, texte="", page=1):
     liste = Chant.objects.visibles(compte).filter(archive=False).chercher(texte).order_by(Lower("titre"), "pk")
     pages = Paginator(liste.prefetch_related("reference_set__recueil"), 50)
-    chants = pages.page(page).object_list if page <= pages.num_pages else []
+    chants = avec_extraits(pages.page(page).object_list if page <= pages.num_pages else [], texte)
     return {
         "total": pages.count, "page": page, "pages": pages.num_pages,
-        "chants": [{"id": c.pk, "titre": c.titre, "messe": c.messe, "signature": c.signature, "references": [str(r) for r in c.reference_set.all()]} for c in chants],
+        "chants": [{"id": c.pk, "titre": c.titre, "messe": c.messe, "signature": c.signature, "references": [str(r) for r in c.reference_set.all()], **extrait(c)} for c in chants],
     }
 
 
