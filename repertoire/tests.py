@@ -2164,3 +2164,64 @@ class EnteteEtPeriodeTests(ProgrammeBase):
         self.assertContains(self.envoyer("programmes_periode", **vide), "Aucun programme")
         self.client.logout()
         self.assertEqual(self.client.post(reverse("programmes_periode"), dates).status_code, 302)
+
+
+class MakerTests(ProgrammeBase):
+    def periode(self, **plus):
+        du = localdate()
+        return {"from": du.isoformat(), "to": (du + timedelta(days=27)).isoformat(), "type": self.messe.pk} | plus
+
+    def ouvrir(self, office=None, demande=None):
+        return self.client.get(reverse("maker_office", args=[(office or self.office).pk]), demande or self.periode())
+
+    def poser(self, chant, version):
+        donnees = {"version": version, "moment": [self.entree.pk], "song": [chant.pk], "score": [""], "text": [""], "custom": [""]}
+        return self.client.post(reverse("maker_office", args=[self.office.pk]), donnees, headers={"HX-Request": "true"})
+
+    def test_choix_des_offices_et_navigation(self):
+        suite, loin = self.creer_office(5), self.creer_office(60)
+        self.entrer(self.ana)  # compose le premier seulement
+        reponse = self.client.get(reverse("maker"), self.periode())
+        self.assertRedirects(reponse, f"{reverse('maker_office', args=[self.office.pk])}?{reponse.url.split('?')[1]}", fetch_redirect_response=False)
+        self.assertEqual(self.ouvrir().context["total"], 1)
+        self.assertEqual(self.ouvrir(suite).status_code, 404)  # ni vu ni composé
+        suite.poste_set.create(fonction=self.chef, personne=self.ana)
+        loin.poste_set.create(fonction=self.chef, personne=self.ana)
+        page = self.ouvrir()
+        self.assertEqual((page.context["total"], page.context["suivant"], page.context["precedent"]), (2, suite, None))
+        coches = {"o": [loin.pk, self.office.pk]}  # sélection du planning : dans l'ordre des dates
+        self.assertEqual(self.ouvrir(demande=coches).context["suivant"], loin)
+        self.assertContains(self.client.get(reverse("maker")), "Commencer")
+        self.assertContains(self.client.get(reverse("maker"), self.periode(type=[])), "Commencer")
+        self.assertEqual(len(page.context["lignes"]), 13)  # trame du type
+        self.assertContains(page, "data-cibler")
+        self.assertFalse(Programme.objects.exists())  # ouvrir n'enregistre rien
+        self.entrer(self.bob)  # ne compose nulle part
+        self.assertEqual(self.client.get(reverse("maker")).status_code, 403)
+
+    def test_brouillon_a_chaque_choix_sans_prevenir(self):
+        self.entrer(self.ana)
+        self.assertContains(self.poser(self.ave, 0), 'value="1"')
+        self.assertContains(self.poser(self.salve, 1), 'value="2"')
+        self.assertContains(self.poser(self.ave, 1), "entre-temps")  # version périmée : rien n'est écrasé
+        self.assertEqual((Ligne.objects.get().chant, Programme.objects.get().publie), (self.salve, False))
+        self.assertFalse(Notification.objects.filter(texte__startswith="Programme").exists())
+
+    def test_programme_publie_pas_d_enregistrement_automatique(self):
+        self.entrer(self.ana)
+        self.composer((self.entree, self.ave, "", ""), publier="1")
+        page = self.ouvrir()
+        self.assertNotContains(page, 'hx-trigger="maker, submit"')
+        self.assertContains(page, "seront alors prévenues")
+
+    def test_ligne_et_recherche_du_volet(self):
+        partition = Partition.objects.create(chant=self.ave, pages=1, fichier="x.pdf")
+        ligne = self.lire("programme_ligne", self.office.pk, maker=1, select=self.ave.pk, moment=self.entree.pk)
+        self.assertContains(ligne, "maker-plus")
+        self.assertEqual(ligne.context["ligne"].partition, partition)
+        self.assertContains(self.lire("programme_chercher", self.office.pk, maker=1, q="Ave"), f'data-poser="{self.ave.pk}"')
+        self.assertNotContains(self.lire("programme_chercher", self.office.pk, q="Ave"), "data-poser")
+
+    def test_entree_depuis_le_planning(self):
+        self.entrer(self.compte("chef@exemple.org", "composer_programmes", "voir_planning"))
+        self.assertContains(self.lire("planning", view="month", select=1), f'formaction="{reverse("maker")}"')

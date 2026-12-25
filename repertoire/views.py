@@ -956,7 +956,7 @@ def programme_ligne(request, acces):
     if request.GET.keys() & {"select", "clear", "change"} and ligne.moment and not ligne.partition:
         ligne.partagee = bool(ligne.moment.partage_id)
     contexte = {"acces": acces, "ligne": preparer([ligne])[0], "moments": Moment.par_etiquette()}
-    return render(request, "repertoire/_ligne.html", contexte | {"chercher": "clear" in request.GET})
+    return render(request, "repertoire/_ligne.html", contexte | {"chercher": "clear" in request.GET, "maker": "maker" in request.GET})
 
 
 @composeur
@@ -966,7 +966,7 @@ def programme_chercher(request, acces):
     trouves = Chant.objects.filter(archive=False).chercher(q).avec_usage().prefetch_related("reference_set__recueil")
     moment, tout = nombre(request.GET.get("moment")), "all" in request.GET
     trouves = trouves.proposes(moment, temps_du_jour(acces.office), jour_liturgique(acces.office), tout)
-    contexte = {"acces": acces, "q": q, "moment": moment, "tout": tout, "chants": trouves[: 100 if tout else 12]}
+    contexte = {"acces": acces, "q": q, "moment": moment, "tout": tout, "chants": trouves[: 100 if tout else 12], "maker": "maker" in request.GET}
     return render(request, "repertoire/_proposer.html", contexte)
 
 

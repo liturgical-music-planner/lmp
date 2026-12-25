@@ -3,6 +3,7 @@
 <symbol id="planning" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4"/></symbol>
 <symbol id="absences" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6M16 16l5 5M21 16l-5 5"/></symbol>
 <symbol id="chants" viewBox="0 0 24 24"><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14"/></symbol>
+<symbol id="maker" viewBox="0 0 24 24"><path d="M4 6h10M4 12h7M4 18h7M18 15V5l3 2"/><circle cx="15.500" cy="16" r="2.500"/></symbol>
 <symbol id="annuaire" viewBox="0 0 24 24"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zM9 9a2 2 0 1 0 4 0 2 2 0 1 0-4 0M8 16c.5-2 5.5-2 6 0M21 8v3M21 14v3"/></symbol>
 <symbol id="notifications" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol>
 <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>

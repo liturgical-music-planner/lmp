@@ -850,3 +850,25 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
   .attribution td > .p { grid-column: 2; min-block-size: var(--cible); margin: 0; }
   .attribution td:not(:has(.p)) { display: none; }
 }
+
+.maker-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block-end: .9rem; }
+.maker { display: grid; gap: .9rem; align-items: start; }
+.maker > * { min-inline-size: 0; }
+.maker-form .saisie > li.maker-cible { background: var(--teinte); outline: 2px solid; outline-offset: -2px; border-radius: .5rem; }
+.maker-form .maker-plus { grid-column: 1 / -1; }
+.maker-form .maker-plus > :not(summary) { inline-size: 100%; margin-block-start: .45rem; }
+.maker-volet { display: grid; gap: .6rem; align-content: start; }
+.maker-volet .choisir { max-block-size: 50vh; overflow-y: auto; }
+@media (min-width: 62rem) {
+  .maker { grid-template-columns: minmax(0, 1fr) 20rem; }
+  .maker-volet { position: sticky; inset-block-start: .5rem; max-block-size: calc(100vh - 1rem); overflow-y: auto; }
+  .maker-volet .choisir { max-block-size: none; }
+}
+.maker-form .saisie > li { padding-inline: .5rem; }
+.maker-form .choisi button { flex: none; }
+@media (max-width: 61.99rem) { /* volet toujours ouvert : collé en bas, au-dessus de la barre du téléphone */
+  .maker-volet { position: sticky; inset-block-end: 4rem; max-block-size: 42dvh; overflow-y: auto; box-shadow: 0 0 1rem rgb(0 0 0 / .2); }
+  .maker-volet h2 { display: none; }
+  .maker-volet .choisir { max-block-size: none; }
+  .maker-form .saisie > li { scroll-margin-block-end: calc(42dvh + 5rem); }
+}

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, vues_maker
 
 # Connecté, puis par le lien d'un extérieur (voir `programme.avec_acces`).
 PROGRAMME = [
@@ -16,6 +16,8 @@ PROGRAMME = [
 urlpatterns = [
     *PROGRAMME,
     path("", views.chants, name="chants"),
+    path("services/maker/", vues_maker.maker, name="maker"),
+    path("services/maker/<int:pk>/", vues_maker.maker_office, name="maker_office"),
     path("services/programs/", views.programmes_periode, name="programmes_periode"),
     path("export/", views.exporter, name="repertoire_exporter"),
     path("import/", views.importer, name="repertoire_importer"),

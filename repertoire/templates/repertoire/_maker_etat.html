@@ -1,0 +1,2 @@
+{% load i18n %}<input type="hidden" name="version" id="maker-version" value="{{ version }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+<p id="maker-etat" role="status"{% if conflit %} class="message warning"{% else %} class="doux"{% endif %}{% if oob %} hx-swap-oob="true"{% endif %}>{% if conflit %}{% translate "Quelqu'un a modifié ce programme entre-temps : votre dernier choix n'est pas enregistré." %} <a href="">{% translate "Recharger" %}</a>{% elif fait %}{% translate "Enregistré." %}{% endif %}</p>

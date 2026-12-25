@@ -1,0 +1,27 @@
+{% extends "socle/base.html" %}{% load i18n static %}
+{% block titre %}{% translate "Préparer les programmes" %}{% endblock %}
+{% block h1 %}{{ office }}{% endblock %}
+{% block contenu %}<nav class="maker-nav" aria-label="{% translate 'Offices à préparer' %}">
+{% if precedent %}<a class="b" rel="prev" href="{% url 'maker_office' precedent.pk %}?{{ demande }}">← {% translate "Précédent" %}</a>{% endif %}
+<span class="doux">{{ office.debut|date:"l j F, H:i" }}{% if office.lieu %} · {{ office.lieu }}{% endif %}{% if rang %} · {{ rang }} / {{ total }}{% endif %}</span>
+{% if suivant %}<a class="b" rel="next" href="{% url 'maker_office' suivant.pk %}?{{ demande }}">{% translate "Suivant" %} →</a>{% endif %}
+<a class="b" href="{% url 'maker' %}">{% translate "Choisir d'autres offices" %}</a></nav>
+{% if erreur %}<p class="message warning" role="alert">{{ erreur }}</p>{% endif %}
+{% if acces.pdf %}<p class="message warning">{% translate "Ce programme est masqué par le PDF de cet office." %}</p>{% endif %}
+<div class="maker">
+<form class="carte programme maker-form" id="maker-form"{% if brouillon %} hx-post="{{ request.get_full_path }}" hx-trigger="maker, submit" hx-swap="none" hx-sync="this:queue last" hx-disinherit="*"{% else %} method="post"{% endif %}>{% csrf_token %}
+{% include "repertoire/_maker_etat.html" %}
+<ol class="saisie" data-lignes data-ligne="{{ acces.adresses.ligne }}">{% for ligne in lignes %}{% include "repertoire/_ligne.html" %}{% endfor %}</ol>
+<p><button type="button" class="b" hx-get="{{ acces.adresses.ligne }}?maker=1" hx-target="previous ol" hx-swap="beforeend">{% translate "Ajouter une ligne" %}</button></p>
+{% if brouillon %}<p class="doux">{% translate "Chaque choix est enregistré aussitôt, en brouillon : personne n'est prévenu." %}</p>
+{% else %}<p class="doux">{% translate "Ce programme est publié : rien n'est enregistré avant « Enregistrer », et les personnes affectées seront alors prévenues." %}</p>
+<div class="actions pied"><button class="b plein">{% translate "Enregistrer" %}</button></div>{% endif %}
+<p><a href="{{ acces.retour }}">{% translate "Voir l'office" %}</a></p></form>
+{# Les aides des lots suivants (nom liturgique, offices voisins, notes, lectures) prennent place dans cette colonne. #}
+<aside class="carte maker-volet" data-choix aria-label="{% translate 'Chercher un chant' %}">
+<h2>{% translate "Chercher un chant" %}</h2><p class="doux" aria-live="polite">{% translate "Ligne :" %} <b data-cible></b></p>
+<input type="hidden" name="maker" value="1"><input type="hidden" name="moment">
+<input type="search" name="q" autocomplete="off" placeholder="{% translate 'Chercher un chant…' %}" aria-label="{% translate 'Chercher un chant' %}" hx-get="{{ acces.adresses.chercher }}" hx-trigger="load, input changed delay:250ms, maker" hx-include="closest .maker-volet" hx-target="next .trouves" hx-sync="this:replace">
+<div class="trouves" role="status"></div></aside></div>
+<script src="{% static 'repertoire/maker.js' %}" defer></script>
+{% endblock %}

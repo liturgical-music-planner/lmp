@@ -213,7 +213,7 @@ def planning(request):
             office.liturgie = choix(liturgie[j], liturgie[j + timedelta(days=1)]).get(office.celebration)
     montrer_vacants = voit_vacants(request.user)
     contexte = navigation | {
-        "selection": mois and "select" in request.GET and (request.user.has_perm("planning.affecter") or request.user.has_perm("planning.supprimer_office")),
+        "selection": mois and "select" in request.GET and any(map(request.user.has_perm, ("planning.affecter", "planning.supprimer_office", "repertoire.composer_programmes"))),
         "mois": mois,
         "montrer_vacants": montrer_vacants,
                 "offices": offices,

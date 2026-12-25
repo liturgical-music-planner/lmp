@@ -15,6 +15,7 @@ MENU = [
         ("planning", _("Planning"), "planning.voir_planning", ("planning", "office", "publier")),
         ("absences", _("Absences"), None, ("absence",)),
         ("chants", _("Répertoire"), "repertoire.voir_partitions", ("chant", "partition", "recueil", "reference", "depots", "demandes")),
+        ("maker", _("Préparer les programmes"), "repertoire.composer_programmes", ("maker",)),
         ("orgues", _("Orgues"), "orgues.voir_orgues", ("orgue", "reservation", "entretien", "signalement")),
         ("notifications", _("Notifications"), None, ("notifications",)),
     ]),
