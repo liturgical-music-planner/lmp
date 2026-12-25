@@ -18,6 +18,7 @@ urlpatterns = [
     path("services/bulk/assign/", vues_masse.affecter, name="masse_affecter"),
     path("services/bulk/delete/", vues_masse.supprimer, name="masse_supprimer"),
     path("services/assign/", vues_attribution.attribution, name="attribution"),
+    path("services/assign/check/", vues_attribution.cocher, name="attribution_cocher"),
     path("services/assign/notify/", vues_attribution.prevenir, name="attribution_prevenir"),
     path("services/<int:pk>/team/", views.office_affecter, name="office_affecter"),
     path("positions/<int:pk>/assign/", views.poste_affecter, name="poste_affecter"),

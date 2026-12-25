@@ -827,6 +827,17 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .attribution td .p + .p { margin-block-start: .3rem; }
 .attribution td .p.vide { border: 1px dashed var(--alerte); background: var(--alerte-fond); color: var(--alerte); }
 .attribution td .p:hover { box-shadow: 0 0 0 2px color-mix(in oklab, var(--encre) 35%, transparent); }
+.attribution-alertes, .attribution-charge { margin-block: .8rem; }
+.attribution-alertes { border-color: var(--alerte); }
+.attribution-alertes h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
+.attribution-charge summary { min-block-size: var(--cible); align-content: center; font-weight: 650; cursor: pointer; }
+.attribution-alertes ul, .attribution-charge ul { margin: 0; padding-inline-start: 1.2rem; }
+.attribution-cases { list-style: none; margin-block: .8rem; padding-block: .2rem; }
+.attribution-cases li { padding-block: .4rem; border-block-end: 1px solid var(--trait); }
+.attribution-cases li:last-child { border: 0; }
+.attribution-cases .case { min-block-size: var(--cible); }
+.attribution-cases small { display: block; color: var(--doux); }
+.attribution-cases .attribution-alerte { color: var(--alerte); font-weight: 600; }
 @media (max-width: 47.99rem) {
   .attribution-cadre { border: 0; border-radius: 0; background: none; box-shadow: none; }
   .attribution, .attribution tbody, .attribution tr, .attribution :is(th, td) { display: block; }

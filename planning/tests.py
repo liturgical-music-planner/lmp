@@ -1928,6 +1928,45 @@ class AttributionTests(AffectationBase):
         self.assertNotContains(self.client.get(reverse("planning")), reverse("attribution"))
         self.assertEqual((self.postes[0].personne, self.avis(self.ana)), (self.ana, []))
 
+    def cocher(self, titulaire, rang=0, coche=True):
+        poste = self.postes[rang]
+        donnees = {"office": poste.office_id, "role": poste.fonction_id, "person": f"u{titulaire.pk}"}
+        reponse = self.client.post(reverse("attribution_cocher"), donnees | ({"coche": "1"} if coche else {}))
+        poste.refresh_from_db()
+        return reponse
+
+    def test_par_personne(self):
+        self.cocher(self.ana)
+        self.assertEqual((self.postes[0].personne, self.avis(self.ana)), (self.ana, []))
+        suite = f"{self.PERIODE}&view=person&role={self.poste.fonction.pk}&person=u{self.ana.pk}"
+        self.assertEqual([l.deja for l in self.page(suite).context["lignes"]], [True, False])
+        self.assertEqual(self.page().context["vue"], "person")  # choix retenu
+        self.assertEqual(self.page(self.PERIODE + "&view=grid").context["vue"], "grid")
+        self.cocher(self.ana, coche=False)
+        self.assertIsNone(self.postes[0].personne)
+        self.assertFalse(AvisEnAttente.objects.exists())
+
+    def test_case_refusee_si_absente(self):
+        debut = self.postes[0].office.debut
+        Absence.objects.create(personne=self.ana, debut=debut, fin=debut + timedelta(hours=1), etat=Absence.Etat.VALIDEE)
+        self.cocher(self.ana)
+        self.assertIsNone(self.postes[0].personne)
+        self.entrer(self.ana)
+        self.assertEqual(self.cocher(self.ana, 1).status_code, 403)
+
+    def test_alertes_et_charge(self):
+        self.choisir(self.ana)
+        self.choisir(self.ana, 1)
+        debut = self.postes[0].office.debut
+        Absence.objects.create(personne=self.ana, debut=debut, fin=debut + timedelta(hours=1), etat=Absence.Etat.VALIDEE)
+        Poste.objects.create(office=self.postes[1].office, fonction=self.poste.fonction, personne=self.ana)
+        for vue in ("grid", "person"):
+            reponse = self.page(f"{self.PERIODE}&view={vue}")
+            textes = [t for _o, _t, liste in reponse.context["alertes"] for t in liste]
+            self.assertIn("absence validée", textes)
+            self.assertTrue(any(t.startswith("plusieurs rôles") for t in textes))
+            self.assertEqual([(t, n) for t, n, _r in reponse.context["charge"]], [(self.ana, 2)])
+
     def test_menage_des_offices_passes(self):
         self.choisir(self.ana)
         Office.objects.update(debut=make_aware(datetime(2020, 1, 1, 10)), fin=make_aware(datetime(2020, 1, 1, 11)))
