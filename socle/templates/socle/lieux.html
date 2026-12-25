@@ -4,6 +4,6 @@
 {% block actions %}<a class="b plein" href="{% url 'lieu_creer' %}">{% translate "Nouveau lieu" %}</a>{% endblock %}
 {% block contenu %}
 <ul class="fiches">{% for l in lieux %}<li><div class="t"><strong>{{ l }}</strong><span>{{ l.adresse }}</span></div>
-<div class="actions"><a class="b" href="{% url 'lieu_modifier' l.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'lieu_supprimer' l.pk as adresse %}{% bouton_supprimer adresse %}</div></li>
+<div class="actions"><a class="b oui" href="{% url 'lieu_modifier' l.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'lieu_supprimer' l.pk as adresse %}{% bouton_supprimer adresse %}</div></li>
 {% empty %}<li class="doux">{% translate "Aucun lieu pour le moment." %}</li>{% endfor %}</ul>
 {% endblock %}

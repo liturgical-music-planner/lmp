@@ -2778,7 +2778,7 @@ class DepartTests(Base):
         self.assertContains(self.client.get(reverse("utilisateurs")), adresse)
         self.entrer(self.compte("rh@x.fr", "voir_utilisateurs", "desactiver_utilisateur", "effacer_donnees_personne"))
         page = self.client.get(adresse)
-        self.assertContains(page, "Anonymiser (départ définitif)")
+        self.assertContains(page, 'class="b al" href="%s">Anonymiser</a>' % reverse("depart_compte", args=[cible.pk]))
         self.assertNotContains(self.client.get(reverse("utilisateurs")), reverse("depart_compte", args=[cible.pk]))
         reponse = self.client.post(reverse("utilisateur_activer", args=[cible.pk]), {"actif": "0", "voir": "1"})
         self.assertRedirects(reponse, adresse)

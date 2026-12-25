@@ -1,5 +1,5 @@
 {% extends "socle/base.html" %}{% load i18n socle %}
 {% block actions %}<a class="b oui" href="{% url 'facteur_creer' %}">{% translate "Ajouter un facteur" %}</a>{% endblock %}
 {% block contenu %}<ul class="fiches">{% for f in facteurs %}<li><div class="t"><strong>{{ f }}</strong>{{ f.contact|linebreaks }}</div>
-<div class="actions"><a class="b" href="{% url 'facteur_modifier' f.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'facteur_supprimer' f.pk as adresse %}{% bouton_supprimer adresse %}</div></li>
+<div class="actions"><a class="b oui" href="{% url 'facteur_modifier' f.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'facteur_supprimer' f.pk as adresse %}{% bouton_supprimer adresse %}</div></li>
 {% empty %}<li class="doux">{% translate "Aucun facteur. Ils se créent aussi en notant un entretien." %}</li>{% endfor %}</ul>{% endblock %}

@@ -4,5 +4,5 @@
 {% block actions %}<a class="b plein" href="{% url 'modele_creer' %}">{% translate "Nouveau modèle" %}</a>{% endblock %}
 {% block contenu %}
 <ul class="fiches">{% for m in modeles %}<li><div class="t"><strong>{{ m.name }}</strong><span>{% blocktranslate count n=m.permissions.all|length %}{{ n }} droit{% plural %}{{ n }} droits{% endblocktranslate %}</span></div>
-<div class="actions"><a class="b" href="{% url 'modele_modifier' m.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'modele_supprimer' m.pk as adresse %}{% bouton_supprimer adresse %}</div></li>{% endfor %}</ul>
+<div class="actions"><a class="b oui" href="{% url 'modele_modifier' m.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'modele_supprimer' m.pk as adresse %}{% bouton_supprimer adresse %}</div></li>{% endfor %}</ul>
 {% endblock %}

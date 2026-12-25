@@ -192,6 +192,12 @@ class ChantTests(RepertoireBase):
             self.assertEqual([e["nom"] for _titre, groupe in page.context["menu"] for e in groupe if e["ici"]], [entree])
             (self.assertContains if onglets else self.assertNotContains)(page, 'aria-label="Structure des offices"')
 
+    def test_etiquette_messe_a_l_installation(self):
+        moments = set(Etiquette.objects.get(nom="Messe").moment_set.values_list("nom", flat=True))
+        self.assertEqual(len(moments), 16)
+        self.assertLessEqual({"Entrée", "Aspersion", "Credo", "Notre Père"}, moments)
+        self.assertNotIn("Magnificat", moments)
+
     def test_ranger_les_moments(self):
         a, b, c = (Moment.objects.create(nom=n) for n in "abc")  # à la fin, dans l'ordre de création
         self.assertEqual([m.nom for m in Moment.objects.all()][-3:], ["a", "b", "c"])
@@ -202,6 +208,7 @@ class ChantTests(RepertoireBase):
         self.assertEqual(self.envoyer("moments_ranger", ordre=[b.pk]).status_code, 403)
 
     def test_etiquettes_des_moments(self):
+        Etiquette.objects.all().delete()  # « Messe », créée à l'installation
         self.assertContains(self.client.get(reverse("moment_creer")), 'class="paire"')  # étiquettes côte à côte
         self.envoyer("moment_creer", nom="Cortège", etiquettes=[], nouvelles="messe, Procession, messe ")
         m = Moment.objects.get(nom="Cortège")
@@ -514,6 +521,7 @@ class FicheTests(RepertoireBase):
 
     def test_moments_groupes_par_etiquette(self):
         a, b, c = (Moment.objects.create(nom=n) for n in ("Aaa", "Bbb", "Ccc"))
+        Etiquette.objects.all().delete()  # « Messe », créée à l'installation
         messe = Etiquette.objects.create(nom="Messe")
         a.etiquettes.add(messe)
         c.etiquettes.add(messe)
@@ -1029,7 +1037,12 @@ class RecueilTests(RepertoireBase):
     def test_changer_les_pages_et_le_pdf(self):
         self.ajouter("1", chant=self.ave.pk, premiere=8)
         reference = Reference.objects.get()
-        court = self.envoyer("recueil_modifier", self.recueil.pk, nom="CN", sigle="CN", fichier=pdf(pages=5))
+        ancien = self.recueil.fichier.name
+        self.envoyer("recueil_modifier", self.recueil.pk, nom="CN", sigle="CN", fichier=pdf(pages=9))  # ignoré ici
+        self.recueil.refresh_from_db()
+        self.assertEqual((self.recueil.fichier.name, self.recueil.pages), (ancien, 10))
+        self.assertContains(self.lire("recueil_pdf_remplacer", self.recueil.pk), "data-confirmer")
+        court = self.envoyer("recueil_pdf_remplacer", self.recueil.pk, fichier=pdf(pages=5))
         self.assertContains(court, "jusqu&#x27;à la page 8")
         p = Partition.objects.get()
         self.envoyer("partition_modifier", p.pk, libelle="Voix")

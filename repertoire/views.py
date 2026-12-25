@@ -32,7 +32,7 @@ from socle.forms import Pastilles
 from socle.views import droit, formulaire, ranger, retenir, supprimer
 
 from . import export, importation
-from .forms import ChantForm, ChantFusionForm, ExportForm, ImportForm, MomentForm, PartitionForm, ProgrammePdfForm, RecueilForm, RecueilPersonnaliseForm, ReferenceForm, saison_de
+from .forms import ChantForm, ChantFusionForm, ExportForm, ImportForm, MomentForm, PartitionForm, ProgrammePdfForm, RecueilForm, RecueilPdfForm, RecueilPersonnaliseForm, ReferenceForm, saison_de
 from .langues import afficher
 from .paroles import FILE, relever
 from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps, indispensables, relayer
@@ -672,6 +672,17 @@ def recueil_editer(request, pk=None):
         objet = form.save()
         return redirect("recueil", objet.pk)
     return formulaire(request, form, _("Recueil"), reverse("recueil", args=[pk]) if pk else "recueils")
+
+
+@droit("repertoire.gerer_repertoire")
+def recueil_pdf(request, pk):
+    objet = get_object_or_404(Recueil.objects.exclude(fichier=""), pk=pk)
+    form = RecueilPdfForm(request.POST or None, request.FILES or None, instance=objet)
+    form.fields["fichier"].widget.attrs["required"] = True
+    if form.is_valid():
+        form.save()
+        return redirect("recueil", pk)
+    return render(request, "repertoire/recueil_pdf.html", {"form": form, "recueil": objet, "retour": reverse("recueil", args=[pk])})
 
 
 @droit("repertoire.gerer_repertoire")

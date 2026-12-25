@@ -5,6 +5,6 @@
 {% block contenu %}
 <p>{% translate "Ce que les personnes savent faire pendant un office : organiste, chantre… Glissez-les pour changer leur ordre d'affichage : les deux premières restent visibles sur le planning si la place manque. Chaque type d'office dit combien de personnes il lui faut par fonction ; celles de chacun se cochent dans Utilisateurs et Extérieurs." %}</p>
 <ul class="fiches compactes" data-ranger="{% url 'fonctions_ranger' %}">{% for f in fonctions %}<li data-id="{{ f.pk }}">{% include "socle/_poignee.html" with nom=f %}<div class="t"><strong>{{ f }}</strong>{% if f.inclut.all %}<span>{% translate "Inclut :" %} {{ f.inclut.all|join:", " }}</span>{% endif %}</div>
-<div class="actions"><a class="b" href="{% url 'fonction_modifier' f.pk %}">{% avec_icone "crayon" _("Modifier") %}</a><a class="b" href="{% url 'fonction_transferer' f.pk %}">{% avec_icone "transferer" _("Transférer") %}</a>{% url 'fonction_supprimer' f.pk as adresse %}{% bouton_supprimer adresse %}</div></li>
+<div class="actions"><a class="b oui" href="{% url 'fonction_modifier' f.pk %}">{% avec_icone "crayon" _("Modifier") %}</a><a class="b" href="{% url 'fonction_transferer' f.pk %}">{% avec_icone "transferer" _("Transférer") %}</a>{% url 'fonction_supprimer' f.pk as adresse %}{% bouton_supprimer adresse %}</div></li>
 {% empty %}<li class="doux">{% translate "Aucune fonction pour le moment." %}</li>{% endfor %}</ul>
 {% endblock %}

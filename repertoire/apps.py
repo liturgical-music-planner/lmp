@@ -54,7 +54,7 @@ def installer(using, plan=(), **kwargs):
 
     from planning.models import TypeOffice
 
-    from .models import LigneType, Moment, ProgrammeType, Temps
+    from .models import Etiquette, LigneType, Moment, ProgrammeType, Temps
 
     faites = {m.name for m, retour in plan if m.app_label == "repertoire" and not retour}
     for migration in faites & DROITS.keys():
@@ -67,6 +67,9 @@ def installer(using, plan=(), **kwargs):
             Moment.objects.using(using).create(nom=nom, ordre=n * 10)
         psaume = Moment.objects.using(using).get(nom="Psaume")
         Moment.objects.using(using).filter(nom="Acclamation de l'Évangile").update(partage=psaume)
+        # Nouvelles instances seulement : une instance existante garde ses étiquettes telles quelles.
+        messe = Etiquette.objects.using(using).create(nom="Messe")
+        messe.moment_set.add(*Moment.objects.using(using).filter(nom__in=[*MESSE, "Aspersion", "Credo", "Notre Père"]))
         for n, (saison, nom) in enumerate(Temps.Saison.choices, 1):
             Temps.objects.using(using).create(nom=nom, saison=saison, ordre=n * 10)
     if "0004_programmes" in faites:

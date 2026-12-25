@@ -234,18 +234,13 @@ class ProgrammePdfForm(FichierForm):
         widgets = {"fichier": forms.FileInput(attrs={"accept": "application/pdf"})}
 
 
-class RecueilForm(FichierForm):
+class RecueilPdfForm(FichierForm):
+    """Remplacement du PDF d'un recueil : à part, car des pages décalées cassent son sommaire."""
+
     class Meta:
         model = Recueil
-        fields = ["nom", "sigle", "categorie", "fichier"]
+        fields = ["fichier"]
         widgets = {"fichier": forms.FileInput(attrs={"accept": "application/pdf"})}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        attributs = self.fields["categorie"].widget.attrs
-        categories = Recueil.objects.exclude(categorie="").order_by("categorie").values_list("categorie", flat=True).distinct()
-        self.fields["categorie"].widget = Suggestions("categories", categories)
-        self.fields["categorie"].widget.attrs |= attributs
 
     def clean_fichier(self):
         fichier = super().clean_fichier()
@@ -255,6 +250,22 @@ class RecueilForm(FichierForm):
                 texte = _("Ce PDF n'a que %(pages)d pages, mais le sommaire va jusqu'à la page %(fin)d.")
                 raise ValidationError(texte % {"pages": self.instance.pages, "fin": fin})
         return fichier
+
+
+class RecueilForm(RecueilPdfForm):
+    """Un recueil sans PDF peut en recevoir un ici ; ensuite il ne se change que par `RecueilPdfForm`."""
+
+    class Meta(RecueilPdfForm.Meta):
+        fields = ["nom", "sigle", "categorie", "fichier"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        attributs = self.fields["categorie"].widget.attrs
+        categories = Recueil.objects.exclude(categorie="").order_by("categorie").values_list("categorie", flat=True).distinct()
+        self.fields["categorie"].widget = Suggestions("categories", categories)
+        self.fields["categorie"].widget.attrs |= attributs
+        if self.ancien:
+            del self.fields["fichier"]
 
 
 def saison_de(celebration, noms):

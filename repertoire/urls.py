@@ -43,6 +43,7 @@ urlpatterns = [
     path("books/new/", views.recueil_editer, name="recueil_creer"),
     path("books/<int:pk>/", views.recueil, name="recueil"),
     path("books/<int:pk>/edit/", views.recueil_editer, name="recueil_modifier"),
+    path("books/<int:pk>/replace-pdf/", views.recueil_pdf, name="recueil_pdf_remplacer"),
     path("books/<int:pk>/delete/", views.recueil_supprimer, name="recueil_supprimer"),
     path("books/<int:pk>/pdf/", views.recueil_fichier, name="recueil_fichier"),
     path("books/custom/new/", views.recueil_perso_editer, name="recueil_perso_creer"),

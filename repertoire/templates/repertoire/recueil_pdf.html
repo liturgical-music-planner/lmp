@@ -1,0 +1,7 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Remplacer le PDF" %}{% endblock %}
+{% block h1 %}{% translate "Remplacer le PDF" %} : {{ recueil }}{% endblock %}
+{% block contenu %}
+<form class="carte champs" method="post" enctype="multipart/form-data" data-confirmer="{% translate "Remplacer le PDF peut casser le sommaire : si les pages sont décalées, chaque chant renverra à la mauvaise page. Continuer ?" %}">{% csrf_token %}{{ form.as_div }}
+<div class="actions"><button class="b plein">{% translate "Remplacer le PDF" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
+{% endblock %}

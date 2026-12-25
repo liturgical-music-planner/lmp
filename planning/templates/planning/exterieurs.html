@@ -11,7 +11,7 @@
 {% if e.lien_set.all %}<form method="post" action="{% url 'exterieur_revoquer' e.pk %}" {% confirmer "lien" _("Révoquer ce lien ? Il cessera de marcher.") %}>{% csrf_token %}<button class="b">{% translate "Révoquer" %}</button></form>{% endif %}
 {% if perms.socle.exporter_donnees %}<form method="post" action="{% url 'export_exterieur' e.pk %}">{% csrf_token %}<button class="b">{% translate "Exporter les données" %}</button></form>{% endif %}
 {% if e.mineur and perms.planning.gerer_autorisation_mineur %}<a class="b" href="{% url 'autorisation_exterieur' e.pk %}">{% translate "Autorisation" %}</a>{% endif %}
-{% if perms.socle.effacer_donnees_personne %}<a class="b" href="{% url 'depart_exterieur' e.pk %}">{% translate "Anonymiser (départ définitif)" %}</a>{% endif %}
-<a class="b" href="{% url 'exterieur_modifier' e.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'exterieur_supprimer' e.pk as adresse %}{% bouton_supprimer adresse %}</div></li>
+{% if perms.socle.effacer_donnees_personne %}<a class="b al" href="{% url 'depart_exterieur' e.pk %}">{% translate "Anonymiser" %}</a>{% endif %}
+<a class="b oui" href="{% url 'exterieur_modifier' e.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'exterieur_supprimer' e.pk as adresse %}{% bouton_supprimer adresse %}</div></li>
 {% empty %}<li class="doux">{% translate "Aucun extérieur pour le moment." %}</li>{% endfor %}</ul>
 {% endblock %}

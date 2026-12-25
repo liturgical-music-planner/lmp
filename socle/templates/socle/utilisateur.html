@@ -20,6 +20,6 @@
 </div>
 {% if perms.socle.effacer_donnees_personne and u != user %}
 <p>{% translate "Désactiver bloque la connexion et se défait. Anonymiser efface définitivement les données personnelles." %}</p>
-<div class="actions"><a class="b al" href="{% url 'depart_compte' u.pk %}">{% translate "Anonymiser (départ définitif)" %}</a></div>
+<div class="actions"><a class="b al" href="{% url 'depart_compte' u.pk %}">{% translate "Anonymiser" %}</a></div>
 {% endif %}
 {% endblock %}

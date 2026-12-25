@@ -37,7 +37,7 @@
 {% if e.erreur %}<p class="message error" role="alert">{{ e.erreur }}</p>
 {% elif e.liste %}<details><summary>{% blocktranslate with n=e.liste|length %}Sauvegardes disponibles : {{ n }}{% endblocktranslate %}</summary><ul>{% for nom, commande in e.liste %}<li>{{ nom }}<br><code>{{ commande }}</code></li>{% endfor %}</ul></details>
 {% else %}<p class="doux">{% translate "Aucune sauvegarde." %}</p>{% endif %}
-<div class="actions"><a class="b" href="{% url 'reglages_sauvegardes_destination' e.mode %}" aria-label="{% translate 'Modifier' %} : {{ e }}">{% translate "Modifier" %}</a> <a class="b" href="{% url 'reglages_sauvegardes_retirer' e.mode %}" aria-label="{% translate 'Retirer' %} : {{ e }}">{% translate "Retirer" %}</a></div>
+<div class="actions"><a class="b oui" href="{% url 'reglages_sauvegardes_destination' e.mode %}" aria-label="{% translate 'Modifier' %} : {{ e }}">{% translate "Modifier" %}</a> <a class="b" href="{% url 'reglages_sauvegardes_retirer' e.mode %}" aria-label="{% translate 'Retirer' %} : {{ e }}">{% translate "Retirer" %}</a></div>
 </section>
 {% endfor %}
 {% if reste_a_ajouter %}<div class="actions"><a class="b" href="{% url 'reglages_sauvegardes_ajouter' %}">{% translate "Ajouter un emplacement" %}</a></div>{% endif %}

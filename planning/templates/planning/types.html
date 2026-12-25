@@ -6,7 +6,7 @@
 <p>{% translate "Un type donne les valeurs de départ d'un office. Le modifier ne change pas les offices déjà créés. Pour ranger un type dans un groupe, glissez-le ou utilisez le bouton + du groupe." %}</p>
 {% for g, types, ailleurs in groupes %}<section class="depot" data-groupe="{{ g.pk }}"><div class="outil"><h2>{{ g }}</h2>
 <button type="button" class="b oui" popovertarget="ajout-{{ g.pk }}" aria-label="{% blocktranslate %}Ajouter un type à {{ g }}{% endblocktranslate %}" title="{% translate 'Ajouter un type à ce groupe' %}"><svg aria-hidden="true"><use href="{% static 'socle/icones.svg' %}#plus"/></svg></button>
-<a class="b" href="{% url 'groupe_modifier' g.pk %}">{% avec_icone "crayon" _("Renommer") %}</a>{% url 'groupe_supprimer' g.pk as adresse %}{% bouton_supprimer adresse texte=_("Supprimer le groupe") %}</div>
+<a class="b oui" href="{% url 'groupe_modifier' g.pk %}">{% avec_icone "crayon" _("Renommer") %}</a>{% url 'groupe_supprimer' g.pk as adresse %}{% bouton_supprimer adresse texte=_("Supprimer le groupe") %}</div>
 {% include "planning/_types.html" with vide=_("Ce groupe est vide : ajoutez-y un type avec le bouton +, ou glissez-le ici.") %}
 <form class="fenetre" id="ajout-{{ g.pk }}" popover role="dialog" aria-label="{% blocktranslate %}Ajouter un type à {{ g }}{% endblocktranslate %}" method="post" action="{% url 'types_ranger' %}">{% csrf_token %}<input type="hidden" name="groupe" value="{{ g.pk }}">
 <h2>{% blocktranslate %}Ajouter à « {{ g }} »{% endblocktranslate %}</h2>
