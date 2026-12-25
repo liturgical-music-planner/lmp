@@ -2792,7 +2792,7 @@ class MakerTests(ProgrammeBase):
         recap = self.client.get(reverse("maker_publier"), self.periode())
         self.assertContains(recap, "maker-tableau")
         self.assertContains(recap, "view=single&amp;moment=")
-        self.assertContains(grille, "Ave")
+        self.assertContains(recap, "Ave")
         self.assertEqual(self.ouvrir().context["vue"], "single")
         self.assertContains(self.ouvrir(demande=self.periode(view="list")), "maker-liste")
         self.assertContains(self.ouvrir(), "maker-liste")

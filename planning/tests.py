@@ -521,7 +521,7 @@ class VisibiliteTests(PlanningBase):
     def test_menu_selon_les_droits(self):
         self.entrer(self.compte("menu@exemple.org", "gerer_types"))
         menu = self.client.get(reverse("fonction_creer")).context["menu"]
-        self.assertEqual([(str(titre), [e["nom"] for e in groupe]) for titre, groupe in menu], [("", ["accueil", "absences", "notifications"]), ("Organisation", ["types", "fonctions"])])
+        self.assertEqual([(str(titre), [e["nom"] for e in groupe]) for titre, groupe in menu], [("", ["accueil", "absences", "notifications"]), ("Organisation", ["fonctions", "types"])])
         self.assertEqual([e["nom"] for _titre, groupe in menu for e in groupe if e["ici"]], ["fonctions"])
 
 
@@ -2021,7 +2021,8 @@ class MasseTests(AffectationBase):
     def test_selection_ouvre_par_personne(self):
         Office.objects.filter(pk__in=self.pks[:2]).update(serie=uuid4())
         reponse = self.client.get(reverse("attribution"), {"o": self.pks[0], "series": "1"})
-        self.assertIn(f"view=person&role={self.fonction.pk}&from=2100-03-07&to=2100-03-14&o={self.pks[0]}&o={self.pks[1]}", reponse.url)
+        premiere = Fonction.objects.filter(poste__office__in=self.pks[:2]).first()  # la première des rôles demandés, dans l'ordre affiché
+        self.assertIn(f"view=person&role={premiere.pk}&from=2100-03-07&to=2100-03-14&o={self.pks[0]}&o={self.pks[1]}", reponse.url)
 
     def test_suppression(self):
         self.affecter(self.ana)
