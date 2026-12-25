@@ -37,7 +37,7 @@ from .affiche import affiche
 from .effacement import effacer_demandeur
 from .forms import EffacerDemandeurForm, EntretienForm, OrgueForm, ReservationForm, SignalementForm
 from .models import Entretien, Facteur, Orgue, Photo, Reservation, Signalement, Usage
-from .occupation import chercher_genes, decrire_genes, marges, verrouiller
+from .occupation import chercher_genes, decrire_genes, marges, prises, verrouiller
 
 COMPLETES = ("orgue__lieu", "personne", "exterieur")
 
@@ -112,7 +112,7 @@ def couper(lignes):
 
 @droit("orgues.voir_orgues")
 def orgues(request):
-    """Une semaine d'un ou plusieurs orgues : offices de leur lieu et réservations, puis ses propres réservations à venir."""
+    """Une semaine d'un ou plusieurs orgues : offices et réservations qui les occupent, puis ses propres réservations à venir."""
     retenir(request)
     instance = Instance.objects.get()
     retenus, filtre, menu = choisir(request)
@@ -126,7 +126,9 @@ def orgues(request):
     if retenus:
         avant, apres = marges(instance)
         semaine = {"debut__date__gte": debut, "debut__date__lt": debut + timedelta(days=7)}
-        offices = Office.objects.filter(annule=False, lieu__in={o.lieu_id for o in retenus}, **semaine)
+        occupants = Lieu.occupants()
+        lieux = set().union(*(occupants[o.lieu_id] for o in retenus))
+        offices = Office.objects.filter(annule=False, lieu__in=lieux, **semaine)
         offices = offices.select_related("type", "lieu") if voir("office") else Office.objects.none()
         visibles = set(Office.objects.visibles(request.user).filter(pk__in=offices).values_list("pk", flat=True))
         for o in offices:
@@ -140,7 +142,7 @@ def orgues(request):
             voulues |= ~sorte & Q(publique=True)
         if voir("entretien"):
             voulues |= sorte
-        reservations = list(Reservation.objects.filter(voulues, orgue__in=retenus, acceptee=True, **semaine).select_related(*COMPLETES))
+        reservations = list(Reservation.objects.filter(voulues, prises(retenus, occupants), acceptee=True, **semaine).select_related(*COMPLETES))
         chercher_genes(reservations, instance)
         for r in avec_noms(reservations, request.user):
             jours[localdate(r.debut)].append({"debut": r.debut, "fin": r.fin, "reservation": r})

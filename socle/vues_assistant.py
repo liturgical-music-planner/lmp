@@ -413,7 +413,7 @@ def ecran(request, nom):
     if nom in ("lieux", "postes"):
         modele = Lieu if nom == "lieux" else Fonction
         titre, intro = (
-            (_("Où se tiennent vos offices ?"), _("Une ligne par église ou chapelle."))
+            (_("Où se tiennent vos offices ?"), _("Une ligne par église ou chapelle. Si un événement dans un lieu en occupe un autre, cela se règle ensuite dans Lieux."))
             if nom == "lieux"
             else (_("De qui avez-vous besoin aux offices ?"), _("Un poste par ligne : chantre, organiste, animateur…"))
         )

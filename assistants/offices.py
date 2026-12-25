@@ -3,7 +3,7 @@
 from django.utils.timezone import localtime
 from django.utils.translation import gettext_lazy
 
-from planning import masse, views
+from planning import lieux, masse, views
 from planning.forms import OfficeCreationForm, OfficeForm
 from planning.models import Candidature, Fonction, Office, TypeOffice
 from repertoire.models import Moment
@@ -51,21 +51,21 @@ def _saisie(champs):
     return champs | besoins
 
 
-@outil("Repères du planning", "Types d'office, lieux et fonctions, avec leurs identifiants. « jours » : le nombre ne vaut que ces jours-là, « autres_jours » sinon. À lire avant de créer un office.", droit=VOIR)
+@outil("Repères du planning", "Types d'office, lieux et fonctions, avec leurs identifiants. « occupe_aussi » : autres lieux qu'un événement dans ce lieu occupe, à sens unique. « jours » : le nombre ne vaut que ces jours-là, « autres_jours » sinon. À lire avant de créer un office.", droit=VOIR)
 def reperes_planning(compte):
     return {
         "types": [
             {"id": t.pk, "nom": t.nom, "duree": t.duree, "lieu": t.lieu_id, "langues": t.langues.split(), "besoins": [{"fonction": b.fonction_id, "nombre": b.nombre} | ({"jours": b.regle, "autres_jours": b.autres_jours} if b.regle else {}) for b in t.besointype_set.all()]}
             for t in TypeOffice.objects.all()
         ],
-        "lieux": [{"id": l.pk, "nom": l.nom} for l in Lieu.objects.all()],
+        "lieux": [{"id": l.pk, "nom": l.nom, "occupe_aussi": [x.pk for x in l.occupe_aussi.all()]} for l in Lieu.objects.prefetch_related("occupe_aussi")],
         "fonctions": [{"id": f.pk, "nom": f.nom} for f in Fonction.objects.all()],
     }
 
 
 @outil(
     "Voir un office",
-    "Un office, son jour liturgique, les célébrations possibles, ses postes et les volontaires en attente. « personne » vide : poste à pourvoir.",
+    "Un office, son jour liturgique, les célébrations possibles, ses postes et les volontaires en attente. « lieu_deja_pris » : autres offices au même moment dans ce lieu ou un lieu lié, pour qui peut modifier l'office. « personne » vide : poste à pourvoir.",
     droit=VOIR, parametres={"id": ID}, requis=["id"],
 )
 def voir_office(compte, id):
@@ -74,7 +74,7 @@ def voir_office(compte, id):
     nommer = lambda t: {"personne": masse.cle(t) if t else "", "nom": str(t or "")}  # noqa: E731
     return {
         "id": o.pk, "nom": str(o), "titre": o.titre, "type": o.type_id, "debut": localtime(o.debut).isoformat(), "fin": localtime(o.fin).isoformat(),
-        "lieu": o.lieu_id, "nom_lieu": str(o.lieu or ""), "langues": o.langues.split(), "note": o.note,
+        "lieu": o.lieu_id, "nom_lieu": str(o.lieu or ""), "lieu_deja_pris": lieux.decrire([o], compte) if compte.has_perm("planning.modifier_office") else "", "langues": o.langues.split(), "note": o.note,
         "publie": o.publie, "annule": o.annule, "motif_annulation": o.motif_annulation, "passe": o.est_passe, "en_serie": bool(o.serie),
         "jour_liturgique": str(possibles.get(o.celebration, possibles[""]).nom), "celebration": o.celebration,
         "celebrations_possibles": [{"cle": cle, "nom": str(j.nom)} for cle, j in possibles.items()],

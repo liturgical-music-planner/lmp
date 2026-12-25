@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from django.apps import apps
 from django.contrib.auth.models import Group, Permission
+from django.contrib.messages import get_messages
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
@@ -74,6 +75,82 @@ class PlanningBase(Base):
         donnees = {n: v for n, v in donnees.items() if v is not False}
         reponse = self.client.post(reverse("office_modifier", args=[office.pk]), donnees)
         self.assertRedirects(reponse, reverse("office", args=[office.pk]))
+
+
+class LieuxTests(PlanningBase):
+    """Deux offices en même temps dans le même lieu, ou dans deux lieux liés : un avertissement, jamais un refus."""
+
+    PRIS = "est déjà pris au même moment"
+
+    def setUp(self):
+        super().setUp()
+        self.eglise, self.crypte, self.salle = (Lieu.objects.create(nom=nom) for nom in ("Église", "Crypte", "Salle"))
+        self.eglise.occupe_aussi.add(self.crypte)
+        self.crypte.occupe_aussi.add(self.salle)
+
+    def ajouter(self, lieu, heure="10:30", **champs):
+        avant = set(Office.objects.values_list("pk", flat=True))
+        self.creer("2100-03-07", heure, lieu=lieu.pk, **champs)
+        self.avis = " ".join(str(m) for m in get_messages(self.reponse.wsgi_request))
+        return list(Office.objects.exclude(pk__in=avant).order_by("debut"))
+
+    def test_sens_unique_et_sans_enchainement(self):
+        e, c, s = self.eglise.pk, self.crypte.pk, self.salle.pk
+        self.assertEqual(Lieu.occupants(), {e: {e}, c: {c, e}, s: {s, c}})
+
+    def test_creation(self):
+        self.assertEqual(len(self.ajouter(self.eglise, titre="Baptême")), 1)
+        self.assertNotIn(self.PRIS, self.avis)
+        for lieu, attendu in ((self.eglise, True), (self.crypte, True), (self.salle, False)):
+            Office.objects.exclude(titre="Baptême").delete()
+            [office] = self.ajouter(lieu)  # créé dans tous les cas
+            self.assertEqual(self.PRIS in self.avis, attendu, lieu)
+            self.client.get(reverse("office", args=[office.pk]))  # le message de création est lu
+            page = self.client.get(reverse("office", args=[office.pk]))
+            self.assertEqual(self.PRIS in page.content.decode(), attendu, lieu)
+        Office.objects.exclude(titre="Baptême").delete()
+        self.ajouter(self.eglise, "11:30")  # à la suite : rien à dire
+        self.assertNotIn(self.PRIS, self.avis)
+
+    def test_lieu_lie_deja_occupe(self):
+        self.ajouter(self.crypte, titre="Baptême")
+        self.ajouter(self.eglise)
+        self.assertIn("Crypte (Baptême)", self.avis)
+
+    def test_deplacement_et_retablissement(self):
+        self.ajouter(self.eglise)
+        [office] = self.ajouter(self.crypte, "17:00")
+        self.assertNotIn(self.PRIS, self.avis)
+        self.modifier(office, heure="10:45")
+        office.refresh_from_db()
+        self.assertEqual(localtime(office.debut).hour, 10)
+        page = lambda: self.client.get(reverse("office", args=[office.pk])).content.decode()  # noqa: E731
+        self.assertIn(self.PRIS, page())
+        self.client.post(reverse("office_annuler", args=[office.pk]), {"annule": "1"})
+        self.assertNotIn(self.PRIS, page())
+        reponse = self.client.post(reverse("office_annuler", args=[office.pk]), {"annule": "0"})
+        self.assertIn(self.PRIS, " ".join(str(m) for m in get_messages(reponse.wsgi_request)))
+
+    def test_serie_et_apercu(self):
+        serie = {"repetition": "jour", "occurrences": 7}
+        self.assertEqual(len(self.ajouter(self.eglise, **serie)), 7)
+        donnees = {"type": self.messe.pk, "date": "2100-03-07", "heure": "10:30", "lieu": self.crypte.pk} | serie
+        apercu = self.client.post(reverse("office_apercu"), donnees)
+        self.assertContains(apercu, "et 2 autres")
+        self.assertEqual(Office.objects.count(), 7)
+        self.assertEqual(len(self.ajouter(self.crypte, **serie)), 7)
+        self.assertIn("et 2 autres", self.avis)
+
+    def test_brouillon_non_revele(self):
+        self.ajouter(self.eglise, titre="Messe du secret")
+        [office] = self.ajouter(self.crypte)
+        Office.objects.filter(pk=office.pk).update(publie=True)
+        adresse = reverse("office", args=[office.pk])
+        self.entrer(self.compte("m@exemple.org", "voir_planning", "modifier_office"))
+        self.assertContains(self.client.get(adresse), "Église (occupé)")
+        self.assertNotContains(self.client.get(adresse), "Messe du secret")
+        self.entrer(self.compte("v@exemple.org", "voir_planning"))
+        self.assertNotContains(self.client.get(adresse), self.PRIS)
 
 
 def jours(offices):

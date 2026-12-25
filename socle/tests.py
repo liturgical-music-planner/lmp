@@ -704,6 +704,18 @@ class ReglagesTests(Base):
         self.assertNotContains(page, "data-fenetre")
         self.assertContains(page, f'<form method="post" action="{reverse("lieu_supprimer", args=[lieu.pk])}">')
 
+    def test_lieu_qui_en_occupe_un_autre(self):
+        self.entrer(self.compte("ana@exemple.org", "gerer_lieux"))
+        self.client.post(reverse("lieu_creer"), {"nom": "Église"})
+        eglise = Lieu.objects.get()
+        adresse = reverse("lieu_modifier", args=[eglise.pk])
+        self.assertNotIn("occupe_aussi", self.client.get(adresse).context["form"].fields)  # aucun autre lieu
+        crypte = Lieu.objects.create(nom="Crypte")
+        self.assertEqual(self.client.post(adresse, {"nom": "Église", "occupe_aussi": [eglise.pk]}).status_code, 200)  # pas lui-même
+        self.client.post(adresse, {"nom": "Église", "occupe_aussi": [crypte.pk]})
+        self.assertEqual((list(eglise.occupe_aussi.all()), list(crypte.occupe_aussi.all())), ([crypte], []))
+        self.assertContains(self.client.get(reverse("lieux")), "Occupe aussi : Crypte")
+
     def test_semaine_des_nouveaux_comptes(self):
         ana = self.compte("ana@exemple.org")
         Instance.objects.update(debut_semaine=6)

@@ -667,6 +667,14 @@ def trier(personnes):
 class Lieu(models.Model):
     nom = models.CharField(_("nom"), max_length=200, unique=True)
     adresse = models.CharField(_("adresse"), max_length=300, blank=True)
+    occupe_aussi = models.ManyToManyField(
+        "self",
+        symmetrical=False,
+        related_name="occupe_par",
+        blank=True,
+        verbose_name=_("un événement ici occupe aussi"),
+        help_text=_("À sens unique : pour que l'inverse soit vrai, le cocher aussi sur l'autre lieu."),
+    )
 
     class Meta:
         verbose_name = _("lieu")
@@ -676,6 +684,14 @@ class Lieu(models.Model):
 
     def __str__(self):
         return self.nom
+
+    @classmethod
+    def occupants(cls):
+        """{lieu: lieux où un événement l'occupe, lui compris}, par identifiants. Sans enchaînement : A → B → C ne fait pas A → C."""
+        resultat = {pk: {pk} for pk in cls.objects.values_list("pk", flat=True)}
+        for source, cible in cls.occupe_aussi.through.objects.values_list("from_lieu", "to_lieu"):
+            resultat[cible].add(source)
+        return resultat
 
 
 class NotificationQuerySet(models.QuerySet):

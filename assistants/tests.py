@@ -32,7 +32,7 @@ from repertoire.tests import RepertoireBase
 from socle.droits import catalogue, code
 from socle.export import exporter
 from socle.liens import chemin_acces
-from socle.models import Instance, Journal, Notification
+from socle.models import Instance, Journal, Lieu, Notification
 from socle.tests import MDP, Base
 
 from . import mcp, oauth
@@ -502,6 +502,16 @@ class PlanningOutilsTests(AvecMcp, AffectationBase):
         self.refuse_outil("supprimer_offices", "écriture", offices=[self.office.pk], nombre=1)
         self.assertEqual(Office.objects.get().titre, "")
 
+    def test_lieux_lies(self):
+        eglise, crypte = Lieu.objects.create(nom="Église"), Lieu.objects.create(nom="Crypte")
+        eglise.occupe_aussi.add(crypte)
+        self.assertIn({"id": eglise.pk, "nom": "Église", "occupe_aussi": [crypte.pk]}, self.reussi("reperes_planning")["lieux"])
+        commun = {"type": self.messe.pk, "date": "2100-04-04", "heure": "09:00"}
+        self.assertEqual(self.reussi("creer_office", **commun, lieu=eglise.pk)["avertissements"], [])
+        cree = self.reussi("creer_office", **commun, lieu=crypte.pk)
+        self.assertIn("déjà pris au même moment", cree["avertissements"][0])
+        self.assertIn("Église", self.reussi("voir_office", id=cree["offices"][0]["id"])["lieu_deja_pris"])
+
     def test_creer_et_modifier(self):
         reperes = self.reussi("reperes_planning")
         self.assertIn({"id": self.fonction.pk, "nom": "Organiste"}, reperes["fonctions"])
@@ -649,6 +659,15 @@ class OrguesOutilsTests(AvecMcp, OrguesBase):
         self.assertTrue(self.direct(self.bob, "reserver_orgue", **self.creneau, personne=f"u{self.ana.pk}")["isError"])
         self.reussi("annuler_reservation", id=r["id"])
         self.assertFalse(Reservation.objects.exists())
+
+    def test_reservations_du_lieu_qui_occupe(self):
+        crypte = Lieu.objects.create(nom="Crypte")
+        self.orgue.lieu.occupe_aussi.add(crypte)
+        positif = Orgue.objects.create(nom="Positif", lieu=crypte)
+        r = self.reussi("reserver_orgue", **self.creneau)
+        self.refuse_outil("reserver_orgue", "déjà pris", **self.creneau | {"orgue": positif.pk})
+        liste = self.reussi("lister_reservations", debut=JOUR, fin=JOUR, orgue=positif.pk)["reservations"]
+        self.assertEqual([x["id"] for x in liste], [r["id"]])
 
     def test_demandes_sans_coordonnees_ni_email(self):
         self.regler(orgue_conflits=Instance.Conflits.BLOQUER)

@@ -1,8 +1,9 @@
-"""Occupation d'un orgue : les offices de son lieu, lus dans le planning et jamais recopiés, et les réservations."""
+"""Occupation d'un orgue : les offices de son lieu et des lieux qui l'occupent, lus dans le planning et jamais recopiés, et les réservations."""
 
 from datetime import timedelta
 
 from django.contrib import messages
+from django.db.models import Q
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.timezone import localtime, now
@@ -12,7 +13,7 @@ from django.utils.translation import ngettext
 from planning.models import Office
 from socle.droits import titulaires
 from socle.langues import plus_tard
-from socle.models import Instance, Notification
+from socle.models import Instance, Lieu, Notification
 
 from .models import Orgue, Reservation
 
@@ -22,8 +23,16 @@ def marges(instance):
 
 
 def verrouiller(**filtre):
-    """Une seule décision à la fois pour ces orgues : deux personnes ne peuvent pas obtenir le même créneau."""
-    list(Orgue.objects.select_for_update(of=["self"]).filter(**filtre).order_by("pk"))
+    """Une seule décision à la fois pour ces orgues, et ceux des lieux qui les occupent : deux personnes ne peuvent pas obtenir le même créneau."""
+    vises = Orgue.objects.filter(**filtre)
+    lies = Orgue.objects.filter(lieu__occupe_aussi__in=vises.values("lieu"))
+    list(Orgue.objects.select_for_update(of=["self"]).filter(Q(pk__in=vises.values("pk")) | Q(pk__in=lies.values("pk"))).order_by("pk"))
+
+
+def prises(orgues, occupants):
+    """Filtre des réservations qui prennent ces orgues : les leurs, et celles des orgues d'un autre lieu qui occupe le leur."""
+    ailleurs = {lieu for o in orgues for lieu in occupants[o.lieu_id] - {o.lieu_id}}
+    return Q(orgue__in=orgues) | Q(orgue__lieu__in=ailleurs)
 
 
 def chercher_genes(reservations, instance):
@@ -32,17 +41,21 @@ def chercher_genes(reservations, instance):
         return
     avant, apres = marges(instance)
     debut, fin = min(r.debut for r in reservations), max(r.fin for r in reservations)
-    offices = Office.objects.filter(
-        annule=False, lieu__in={r.orgue.lieu_id for r in reservations}, debut__lt=fin + avant, fin__gt=debut - apres
-    )
+    occupants, orgues = Lieu.occupants(), {r.orgue for r in reservations}
+    lieux = set().union(*(occupants[o.lieu_id] for o in orgues))
+    offices = Office.objects.filter(annule=False, lieu__in=lieux, debut__lt=fin + avant, fin__gt=debut - apres)
     offices = list(offices.select_related("type"))
-    autres = Reservation.objects.filter(acceptee=True, orgue__in={r.orgue_id for r in reservations}, debut__lt=fin, fin__gt=debut)
+    autres = Reservation.objects.filter(prises(orgues, occupants), acceptee=True, debut__lt=fin, fin__gt=debut)
     autres = list(autres.select_related("personne", "exterieur", "orgue__lieu"))
     for r in reservations:
-        r.offices = [
-            o for o in offices if o.lieu_id == r.orgue.lieu_id and o.debut - avant < r.fin and o.fin + apres > r.debut
+        siens = occupants[r.orgue.lieu_id]
+        r.offices = [o for o in offices if o.lieu_id in siens and o.debut - avant < r.fin and o.fin + apres > r.debut]
+        ailleurs = siens - {r.orgue.lieu_id}  # deux orgues du même lieu ne se gênent pas
+        r.autres = [
+            x
+            for x in autres
+            if (x.orgue_id == r.orgue_id or x.orgue.lieu_id in ailleurs) and x.pk != r.pk and x.debut < r.fin and x.fin > r.debut
         ]
-        r.autres = [x for x in autres if x.orgue_id == r.orgue_id and x.pk != r.pk and x.debut < r.fin and x.fin > r.debut]
 
 
 def vaguement(genes, reservation):
@@ -80,7 +93,8 @@ def controler_offices(request, offices):
         return []
     instance = Instance.objects.get()
     avant, apres = marges(instance)
-    lieux = {o.lieu_id for o in offices}
+    pris = {o.lieu_id for o in offices}
+    lieux = {lieu for lieu, occupants in Lieu.occupants().items() if occupants & pris}
     verrouiller(lieu__in=lieux)
     reservations = list(
         Reservation.objects.filter(

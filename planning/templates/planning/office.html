@@ -20,6 +20,7 @@
 {% if office.est_passe %}{% confirmer "modifier_passe" _("Vous modifiez quelque chose de passé : l'action sera enregistrée.") as passe %}{% endif %}
 {% if office.annule %}<p class="message error">{% translate "Cet office est annulé." %} {{ office.motif_annulation }}</p>{% endif %}
 {% if office.est_passe and perms.planning.modifier_office %}<p class="message">{% translate "Office passé : il ne se supprime plus. Ce que vous corrigez est inscrit au journal." %}</p>{% endif %}
+{% if lieu_pris %}<p class="message warning">{{ lieu_pris }}</p>{% endif %}
 {% if not office.publie %}<p class="message">{% translate "Brouillon : pas encore visible de tous." %}</p>{% endif %}
 <div class="tableau"><div class="col">
 {# Chaque formulaire marche sans JavaScript ; HTMX évite seulement de recharger le reste de la page. #}

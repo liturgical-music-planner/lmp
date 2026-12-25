@@ -29,7 +29,7 @@ from .fuseau import valides as fuseaux
 from .langues import langue_de, langue_instance
 from .feuille import VARIABLES, VARIABLES_COUVERTURE, couverture_origine, entete_origine
 from .feuille import variables_inconnues as entete_inconnues
-from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Niveau, Notification, ReglageEmail, Semaine, Utilisateur, VersionPubliee
+from .models import LIMITES, PALETTE, ImageMediatheque, Instance, Lieu, Niveau, Notification, ReglageEmail, Semaine, Utilisateur, VersionPubliee
 
 
 class NomsUrl:
@@ -57,6 +57,20 @@ class Pastilles(forms.CheckboxSelectMultiple):
     """Choix multiples en boutons ronds sur une ligne."""
 
     template_name = "socle/pastilles.html"
+
+
+class LieuForm(forms.ModelForm):
+    class Meta:
+        model = Lieu
+        fields = ["nom", "adresse", "occupe_aussi"]
+        widgets = {"occupe_aussi": Pastilles}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        autres = Lieu.objects.exclude(pk=self.instance.pk)
+        self.fields["occupe_aussi"].queryset = autres
+        if not autres:
+            del self.fields["occupe_aussi"]
 
 
 class ListeLangues(forms.CheckboxSelectMultiple):

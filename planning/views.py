@@ -33,7 +33,7 @@ from socle.models import LIMITES, PALETTE, Instance, Journal, Notification, Util
 from socle.lot import bilan, coches, confirmer, refuser
 from socle.views import depart_exterieur, droit, envoyer_lien, formulaire, ranger, retenir, retour_fiche, supprimer
 
-from . import aelf, calendrier_aelf
+from . import aelf, calendrier_aelf, lieux
 from .acces import creer, trouver
 from .avis import affecter_en_silence, avertir, avis_absence, avertir_responsables, avertir_valideurs
 from .charge import debut_semaine, depassements, par_personne
@@ -300,6 +300,7 @@ def office(request, pk):
         "liturgie": possibles.get(objet.celebration, possibles[""]),
         "choix": possibles.items() if choisir else None,
         "complements": complements(request, objet),
+        "lieu_pris": lieux.decrire([objet], request.user) if request.user.has_perm("planning.modifier_office") else "",
     }
     return render(request, "planning/office.html", contexte)
 
@@ -606,8 +607,8 @@ def office_creer(request):
 def office_apercu(request):
     """Résumé en clair de la série, avant de la créer : rien n'est enregistré."""
     form = OfficeCreationForm(request.POST)
-    form.is_valid()
-    return render(request, "planning/_repetition_resume.html", {"form": form})
+    lieu_pris = lieux.decrire(form.offices, request.user) if form.is_valid() else ""
+    return render(request, "planning/_repetition_resume.html", {"form": form, "lieu_pris": lieu_pris})
 
 
 @droit("planning.modifier_office")

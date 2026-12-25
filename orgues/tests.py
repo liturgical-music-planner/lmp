@@ -584,6 +584,66 @@ class OccupationTests(OrguesBase):
         self.assertEqual((i.orgue_direct, i.orgue_conflits, i.orgue_avant, i.orgue_apres), (False, "bloquer", 30, 5))
 
 
+class LieuxLiesTests(OrguesBase):
+    """Un événement dans l'église occupe aussi la crypte, pas l'inverse."""
+
+    def setUp(self):
+        super().setUp()
+        self.crypte = Lieu.objects.create(nom="Crypte")
+        self.lieu.occupe_aussi.add(self.crypte)
+        self.positif = Orgue.objects.create(nom="Positif", lieu=self.crypte)
+
+    def test_office(self):
+        self.office(titre="Messe du secret")
+        self.assertIsNone(self.reserver(self.ana, "10:30", "11:30", orgue=self.positif.pk))
+        self.assertContains(self.page, "(occupé)")
+        self.assertNotContains(self.page, "Messe du secret")
+        self.office("17:00", lieu=self.crypte.pk)
+        self.assertTrue(self.reserver(self.ana, "17:00", "18:00"))
+        self.assertIsNone(self.reserver(self.ana, "17:00", "18:00", orgue=self.positif.pk))
+
+    def test_reservation(self):
+        self.assertTrue(self.reserver(self.ana))
+        self.assertIsNone(self.reserver(self.bob, orgue=self.positif.pk))
+        self.assertContains(self.page, "14:00 – 15:00 (réservé)")
+        self.assertTrue(self.reserver(self.bob, "16:00", "17:00", orgue=self.positif.pk))
+        self.assertTrue(self.reserver(self.ana, "16:00", "17:00"))
+        choeur = Orgue.objects.create(nom="Orgue de chœur", lieu=self.lieu)
+        self.assertTrue(self.reserver(self.bob, orgue=choeur.pk))  # deux orgues d'un même lieu ne se gênent pas
+
+    def test_semaine(self):
+        self.office()
+        self.reserver(self.ana)
+        self.entrer(self.bob)
+        lignes = lambda orgue: [x for _j, a, b in self.lire("orgues", date=JOUR, organ=orgue.pk).context["jours"] for x in a + b]  # noqa: E731
+        self.assertEqual((len(lignes(self.positif)), len(lignes(self.orgue))), (2, 2))
+        self.reserver(self.bob, "16:00", "17:00", orgue=self.positif.pk)
+        self.assertEqual((len(lignes(self.positif)), len(lignes(self.orgue))), (3, 2))
+        self.assertContains(self.lire("orgues", date=JOUR, organ=self.positif.pk), '<small class="doux">Église</small>')
+
+    def test_nouvel_office_gene_une_reservation_du_lieu_lie(self):
+        r = self.reserver(self.ana, "10:30", "11:30", orgue=self.positif.pk)
+        self.office()
+        self.assertContains(self.page, "la réservation est en conflit")
+        self.assertIn("en conflit avec un office", self.avis(self.ana)[0])
+        self.entrer(self.gestion)
+        self.assertEqual(self.lire("orgues_demandes").context["conflits"], [r])
+        Office.objects.all().delete()
+        self.regler(orgue_conflits="bloquer")
+        self.assertEqual(self.office(), [])
+
+    def test_formulaire_public_sans_detail(self):
+        self.regler(orgue_public=True)
+        jour = (localdate() + timedelta(days=30)).isoformat()
+        self.office("14:30", jour=jour, titre="Messe du secret")
+        usage = Usage.objects.get_or_create(nom="Mariage", defaults={"ordre": 1})[0]
+        donnees = {"orgue": self.positif.pk, "date": jour, "de": "14:00", "a": "17:00", "accord": "on", "pour": usage.pk}
+        page = Client().post(reverse("demander_orgue"), donnees | {"groupe": "Paroisse", "email": "jean@exemple.org", "contact": "0600000000"})
+        self.assertContains(page, "déjà pris")
+        self.assertNotContains(page, "Messe du secret")
+        self.assertFalse(Reservation.objects.exists())
+
+
 class SuiviTests(OrguesBase):
     def test_signalement(self):
         self.entrer(self.ana)

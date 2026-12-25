@@ -7,8 +7,8 @@ from django.utils.timezone import localtime, now
 from orgues import views
 from orgues.forms import ReservationForm
 from orgues.models import Orgue, Reservation
-from orgues.occupation import chercher_genes, decrire_genes
-from socle.models import Instance
+from orgues.occupation import chercher_genes, decrire_genes, prises
+from socle.models import Instance, Lieu
 
 from .chants import ID
 from .formulaires import actuel, soumettre
@@ -49,14 +49,14 @@ def lister_orgues(compte):
 
 @outil(
     "Lister les réservations d'orgue",
-    "Créneaux entre deux dates comprises (92 jours au plus), demandes en attente visibles par le compte comprises. Les offices célébrés dans le lieu occupent aussi l'orgue : voir lister_offices.",
+    "Créneaux entre deux dates comprises (92 jours au plus), demandes en attente visibles par le compte comprises. Avec « orgue », y compris celles d'un autre lieu qui occupe le sien. Les offices célébrés dans le lieu, ou dans un lieu qui l'occupe (« occupe_aussi » de reperes_planning), occupent aussi l'orgue : voir lister_offices.",
     droit=VOIR, parametres={"debut": JOUR, "fin": JOUR, "orgue": ID}, requis=["debut", "fin"],
 )
 def lister_reservations(compte, debut, fin, orgue=None):
     debut, fin = periode(debut, fin)
     liste = Reservation.objects.filter(refusee=False, debut__date__gte=debut, debut__date__lte=fin).select_related(*views.COMPLETES)
     if orgue:
-        liste = liste.filter(orgue=orgue)
+        liste = liste.filter(prises(Orgue.objects.filter(pk=orgue), Lieu.occupants()))
     if not views.gere(compte):
         liste = liste.filter(Q(acceptee=True) | Q(personne=compte))
     return {"reservations": [_decrire(r, compte) for r in liste]}

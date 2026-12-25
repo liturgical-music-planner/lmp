@@ -10,7 +10,6 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import ProtectedError, Q, QuerySet
-from django.forms import modelform_factory
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 from django.urls import reverse, reverse_lazy
@@ -28,7 +27,7 @@ from .annuaire import fiches as annuaire_fiches, rechercher, sans
 from .droits import catalogue, code, dernier_administrateur, ecarts, journaliser, par_categorie, peut_gerer
 from .emails import MODELES, apercu, composer, envoyer_compte, envoyer_message, exemple, mail_configure
 from . import debit, depart, donnees, export, versions
-from .forms import DESCRIPTIONS, MOTS_CLES, RUBRIQUES, DroitsForm, EmailsForm, ImageForm, ModeleForm, NomPrenomForm, OubliForm, ProfilForm, ServeurEmailForm, UtilisateurForm, effacer_logo
+from .forms import DESCRIPTIONS, MOTS_CLES, RUBRIQUES, DroitsForm, EmailsForm, ImageForm, LieuForm, ModeleForm, NomPrenomForm, OubliForm, ProfilForm, ServeurEmailForm, UtilisateurForm, effacer_logo
 from .liens import chemin_acces, generateur
 from .langues import langue_de, plus_tard
 from .models import ImageMediatheque, Instance, Journal, Lieu, ReglageEmail, SecondFacteur, Utilisateur, trier
@@ -774,13 +773,13 @@ def _image_publique(fichier):
 
 @droit("socle.gerer_lieux")
 def lieux(request):
-    return render(request, "socle/lieux.html", {"lieux": Lieu.objects.all()})
+    return render(request, "socle/lieux.html", {"lieux": Lieu.objects.all().prefetch_related("occupe_aussi")})
 
 
 @droit("socle.gerer_lieux")
 def lieu_editer(request, pk=None):
     lieu = get_object_or_404(Lieu, pk=pk) if pk else None
-    form = modelform_factory(Lieu, fields=["nom", "adresse"])(request.POST or None, instance=lieu)
+    form = LieuForm(request.POST or None, instance=lieu)
     if form.is_valid():
         form.save()
         return redirect("lieux")

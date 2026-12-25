@@ -97,4 +97,7 @@ class PlanningConfig(AppConfig):
 
         from socle.models import Utilisateur
 
+        from . import complements, lieux
+
+        complements.CHANGEMENTS.append(lieux.avertir)
         m2m_changed.connect(groupes_modifies, sender=Utilisateur.groups.through, dispatch_uid="fonctions_des_modeles")

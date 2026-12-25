@@ -2,3 +2,4 @@
 {% if form.saints %}<p>{% translate "Jours saints : pas d'office créé, sauf ceux cochés." %}</p><div class="choix">{% for jour, nom, coche in form.saints %}<label class="pilule"><input type="checkbox" name="saints" value="{{ jour|date:'Y-m-d' }}"{% if coche %} checked{% endif %}>{{ nom }} {{ jour|date:"SHORT_DATE_FORMAT" }}</label>{% endfor %}</div>{% endif %}
 {% if form.errors %}<p class="doux">{% for erreurs in form.errors.values %}{{ erreurs|join:" " }} {% endfor %}</p>
 {% else %}{% with n=form.offices|length %}<p><strong>{% blocktranslate count n=n %}{{ n }} office sera créé.{% plural %}{{ n }} offices seront créés.{% endblocktranslate %}</strong>{% if n > 1 %}{% with moments=form.restreints %}{% if moments %} {% translate "Moments prévus seulement certains jours :" %} {{ moments|join:" ; " }}.{% endif %}{% endwith %}{% endif %}</p>{% endwith %}{% endif %}{% endif %}
+{% if lieu_pris %}<p class="message warning">{{ lieu_pris }}</p>{% endif %}
