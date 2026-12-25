@@ -2,6 +2,10 @@
 
 ## 0.2.0
 
+Écran des rôles : attribution sur une période, en grille ou par personne, avec alertes ; « Prévenir » envoie un seul récapitulatif par personne.
+
+Préparer les programmes : un écran pour les réunions (un office, liste ou tableau), aides au choix, messe entière, notes de réunion et publication groupée.
+
 **Rupture :** seul le domaine de `URL_PUBLIQUE` est accepté. `localhost`, l'adresse IP ou un autre nom donnent une erreur 400, sauf si `URL_PUBLIQUE` les désigne. Un proxy personnel doit transmettre ce domaine dans l'en-tête `Host` ; avec le proxy fourni, `DOMAINE` doit lui correspondre.
 
 **Rupture : tâches planifiées à modifier.** Les commandes de gestion et leurs options changent de nom, et les anciens noms ne fonctionnent plus. Corriger la crontab du serveur et les scripts :
