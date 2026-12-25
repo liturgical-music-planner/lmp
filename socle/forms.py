@@ -433,7 +433,7 @@ class RepertoireForm(forms.ModelForm):
 
     class Meta:
         model = Instance
-        fields = ["taille_pdf", "partitions_protegees", "feuille_chants", "feuille_paroles", "prevenir_brouillon", "entete_programme", "couverture_recueil"]
+        fields = ["taille_pdf", "partitions_protegees", "feuille_chants", "feuille_paroles", "prevenir_brouillon", "chante_recemment_semaines", "bien_connu_fois", "entete_programme", "couverture_recueil"]
         widgets = {"entete_programme": forms.Textarea(attrs={"rows": 9}), "couverture_recueil": forms.Textarea(attrs={"rows": 18})}
         help_texts = {
             "entete_programme": gettext_lazy(

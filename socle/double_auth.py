@@ -297,11 +297,14 @@ def memoriser(reponse, compte, sf):
 # Avertissements et sessions
 
 
-def avertir(compte, evenement, sujet=None):
-    """Prévient la personne par e-mail, une fois la transaction validée. Ni code ni secret ; un échec d'envoi ne bloque rien."""
+def avertir(compte, evenement, sujet=None, adresse=""):
+    """Prévient la personne par e-mail, une fois la transaction validée. Ni code ni secret ; un échec d'envoi ne bloque rien.
+
+    `adresse` : au lieu de celle du compte (l'ancienne, quand elle vient de changer).
+    """
     if not mail_configure():
         return
-    adresse, langue = compte.email, langue_de(compte)
+    adresse, langue = adresse or compte.email, langue_de(compte)
 
     def envoyer():
         try:
@@ -309,7 +312,7 @@ def avertir(compte, evenement, sujet=None):
                 corps = _("Bonjour,\n\n%s\n\nSi ce n'est pas vous, changez de mot de passe sans attendre et prévenez un responsable.") % evenement
                 envoyer_compte("avertissement", adresse, str(sujet or _("Changement de votre double authentification")), corps)
         except OSError:  # comprend les erreurs SMTP
-            logging.getLogger(__name__).error("Avertissement de double authentification non envoyé (compte %s)", compte.pk)
+            logging.getLogger(__name__).error("Avertissement de sécurité non envoyé (compte %s)", compte.pk)
 
     transaction.on_commit(envoyer)
 

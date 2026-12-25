@@ -23,7 +23,7 @@ from django.utils.translation import override
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from .double_auth import ChangementForm, ChoixForm
+from .double_auth import ChangementForm, ChoixForm, avertir
 from .annuaire import fiches as annuaire_fiches, rechercher, sans
 from .droits import catalogue, code, dernier_administrateur, ecarts, journaliser, par_categorie, peut_gerer
 from .emails import MODELES, apercu, composer, envoyer_compte, envoyer_message, exemple, mail_configure
@@ -292,6 +292,11 @@ def utilisateur_modifier(request, pk):
         form.save()
         if "email" in form.changed_data:
             journaliser(request.user, gettext_lazy("Email modifié"), cible, f"{form.initial['email']} → {cible.email}", niveau=Journal.Niveau.WARNING)
+            if not request.user.is_superuser or cible == request.user:  # un administrateur qui change l'adresse d'autrui : pas d'avis
+                avertir(
+                    cible, gettext_lazy("L'adresse e-mail de votre compte a été modifiée."),
+                    gettext_lazy("Changement de l'adresse e-mail de votre compte"), adresse=form.initial["email"],
+                )
         messages.success(request, _("Modifications enregistrées."))
         return redirect("utilisateurs")
     return formulaire(request, form, _("Modifier un utilisateur"), "utilisateurs")

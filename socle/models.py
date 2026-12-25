@@ -330,6 +330,16 @@ class Instance(models.Model):
         _("langue des offices"), max_length=10, default="FR",
         help_text=_("Donnée à chaque nouvel office quand la case ci-dessus est décochée."),
     )
+    chante_recemment_semaines = models.PositiveSmallIntegerField(
+        _("« chanté récemment » : depuis moins de (semaines)"), default=8,
+        validators=[MinValueValidator(1), MaxValueValidator(104)],
+        help_text=_("À la composition d'un programme, un chant chanté dans les semaines qui précèdent l'office descend dans la liste."),
+    )
+    bien_connu_fois = models.PositiveSmallIntegerField(
+        _("« bien connu » : à partir de (fois chanté)"), default=5,
+        validators=[MinValueValidator(1), MaxValueValidator(1000)],
+        help_text=_("À la composition d'un programme, un chant bien connu remonte dans la liste."),
+    )
     zone_aelf = models.CharField(
         _("zone du calendrier AELF"), max_length=10, choices=ZoneAelf.choices, default=ZoneAelf.FRANCE,
         help_text=_("Pays dont AELF suit le calendrier, pour les lectures des offices et le calendrier liturgique."),

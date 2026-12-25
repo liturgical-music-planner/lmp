@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 
 from django.conf import settings
 from django.core import mail
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.shortcuts import get_object_or_404
@@ -1773,7 +1774,7 @@ class LivretTests(LivretBase):
     def test_reglages_de_la_garde(self):
         self.composer((self.entree, self.ave, "", ""), publier="1")
         self.entrer(self.compte("t@exemple.org", "regler_repertoire"))
-        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", garde=["lieu"])
+        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", chante_recemment_semaines=8, bien_connu_fois=5, garde=["lieu"])
         instance = Instance.objects.get()
         self.assertEqual((instance.taille_pdf, "lieu" in instance.garde_sans, "auteurs" in instance.garde_sans), (50, False, True))
         self.assertEqual(instance.feuille_chants, "a4")
@@ -2135,11 +2136,11 @@ class EnteteEtPeriodeTests(ProgrammeBase):
         for attendu in ("Équipe // Paroisse Test", "Programme des chants", "Messe"):
             self.assertIn(attendu, page)
         self.entrer(self.compte("t@exemple.org", "regler_repertoire"))
-        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", entete_programme="{inconnue}")
+        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", chante_recemment_semaines=8, bien_connu_fois=5, entete_programme="{inconnue}")
         self.assertEqual(Instance.objects.get().entete_programme, "")
-        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", couverture_recueil="{celebration}")
+        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", chante_recemment_semaines=8, bien_connu_fois=5, couverture_recueil="{celebration}")
         self.assertEqual(Instance.objects.get().couverture_recueil, "")
-        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", entete_programme="Chants de {equipe}\r\nAu {lieu}\r\n{titre}")
+        self.envoyer("reglages_repertoire", taille_pdf=50, feuille_chants="a4", chante_recemment_semaines=8, bien_connu_fois=5, entete_programme="Chants de {equipe}\r\nAu {lieu}\r\n{titre}")
         self.assertTrue(Instance.objects.get().entete_programme)
         self.entrer(self.maitre)
         for mode in ("cover", "sheet"):
@@ -2335,6 +2336,18 @@ class MakerTests(ProgrammeBase):
         self.assertContains(page, "Chanté 5 fois, la dernière le")
         self.ave.temps.add(*temps_du_jour(self.office))  # moment et temps passent d'abord
         self.assertEqual(chants(maker=1).context["chants"][0], self.ave)
+
+    def test_seuils_reglables(self):
+        Programme.objects.create(office=self.creer_office(-70), publie=True).ligne_set.create(ordre=0, chant=self.ave)
+        aides = lambda: [(c.recent, c.connu) for c in Chant.objects.filter(pk=self.ave.pk).avec_usage().proposes(None, [], jour_liturgique(self.office)).pour_reunion(self.office)]  # noqa: E731
+        self.assertEqual(aides(), [(False, False)])
+        Instance.objects.update(chante_recemment_semaines=20, bien_connu_fois=1)
+        self.assertEqual(aides(), [(True, True)])
+        reglage = Instance.objects.get()
+        reglage.chante_recemment_semaines, reglage.bien_connu_fois = 0, 0
+        with self.assertRaises(ValidationError) as refus:
+            reglage.full_clean()
+        self.assertLessEqual({"chante_recemment_semaines", "bien_connu_fois"}, set(refus.exception.message_dict))
 
     def test_notes_de_reunion_reservees_a_qui_compose(self):
         noter = lambda: self.client.post(reverse("maker_office", args=[self.office.pk]), {"meeting": " Orgue en panne "})  # noqa: E731

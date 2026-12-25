@@ -1737,6 +1737,29 @@ class DoubleAuthTests(Base):
         soi.refresh_from_db()
         self.assertEqual(soi.email, "zoe@exemple.org")
 
+    @avec_mail()
+    def test_avis_a_l_ancienne_adresse(self):
+        ana = self.compte("ana@exemple.org")
+        champs = {"prenom": "Ana", "nom": "Test", "couleur": "#0f4c5c"}
+        admin = self.compte("chef@exemple.org")
+        Utilisateur.objects.filter(pk=admin.pk).update(is_superuser=True)
+
+        def changer(qui, cible, email):
+            mail.outbox.clear()
+            self.client.force_login(Utilisateur.objects.get(pk=qui.pk))
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(reverse("utilisateur_modifier", args=[cible.pk]), champs | {"email": email})
+            self.assertEqual(Utilisateur.objects.get(pk=cible.pk).email, email)
+            return [m.to for m in mail.outbox]
+
+        gestion = self.compte("bob@exemple.org", "modifier_utilisateur")
+        self.assertEqual(changer(gestion, ana, "ana2@exemple.org"), [["ana@exemple.org"]])
+        self.assertNotIn("ana2@", mail.outbox[0].body)
+        self.assertEqual(changer(admin, ana, "ana3@exemple.org"), [])
+        self.assertEqual(changer(admin, admin, "chef2@exemple.org"), [["chef@exemple.org"]])
+        with patch("socle.double_auth.envoyer_compte", side_effect=OSError):
+            self.assertEqual(changer(gestion, ana, "ana4@exemple.org"), [])
+
     def test_kit_sans_rappel_d_obligation(self):
         compte = self.compte("ana@exemple.org")
         Instance.objects.update(double_auth="tous")

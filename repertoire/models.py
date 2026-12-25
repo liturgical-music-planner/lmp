@@ -103,10 +103,6 @@ class Temps(Ordonnee):
         return self.nom
 
 
-RECENT = timedelta(weeks=8)  # avant l'office préparé
-BIEN_CONNU = 5  # fois chanté
-
-
 class ChantQuerySet(models.QuerySet):
     def visibles(self, utilisateur):
         """Tout le répertoire, ou seulement les chants des programmes publiés où la personne est attendue."""
@@ -159,7 +155,9 @@ class ChantQuerySet(models.QuerySet):
     def pour_reunion(self, office):
         """Après `avec_usage` et `proposes`, dont l'ordre reste premier : ensuite, un chant chanté récemment descend, un chant bien connu remonte."""
         vrai = lambda **condition: models.Case(models.When(**condition, then=True), default=False, output_field=models.BooleanField())  # noqa: E731
-        return self.annotate(recent=vrai(derniere__gte=office.debut - RECENT), connu=vrai(fois__gte=BIEN_CONNU)).order_by(
+        reglages = Instance.objects.get()
+        depuis = office.debut - timedelta(weeks=reglages.chante_recemment_semaines)
+        return self.annotate(recent=vrai(derniere__gte=depuis), connu=vrai(fois__gte=reglages.bien_connu_fois)).order_by(
             "-du_moment", "-du_jour", "-du_temps", "recent", "-connu", Lower("titre"), "pk"
         )
 
