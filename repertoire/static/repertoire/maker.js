@@ -1,23 +1,47 @@
-// « Préparer les programmes » : la ligne visée reçoit le chant cliqué dans le volet ; un brouillon s'enregistre à chaque choix.
+// « Préparer les programmes » : la ligne visée reçoit le chant cliqué dans la recherche ; un brouillon s'enregistre à chaque choix.
 {
 const form = document.getElementById("maker-form"), liste = form.querySelector("[data-lignes]"), volet = document.querySelector(".maker-volet");
 const champ = volet.querySelector("[type=search]"), moment = volet.querySelector("[name=moment]");
+const voisins = JSON.parse(document.getElementById("maker-voisins").textContent);
 let cible, rang = 0;
+const lire = li => { // nom du moment, tel que le programme l'enregistre ("" sans moment), et tel qu'il s'affiche
+  const choix = li.querySelector("[name=moment]"), libre = choix.value === "custom" && li.querySelector("[name=custom]").value;
+  const nom = choix.value === "custom" ? libre : choix.value && choix.selectedOptions[0].text;
+  return { nom, titre: nom || choix.selectedOptions[0].text, pk: choix.value === "custom" ? "" : choix.value };
+};
+// Chants de l'office précédent et du suivant au même moment.
+const rappeler = (zone, nom) => zone.querySelectorAll("[data-voisin]").forEach(e => { e.textContent = voisins[e.dataset.voisin][nom] || e.dataset.vide || ""; });
+const habiller = li => {
+  const { nom, titre } = lire(li);
+  li.querySelector("[data-nom]").textContent = titre;
+  li.querySelector("[data-texte]").textContent = li.querySelector("[name=text]").value;
+  rappeler(li, nom);
+};
 const viser = li => {
   if (!li || li === cible) return;
   cible?.classList.remove("maker-cible");
+  cible?.querySelector("[data-cibler]").removeAttribute("aria-current");
   cible = li;
   rang = [...liste.children].indexOf(li);
   li.classList.add("maker-cible");
-  const choix = li.querySelector("[name=moment]"), libre = choix.value === "custom";
-  moment.value = libre ? "" : choix.value;
-  volet.querySelector("[data-cible]").textContent = `${rang + 1}. ${libre ? li.querySelector("[name=custom]").value : choix.selectedOptions[0].text}`;
+  li.querySelector("[data-cibler]").setAttribute("aria-current", "true");
+  const { nom, titre, pk } = lire(li);
+  moment.value = pk;
+  volet.querySelector("[data-cible]").textContent = titre;
+  // « Psaume : Ps 28 » dans les lectures du jour : la référence se lit à côté du titre.
+  const lecture = nom && document.querySelector(".maker-references .references")?.innerText.split("\n").find(l => l.startsWith(`${nom} :`));
+  volet.querySelector("[data-reference]").textContent = lecture ? lecture.slice(nom.length + 2).trim() : "";
+  rappeler(volet, nom);
   champ.value = "";
   window.htmx?.trigger(champ, "maker");
 };
 ["click", "focusin"].forEach(t => liste.addEventListener(t, e => { if (!e.target.closest("[data-bouger]")) viser(e.target.closest("li")); }));
 liste.addEventListener("click", e => { if (e.target.closest("[data-cibler]")) champ.focus(); });
-liste.addEventListener("change", e => { if (e.target.name === "moment" && cible?.contains(e.target)) { cible = null; viser(e.target.closest("li")); } });
+liste.addEventListener("change", e => {
+  const li = e.target.closest("li");
+  habiller(li);
+  if (["moment", "custom"].includes(e.target.name) && li === cible) { cible = null; viser(li); }
+});
 volet.addEventListener("click", e => {
   const bouton = e.target.closest("[data-poser]");
   if (!bouton || !cible) return;
@@ -42,7 +66,9 @@ const noter = () => {
   htmx.trigger(form, "maker");
 };
 form.addEventListener("change", noter);
-new MutationObserver(() => { // chant posé, ligne ajoutée, retirée ou déplacée
+new MutationObserver(faits => { // chant posé, ligne ajoutée, retirée ou déplacée
+  if (faits.every(x => x.target.closest("[data-nom], [data-texte], [data-voisin]"))) return; // écrits par `habiller` : rien à enregistrer
+  [...liste.children].forEach(habiller);
   if (!liste.contains(cible)) { cible = null; viser(liste.children[Math.min(rang, liste.children.length - 1)]); }
   noter();
 }).observe(liste, { childList: true, subtree: true });
@@ -67,12 +93,29 @@ formNote.addEventListener("htmx:afterRequest", e => {
   noteSue = noteEnvoyee;
   partir();
 });
-// Écran étroit : les panneaux sont au-dessus du programme, donc repliés.
-if (matchMedia("(max-width: 109.99rem)").matches) document.querySelectorAll(".maker-cote details").forEach(d => { d.open = false; });
 document.addEventListener("click", e => {
   const lien = e.target.closest("a[href]");
-  if (lien && !lien.closest("[hx-boost]") && (attente || noteSale())) { e.preventDefault(); ensuite = lien.href; }
+  if (lien && lien.target !== "_blank" && !lien.closest("[hx-boost]") && (attente || noteSale())) { e.preventDefault(); ensuite = lien.href; }
 }, true);
 window.addEventListener("beforeunload", e => { if (sale || noteSale()) e.preventDefault(); });
+
+// D'un office à l'autre : même position dans la page et dans la liste, mêmes blocs repliés.
+const cle = document.querySelector(".maker-avec-liste") ? "maker-liste" : "maker-composer";
+const panneau = () => document.querySelector(".maker-liste");
+const plis = () => [...document.querySelectorAll("main details[id^=maker-]")];
+window.addEventListener("pagehide", () => {
+  const etat = { page: scrollY, liste: panneau()?.scrollTop, plis: Object.fromEntries(plis().map(d => [d.id, d.open])) };
+  try { sessionStorage.setItem(cle, JSON.stringify(etat)); } catch { /* stockage refusé : la page s'ouvre en haut */ }
+});
+[...liste.children].forEach(habiller);
 viser([...liste.children].find(li => !li.querySelector("[name=song]").value && !li.querySelector("[name=text]").value) ?? liste.firstElementChild);
+let etat;
+try { etat = document.referrer && new URL(document.referrer).pathname.startsWith(location.pathname.replace(/\d+\/$/, "")) && JSON.parse(sessionStorage.getItem(cle)); } catch { /* rien à reprendre */ }
+if (etat) {
+  plis().forEach(d => { if (d.id in etat.plis) d.open = etat.plis[d.id]; });
+  if (panneau()) panneau().scrollTop = etat.liste;
+  scrollTo(0, etat.page);
+}
+const ici = panneau()?.querySelector("[aria-current]"), cadre = panneau()?.getBoundingClientRect(), place = ici?.getBoundingClientRect();
+if (place?.height && (place.top < cadre.top || place.bottom > cadre.bottom)) panneau().scrollTop += place.top - cadre.top - cadre.height / 3;
 }

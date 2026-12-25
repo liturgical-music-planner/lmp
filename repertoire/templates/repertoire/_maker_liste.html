@@ -1,3 +1,5 @@
-{% load i18n %}<nav class="carte maker-liste" aria-label="{% translate 'Liste des offices' %}"><ul>{% for o in offices %}
-<li><a href="{% url 'maker_office' o.pk %}?{{ demande }}"{% if o.pk == office.pk %} aria-current="page"{% endif %}>{{ o.debut|date:"D j M, H:i" }} · {{ o.type }} <span class="doux">{{ o.etat }}</span></a></li>{% endfor %}
-</ul></nav>
+{% load i18n %}<div class="carte maker-liste" id="grille">{% include "repertoire/_maker_aucun.html" %}
+<nav aria-label="{% translate 'Liste des offices' %}">{% regroup offices by semaine as semaines %}{% for s in semaines %}
+<details open id="maker-semaine-{{ s.grouper|date:'Y-m-d' }}"><summary>{% blocktranslate with jour=s.grouper|date:"j F" %}Semaine du {{ jour }}{% endblocktranslate %}</summary>
+<ul>{% for x in s.list %}<li><a href="{% url 'maker_office' x.pk %}?{{ demande }}"{% if x.pk == office.pk %} aria-current="page"{% endif %}><b>{{ x.debut|date:"D j F, H:i"|capfirst }}</b> <span class="doux">{{ x.type }}</span> <span{% if x.pk == office.pk %} class="maker-avancement"{% endif %}>{% include "repertoire/_maker_avancement.html" with o=x %}</span></a></li>
+{% endfor %}</ul></details>{% endfor %}</nav></div>

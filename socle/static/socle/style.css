@@ -913,39 +913,94 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
   .attribution td:not(:has(.p)) { display: none; }
 }
 
-.maker-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block-end: .9rem; }
+/* Préparer les programmes : les moments en colonne étroite, la recherche au centre ; en liste, les offices à gauche. */
+.maker-tete { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; padding-block: 1.1rem .9rem; }
+.maker-nav, .maker-vues { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.maker-nav h1::first-letter { text-transform: uppercase; }
+.maker-filtres { margin-block-end: .5rem; }
+.maker-entete { display: grid; gap: .9rem; margin-block-end: .9rem; }
+.maker-liturgie { --c: var(--k-blanc); display: flex; gap: .9rem; align-items: center; padding: .8rem 1.1rem; border: 1px solid var(--trait); border-inline-start: .9rem solid var(--c); border-radius: 1rem; background: color-mix(in oklab, var(--c) 9%, var(--carte)); }
+.maker-liturgie.blanc { --c: #c9a63d; }
+.maker-liturgie.violet { --c: var(--k-violet); }
+.maker-liturgie.rouge { --c: var(--k-rouge); }
+.maker-liturgie.rose { --c: var(--k-rose); }
+.maker-liturgie.vert { --c: var(--k-vert); }
+.maker-liturgie.noir { --c: light-dark(#111, #a9b5b3); }
+.maker-liturgie h2 { font-size: 1.25rem; }
+.maker-liturgie .signet { inline-size: 1.5rem; block-size: 2.4rem; }
+.maker-lectures-tete { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; justify-content: space-between; }
+.maker-references { margin-block-start: .3rem; }
+.maker-references .references p { columns: 2 13rem; }
+.maker-textes:popover-open { display: grid; gap: .9rem; align-content: start; inset: 0 0 0 auto; inline-size: min(42rem, 100vw); block-size: 100dvh; max-block-size: none; margin: 0; padding: 1.1rem; overflow-y: auto; border: 0; border-inline-start: 1px solid var(--trait); background: var(--page); color: var(--encre); box-shadow: 0 6px 24px #0003; }
+.maker-textes section.carte { margin-block-start: .8rem; }
 .maker { display: grid; gap: .9rem; align-items: start; }
-.maker > * { min-inline-size: 0; }
-.maker-form .saisie > li.maker-cible { background: var(--teinte); outline: 2px solid; outline-offset: -2px; border-radius: .5rem; }
-.maker-form .maker-plus { grid-column: 1 / -1; }
-.maker-form .maker-plus > :not(summary) { inline-size: 100%; margin-block-start: .45rem; }
+.maker-form { padding: .6rem; }
+.maker-form > :not(ol) { margin-inline: .5rem; }
+.maker-form > p + p { margin-block-start: .5rem; }
+#maker-etat { min-block-size: 1.45em; font-size: .875rem; }
+.maker-lignes { margin: 0; padding: 0; list-style: none; }
+.maker-lignes > li { padding: .1rem .5rem; border-radius: .6rem; }
+.maker-lignes > li.maker-cible { background: var(--teinte); }
+.maker-avec-liste .maker-lignes > li:not(.maker-cible) + li:not(.maker-cible) { border-block-start: 1px solid var(--trait); border-radius: 0; }
+.maker-moment { display: grid; grid-template-columns: 1fr auto; gap: .1rem .5rem; align-items: center; inline-size: 100%; min-block-size: var(--cible); padding: .3rem 0; border: 0; background: none; text-align: start; }
+.maker-chant { grid-column: 1 / -1; color: var(--doux); font-size: .875rem; }
+.maker-lignes > li:has([name=song]:not([value=""])) .maker-chant i:not(:empty)::before { content: "· "; }
+/* État d'une ligne, d'après ce qu'elle contient au moment même. */
+.maker-lignes > li:not(:has([name=song]:not([value=""]), [name=text]:not(:placeholder-shown))) .maker-chant { display: none; }
+.maker-moment .e { display: none; }
+.maker-lignes > li:has([name=song]:not([value=""]), [name=text]:not(:placeholder-shown)) .maker-fait,
+.maker-lignes > li.maker-cible:not(:has([name=song]:not([value=""]), [name=text]:not(:placeholder-shown))) .maker-encours,
+.maker-lignes > li:not(.maker-cible, :has([name=song]:not([value=""]), [name=text]:not(:placeholder-shown))) .maker-afaire { display: inline-block; }
+.maker-lignes > li:not(.maker-cible) .maker-plus { display: none; }
+.maker-plus { padding-block-end: .4rem; }
+.maker-plus > :not(summary) { margin-block-end: .45rem; }
+.maker-plus > .moment { display: grid; gap: .45rem; }
+.maker-plus > .moment:not(:has([value="custom"]:checked)) input { display: none; }
+.maker-plus > .gestes { display: flex; }
+.maker-voisins { display: flex; gap: 1rem; justify-content: space-between; font-size: .875rem; }
+.maker-voisins > :last-child { text-align: end; }
+.maker-seul .maker-lignes .maker-voisins, .maker-avec-liste .maker-volet .maker-voisins b { display: none; }
+.maker-lignes .maker-voisins { padding-block-end: .3rem; color: var(--doux); font-size: .8125rem; }
+.maker-lignes .maker-voisins > :first-child:has([data-voisin]:not(:empty))::before { content: "‹ " / ""; }
+.maker-lignes .maker-voisins > :last-child:has([data-voisin]:not(:empty))::after { content: " ›" / ""; }
 .maker-volet { display: grid; gap: .6rem; align-content: start; }
-.maker-volet .choisir { max-block-size: 50vh; overflow-y: auto; }
-@media (min-width: 62rem) {
-  .maker { grid-template-columns: minmax(0, 1fr) 20rem; }
-  .maker-volet { position: sticky; inset-block-start: .5rem; max-block-size: calc(100vh - 1rem); overflow-y: auto; }
-  .maker-volet .choisir { max-block-size: none; }
-}
-.maker-form .saisie > li { padding-inline: .5rem; }
-.maker-form .choisi button { flex: none; }
-@media (max-width: 61.99rem) { /* volet toujours ouvert : collé en bas, au-dessus de la barre du téléphone */
-  .maker-volet { position: sticky; inset-block-end: 4rem; max-block-size: 42dvh; overflow-y: auto; box-shadow: 0 0 1rem rgb(0 0 0 / .2); }
-  .maker-volet h2 { display: none; }
-  .maker-volet .choisir { max-block-size: none; }
-  .maker-form .saisie > li { scroll-margin-block-end: calc(42dvh + 5rem); }
-}
-.maker-jour { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block-end: .9rem; }
-.maker-cote { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .6rem; align-items: start; }
-.maker-cote > details { min-inline-size: 0; }
-.maker-cote > details[open] { max-block-size: 60vh; overflow-y: auto; }
-.maker-cote > .maker-lectures[open] { grid-column: 1 / -1; }
-.maker-cote h2 { font-size: 1rem; }
-.maker-cote h3 { margin-block: .7rem 0; font-size: .9375rem; }
+.maker-volet h2 { font-size: 1.25rem; }
+.maker-volet h2 small { font-size: 1rem; font-weight: 500; }
+.maker-volet .maker-voisins p > * { display: block; }
+.maker-volet [type=search] { min-block-size: 3.25rem; border: 2px solid var(--lien); font-size: 1.125rem; }
+.maker-choix { display: flex; gap: .5rem; align-items: center; }
+.maker-choix + .maker-choix { border-block-start: 1px solid var(--trait); padding-block-start: .25rem; }
+.maker-choix [data-poser] { position: relative; flex: 1; min-block-size: var(--cible); padding-inline-end: 6.5rem; border-color: transparent; background: none; }
+.maker-choix [data-poser] .b { position: absolute; inset: 50% .5rem auto auto; translate: 0 -50%; color: var(--sur-bouton); }
+.maker-cote { display: flex; flex-wrap: wrap; gap: .9rem; align-items: start; margin-block: .9rem; }
+.maker-cote > details { flex: 0 1 auto; padding-block: .3rem; }
+.maker-cote > details[open] { flex: 1 1 20rem; }
+.maker-cote h2, .maker-liste summary { display: inline; font-size: 1rem; }
 .maker-cote p { margin-block: .3rem; }
-.maker-cote ul { margin: 0; padding: 0; list-style: none; font-size: .9375rem; }
-.maker-cote :is(textarea, select) { inline-size: 100%; }
 .maker-cote .case { margin-block: .6rem; }
-.maker-cote section.carte { margin-block-start: .6rem; }
+.maker-liste { max-block-size: 30vh; overflow-y: auto; padding: .5rem; }
+.maker-liste summary { display: list-item; position: sticky; inset-block-start: -.5rem; padding-inline: .5rem; background: var(--carte); color: var(--encre); font-weight: 650; }
+.maker-liste a { display: grid; grid-template-columns: 1fr auto; gap: .1rem .5rem; align-items: center; min-block-size: var(--cible); padding: .4rem .5rem; border-radius: .5rem; }
+.maker-liste a b { grid-column: 1 / -1; }
+.maker-liste a:hover { background: var(--creux); }
+.maker-liste a[aria-current] { background: var(--teinte); box-shadow: inset .25rem 0 var(--lien); }
+.maker-liste li + li { border-block-start: 1px solid var(--trait); }
+@media (min-width: 62rem) {
+  .maker-entete { grid-template-columns: 1fr 1fr; }
+  .maker-seul { grid-template-columns: 18rem minmax(0, 1fr); }
+  .maker-avec-liste { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .maker-avec-liste .maker-liste { grid-column: 1 / -1; }
+  .maker-volet { position: sticky; inset-block-start: .5rem; max-block-size: calc(100vh - 1rem); overflow-y: auto; padding: 1.25rem; }
+}
+@media (min-width: 80rem) {
+  .maker-avec-liste { grid-template-columns: 15rem minmax(0, 1fr) minmax(0, 1.1fr); }
+  .maker-avec-liste .maker-liste { grid-column: auto; max-block-size: calc(100vh - 1rem); position: sticky; inset-block-start: .5rem; }
+}
+@media (max-width: 61.99rem) { /* recherche toujours visible : collée en bas, au-dessus de la barre du téléphone */
+  .maker-volet { position: sticky; inset-block-end: 4rem; max-block-size: 45dvh; overflow-y: auto; box-shadow: 0 0 1rem rgb(0 0 0 / .2); }
+  #maker-aide { display: none; }
+  .maker-lignes > li { scroll-margin-block-end: calc(45dvh + 5rem); }
+}
 .maker-tableau { overflow: auto; max-block-size: 80vh; }
 .maker-tableau table { border-collapse: separate; border-spacing: 0; }
 .maker-tableau :is(th, td) { min-inline-size: 10rem; padding: .4rem .6rem; border-block-end: 1px solid var(--trait); text-align: start; vertical-align: top; background: var(--carte); }
@@ -954,23 +1009,6 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .maker-tableau thead tr > :first-child { z-index: 2; }
 .maker-recap ul { padding: 0; list-style: none; }
 .maker-recap li { margin-block: .5rem; }
-@media (min-width: 62rem) { .maker-cote { grid-column: 1 / -1; } }
-@media (min-width: 110rem) {
-  .maker { grid-template-columns: 17rem minmax(0, 1fr) 20rem; }
-  .maker-cote { grid-column: auto; grid-template-columns: minmax(0, 1fr); }
-}
-/* Liste des offices : en haut ; à côté de la composition seulement sur un écran large, la ligne de saisie ayant besoin de place. */
-.maker-liste { grid-column: 1 / -1; max-block-size: 25vh; overflow-y: auto; }
-.maker-liste ul { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; padding: 0; list-style: none; }
-.maker-liste a { display: block; padding: .4rem .5rem; border-radius: .5rem; }
-.maker-liste a[aria-current] { background: var(--teinte); font-weight: 600; }
-.maker-liste span { display: block; }
-@media (min-width: 100rem) {
-  .maker.maker-avec-liste { grid-template-columns: 14rem minmax(0, 1fr) 20rem; }
-  .maker-avec-liste .maker-cote { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
-  .maker-liste { grid-column: auto; max-block-size: 80vh; }
-  .maker-liste ul { display: block; }
-}
 /* Règle « selon le jour » d'un moment ou d'un poste */
 .regle-jour { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; padding-block: .4rem; }
 .regle-moment summary { color: var(--doux); font-size: .875rem; cursor: pointer; }

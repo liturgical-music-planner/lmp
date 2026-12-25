@@ -1030,8 +1030,8 @@ def programme_ligne(request, acces):
             return HttpResponseBadRequest()
     if request.GET.keys() & {"select", "clear", "change"} and ligne.moment and not ligne.partition:
         ligne.partagee = bool(ligne.moment.partage_id)
-    contexte = {"acces": acces, "ligne": preparer([ligne])[0], "moments": Moment.par_etiquette()}
-    return render(request, "repertoire/_ligne.html", contexte | {"chercher": "clear" in request.GET, "maker": "maker" in request.GET})
+    contexte = {"acces": acces, "ligne": preparer([ligne])[0], "moments": Moment.par_etiquette(), "chercher": "clear" in request.GET}
+    return render(request, "repertoire/_maker_ligne.html" if "maker" in request.GET else "repertoire/_ligne.html", contexte)
 
 
 @composeur

@@ -1,7 +1,5 @@
 """« Préparer les programmes » (réunions) : choix des offices, trois vues, publication groupée ; chaque choix est enregistré aussitôt."""
 
-from datetime import timedelta
-
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -16,45 +14,62 @@ from django.utils.translation import gettext_lazy, ngettext
 from django.views.decorators.cache import never_cache
 
 from planning import avis
+from planning.charge import debut_semaine
+from planning.filtres import FiltreOffices
 from planning.masse import selectionner
-from planning.models import Office, Poste, TypeOffice, prepare_programmes
+from planning.models import Office, Poste, prepare_programmes
 from socle.droits import journaliser
 from socle.emails import mail_configure
 from socle.langues import plus_tard
-from socle.models import Notification
+from socle.models import Instance, Notification
 
-from .forms import MakerForm
 from .models import Moment, Programme, ProgrammeType, Temps
 from .programme import Acces, contexte_lectures, depart, enregistrer, jour_liturgique, lues, messes_entieres, poser_messe, saison_du_jour, voisins
 from .views import composeur, preparer
 
 
-def offices_maker(personne, demande):
-    """Offices à préparer, dans l'ordre : ceux cochés dans le planning (`o`), sinon ceux d'une période et de types donnés.
+def offices_maker(personne, demande, form=None):
+    """Offices à venir, dans l'ordre : ceux cochés dans le planning (`o`), sinon ceux de la barre de filtres (`form`).
 
     Uniquement ceux que la personne peut composer (mêmes droits que `Acces.compose`)."""
     if "o" in demande:
         offices = Office.objects.filter(pk__in=[o.pk for o in selectionner(personne, demande.getlist("o"), bool(demande.get("series")))])
     else:
-        form = MakerForm(demande)
+        form = form or FiltreOffices(demande)
         if not form.is_valid():
             return []
         d = form.cleaned_data
-        offices = Office.objects.visibles(personne).filter(debut__date__range=(d["du"], d["au"]), type__in=d["type"])
+        offices = Office.objects.visibles(personne).filter(debut__date__range=(d["du"], d["au"]), **form.type_ou_groupe())
     if not personne.has_perm("repertoire.composer_programmes"):
         offices = offices.filter(pk__in=Poste.objects.filter(personne=personne, fonction__compose=True).values("office"))
-    return list(offices.filter(annule=False).select_related("type", "lieu").order_by("debut", "pk"))
+    offices = list(offices.filter(annule=False, fin__gt=now()).select_related("type", "lieu").order_by("debut", "pk"))
+    return offices if "o" in demande else form.selon_les_jours(offices)
+
+
+def a_preparer(request, ouvert=None):
+    """(barre de filtres, offices qu'elle retient) ; sans barre pour des offices cochés dans le planning. `ouvert` : l'office affiché, gardé même complet."""
+    form = None if "o" in request.GET else FiltreOffices(request.GET)
+    offices = etats(offices_maker(request.user, request.GET, form))
+    if form and form.masquer:
+        offices = [o for o in offices if not o.complet or o == ouvert]
+    return form, offices
 
 
 def etats(offices):
-    """Note sur chaque office ses lignes (`lignes`) et où en est son programme (`etat`, `pret` à publier)."""
+    """Note sur chaque office ses lignes (`lignes`) et où en est son programme (`etat`, `pret` à publier).
+
+    Pour l'écran : `statut`, moments remplis (`faits` sur `moments`), et `complet` : chaque moment a un chant ou un texte, ou un PDF remplace tout."""
     prefetch_related_objects(offices, "programmepdf", "programme__ligne_set__moment", "programme__ligne_set__chant")
     for o in offices:
         programme = getattr(o, "programme", None)
         o.lignes = list(programme.ligne_set.all()) if programme else []
         o.version = programme.version if programme else 0
         o.pret = False
-        if getattr(o, "programmepdf", None):
+        pdf = getattr(o, "programmepdf", None)
+        o.moments, o.faits = len({x.nom_moment for x in o.lignes}), len({x.nom_moment for x in o.lignes if x.chant or x.texte})
+        o.complet = bool(pdf or o.moments and o.faits == o.moments)
+        o.statut = "pdf" if pdf else "publie" if programme and programme.publie else "fini" if o.complet else "partiel" if o.faits else "vide"
+        if pdf:
             o.etat = _("PDF envoyé à la place")
         elif programme and programme.publie:
             o.etat = _("Déjà publié")
@@ -78,6 +93,14 @@ def tableau(offices):
     return [(nom, [[x for x in o.lignes if x.nom_moment == nom] for o in offices]) for nom in noms]
 
 
+def chants_par_moment(lignes):
+    """{nom du moment: ses chants}, pour les rappels que `maker.js` pose sous le moment visé."""
+    par_moment = {}
+    for x in lignes:
+        par_moment.setdefault(x.nom_moment, []).append(str(x.chant))
+    return {nom: ", ".join(chants) for nom, chants in par_moment.items()}
+
+
 def vue_choisie(request, nom_gabarit, contexte):
     """Rend la page avec la vue (`single`, `list` ou `grid`) demandée ou retenue, comme sur l'écran des rôles."""
     cookie = f"maker_vue_{request.user.pk}"
@@ -87,7 +110,7 @@ def vue_choisie(request, nom_gabarit, contexte):
         vue = "grid"
     elif vue != "list":  # un office ouvert depuis le tableau s'affiche seul
         vue = "single"
-    reponse = render(request, nom_gabarit, contexte | {"vue": vue})
+    reponse = render(request, nom_gabarit, contexte | {"vue": vue, "menu_replie": vue == "single"})
     if voulue in ("single", "list", "grid"):
         reponse.set_cookie(cookie, voulue, max_age=365 * 86400, httponly=True, samesite="Lax", secure=settings.SESSION_COOKIE_SECURE)
     return reponse
@@ -102,20 +125,21 @@ def sans_vue(demande):
 
 @never_cache
 def maker(request):
-    """Choix des offices ; une fois faits, ouvre le premier. La liste voyage dans l'adresse."""
+    """Ouvre le premier office à préparer. Le choix des offices voyage dans l'adresse."""
     if not prepare_programmes(request.user):
         raise PermissionDenied
-    choisi = "o" in request.GET or "from" in request.GET
-    if choisi and (offices := offices_maker(request.user, request.GET)):
-        if (request.GET.get("view") or request.COOKIES.get(f"maker_vue_{request.user.pk}")) == "grid":
-            etats(offices)
-            contexte = {"offices": offices, "rangees": tableau(offices), "premier": offices[0], "demande": sans_vue(request.GET)}
-            return vue_choisie(request, "repertoire/maker_tableau.html", contexte)
-        return redirect(f"{reverse('maker_office', args=[offices[0].pk])}?{request.GET.urlencode()}")
-    aujourdhui = localdate()
-    defaut = {"du": aujourdhui, "au": aujourdhui + timedelta(days=27), "type": list(TypeOffice.objects.all())}
-    form = MakerForm(request.GET if "from" in request.GET else None, initial=defaut)
-    return render(request, "repertoire/maker.html", {"form": form, "aucun": choisi and (not form.is_bound or form.is_valid())})
+    contexte = {"demande": sans_vue(request.GET)}
+    if (request.GET.get("view") or request.COOKIES.get(f"maker_vue_{request.user.pk}")) == "grid":
+        form = None if "o" in request.GET else FiltreOffices(request.GET)
+        offices = etats(offices_maker(request.user, request.GET, form))  # complets compris : c'est d'ici qu'on publie
+        contexte |= {"form": form, "offices": offices, "rangees": tableau(offices), "premier": offices[0] if offices else None}
+        return vue_choisie(request, "repertoire/maker_tableau.html", contexte)
+    form, offices = a_preparer(request)
+    if offices:
+        adresse = f"{reverse('maker_office', args=[offices[0].pk])}?{request.GET.urlencode()}"
+        # Un filtre changé alors qu'aucun office n'était ouvert : la page entière doit changer, pas seulement la liste.
+        return HttpResponse(headers={"HX-Redirect": adresse}) if "HX-Request" in request.headers else redirect(adresse)
+    return vue_choisie(request, "repertoire/maker.html", contexte | {"form": form})
 
 
 @never_cache
@@ -132,13 +156,15 @@ def maker_office(request, acces):
             return HttpResponseBadRequest()
         if "mass" in request.POST:  # rend les lignes ; la page les enregistre comme tout autre choix
             poses, laisses, absents = poser_messe(lignes, request.POST["mass"].replace("\0", ""), "replace" in request.POST)
-            contexte = {"acces": acces, "lignes": preparer(lignes), "moments": Moment.par_etiquette(), "maker": True}
+            contexte = {"acces": acces, "lignes": preparer(lignes), "moments": Moment.par_etiquette()}
             return render(request, "repertoire/_maker_messe.html", contexte | {"poses": poses, "laisses": laisses, "absents": absents})
         recue = request.POST.get("version")
         # Jamais de publication ici : un brouillon ne prévient personne.
         fait = enregistrer(acces, request.user, lignes, recue, False)
         if "HX-Request" in request.headers:  # enregistrement d'un brouillon à chaque choix
             contexte = {"version": int(recue) + 1 if fait else recue, "conflit": not fait, "fait": fait, "oob": True}
+            if fait:
+                contexte["o"] = etats([Office.objects.get(pk=acces.office.pk)])[0]
             return render(request, "repertoire/_maker_etat.html", contexte)
         if fait:  # programme publié : envoi explicite, qui prévient comme l'écran de composition
             messages.success(request, _("Programme enregistré."))
@@ -146,15 +172,20 @@ def maker_office(request, acces):
         erreur = _("Quelqu'un a modifié ce programme entre-temps. Enregistrer de nouveau remplacera ses changements.")
     else:
         lignes = depart(acces)
-    offices = offices_maker(request.user, request.GET)
-    ids = [o.pk for o in offices]
-    rang = ids.index(acces.office.pk) if acces.office.pk in ids else None
+    form, offices = a_preparer(request, acces.office)
+    ici = (acces.office.debut, acces.office.pk)  # l'office ouvert peut être hors des filtres
+    avant, apres = [o for o in offices if (o.debut, o.pk) < ici], [o for o in offices if (o.debut, o.pk) > ici]
+    instance = Instance.objects.get()
+    for o in offices:
+        o.semaine = debut_semaine(localdate(o.debut), instance)
+    proches = voisins(acces)
     contexte = contexte_lectures(acces) | {
         "acces": acces,
         "office": acces.office,
         "jour": jour_liturgique(acces.office),
         "temps": Temps.Saison(saison_du_jour(acces.office)).label,
-        "voisins": voisins(acces),
+        "voisins": proches,
+        "chants_voisins": [chants_par_moment(chants) for _titre, _p, chants in proches],
         "messes": messes_entieres(),
         "programme": acces.programme,
         "brouillon": not (acces.programme and acces.programme.publie),
@@ -162,14 +193,15 @@ def maker_office(request, acces):
         "lignes": preparer(lignes),
         "moments": Moment.par_etiquette(),
         "erreur": erreur,
-        "maker": True,
+        "form": form,
         "demande": sans_vue(request.GET),
         "premier": acces.office,
-        "offices": etats(offices),
-        "rang": None if rang is None else rang + 1,
-        "total": len(ids),
-        "precedent": offices[rang - 1] if rang else None,
-        "suivant": offices[rang + 1] if rang is not None and rang + 1 < len(ids) else None,
+        "o": etats([acces.office])[0],
+        "offices": offices,
+        "rang": len(avant) + 1 if acces.office in offices else None,
+        "total": len(offices),
+        "precedent": avant[-1] if avant else None,
+        "suivant": apres[0] if apres else None,
     }
     return vue_choisie(request, "repertoire/maker_office.html", contexte)
 

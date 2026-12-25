@@ -1,0 +1,2 @@
+{% load i18n %}{% for champ, erreurs in form.errors.items %}<p class="error">{{ erreurs|join:" " }}</p>{% endfor %}
+{% if not offices and not form.errors %}<p class="message" role="status">{% if form.masquer and not sans_masquer %}{% translate "Aucun office à préparer avec ces filtres. Les offices complets sont masqués." %}{% else %}{% translate "Aucun office à venir avec ces filtres." %}{% endif %}</p>{% endif %}

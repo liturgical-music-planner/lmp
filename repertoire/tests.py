@@ -50,7 +50,7 @@ from .paroles import Mot, composer, ocr_possible, relever
 from .pdf import assembler, pages
 from .programme import LIGNES_MAX, Acces, depart
 from .views import RELEVES, poids
-from .programme import jour_liturgique, temps_du_jour
+from .programme import jour_liturgique, temps_du_jour, voisins
 
 
 def pdf(nom="chant.pdf", pages=1, mdp=None, largeur=595):
@@ -2411,7 +2411,7 @@ class EnteteEtPeriodeTests(ProgrammeBase):
 class MakerTests(ProgrammeBase):
     def periode(self, **plus):
         du = localdate()
-        return {"from": du.isoformat(), "to": (du + timedelta(days=27)).isoformat(), "type": self.messe.pk} | plus
+        return {"from": du.isoformat(), "to": (du + timedelta(days=27)).isoformat(), "services": f"type={self.messe.pk}"} | plus
 
     def ouvrir(self, office=None, demande=None):
         return self.client.get(reverse("maker_office", args=[(office or self.office).pk]), demande or self.periode())
@@ -2433,8 +2433,12 @@ class MakerTests(ProgrammeBase):
         self.assertEqual((page.context["total"], page.context["suivant"], page.context["precedent"]), (2, suite, None))
         coches = {"o": [loin.pk, self.office.pk]}  # sélection du planning : dans l'ordre des dates
         self.assertEqual(self.ouvrir(demande=coches).context["suivant"], loin)
-        self.assertContains(self.client.get(reverse("maker")), "Commencer")
-        self.assertContains(self.client.get(reverse("maker"), self.periode(type=[])), "Commencer")
+        self.assertRedirects(self.client.get(reverse("maker")), f"{reverse('maker_office', args=[self.office.pk])}?", fetch_redirect_response=False)
+        vide = self.periode(services=f"type={TypeOffice.objects.get(nom='Vêpres').pk}")
+        self.creer_office(2, type=TypeOffice.objects.get(nom="Vêpres"))  # que Ana ne compose pas
+        self.assertContains(self.client.get(reverse("maker"), vide), "Aucun office à préparer avec ces filtres")
+        filtre = self.client.get(reverse("maker"), self.periode(), headers={"HX-Request": "true"})  # filtre changé sur la page vide
+        self.assertTrue(filtre["HX-Redirect"].startswith(reverse("maker_office", args=[self.office.pk])))
         self.assertEqual(len(page.context["lignes"]), 13)  # trame du type
         self.assertContains(page, "data-cibler")
         self.assertFalse(Programme.objects.exists())  # ouvrir n'enregistre rien
@@ -2462,6 +2466,10 @@ class MakerTests(ProgrammeBase):
         partition = Partition.objects.create(chant=self.ave, pages=1, fichier="x.pdf")
         ligne = self.lire("programme_ligne", self.office.pk, maker=1, select=self.ave.pk, moment=self.entree.pk)
         self.assertContains(ligne, "maker-plus")
+        self.assertContains(ligne, 'name="song"', 1)  # une seule valeur par ligne et par colonne, sinon l'enregistrement est refusé
+        for nom in ("moment", "score", "text", "custom"):
+            self.assertContains(ligne, f'name="{nom}"', 1)
+        self.assertContains(self.lire("programme_ligne", self.office.pk, moment=self.entree.pk), 'name="score"', 1)
         self.assertEqual(ligne.context["ligne"].partition, partition)
         self.assertContains(self.lire("programme_chercher", self.office.pk, maker=1, q="Ave"), f'data-poser="{self.ave.pk}"')
         self.assertNotContains(self.lire("programme_chercher", self.office.pk, q="Ave"), "data-poser")
@@ -2548,13 +2556,65 @@ class MakerTests(ProgrammeBase):
             office.poste_set.create(fonction=self.orgue, personne=self.ana)
             Programme.objects.create(office=office, publie=publie).ligne_set.create(ordre=0, moment=self.entree, chant=self.salve)
         self.entrer(self.ana)
+        genres = mock.patch("repertoire.programme.genres", lambda offices: [("semaine", "ordinaire")] * len(offices))  # ces offices suivent la date du jour
+        genres.start()
+        self.addCleanup(genres.stop)
         page = self.ouvrir()
         self.assertEqual([p.office for _t, p, _c in page.context["voisins"]], [avant, apres])  # pas le brouillon d'un autre
+        self.assertEqual(page.context["chants_voisins"], [{"Entrée": "Salve Regina"}] * 2)
         self.assertContains(page, "Salve Regina", 2)
         self.assertContains(page, escape(page.context["jour"].nom))
         self.assertContains(page, page.context["temps"])
         self.entrer(self.compte("chef@exemple.org", "composer_programmes", "voir_planning"))
         self.assertEqual(self.ouvrir().context["voisins"][1][1].office, brouillon)
+
+    def test_voisins_du_meme_type_et_du_meme_genre_de_jour(self):
+        """Juin 2100 : les 6, 13, 20 et 27 sont des dimanches."""
+        def le(jour, type_office=self.messe):
+            debut = make_aware(datetime(2100, 6, jour, 10))
+            office = Office.objects.create(type=type_office, debut=debut, fin=debut + timedelta(hours=1), publie=True)
+            programme = Programme.objects.create(office=office)
+            for n, chant in enumerate((self.ave, self.salve)):
+                programme.ligne_set.create(ordre=n, moment=self.entree, chant=chant)
+            return office
+
+        dimanche, lundi, avant, apres, autre_lundi = le(13), le(14), le(6), le(27), le(7)
+        le(20, TypeOffice.objects.get(nom="Vêpres"))
+        proches = lambda office: [p and p.office for _t, p, _c in voisins(Acces(office, self.maitre))]  # noqa: E731
+        self.assertEqual(proches(dimanche), [avant, apres])
+        self.assertEqual(proches(lundi), [autre_lundi, None])
+
+    def test_etats_et_offices_complets_masques(self):
+        partiel, fini, publie = self.creer_office(3), self.creer_office(4), self.creer_office(5)
+        self.creer_office(-1).poste_set.create(fonction=self.chef, personne=self.ana)  # passé : jamais proposé
+        for office in (partiel, fini, publie):
+            office.poste_set.create(fonction=self.chef, personne=self.ana)
+        self.composer((self.entree, self.ave, "", ""), (self.envoi, "", "", ""), office=partiel)
+        self.composer((self.entree, self.ave, "", ""), (self.envoi, "", "", "Silence"), office=fini)
+        self.composer((self.entree, self.ave, "", ""), office=publie, publier="1")
+        self.entrer(self.ana)
+        page = self.ouvrir(demande=self.periode(view="list"))
+        self.assertEqual([(o, o.statut) for o in page.context["offices"]], [(self.office, "vide"), (partiel, "partiel")])
+        for texte in ("Pas commencé", "Partiel 1/2", "Semaine du"):
+            self.assertContains(page, texte)
+        page = self.ouvrir(demande=self.periode(hide=0))
+        self.assertEqual([o.statut for o in page.context["offices"]], ["vide", "partiel", "fini", "publie"])
+        self.assertEqual((page.context["rang"], page.context["total"]), (1, 4))
+        page = self.ouvrir(fini)  # complet mais ouvert : il garde sa place
+        self.assertEqual([page.context[c] for c in ("rang", "total", "precedent", "suivant")], [3, 3, partiel, None])
+        hors = self.ouvrir(fini, self.periode(services="type=0"))  # hors des filtres
+        self.assertIsNone(hors.context["rang"])
+        self.assertEqual(len(self.ouvrir(demande={"o": [fini.pk, publie.pk]}).context["offices"]), 2)  # cochés un par un : rien n'est masqué
+        self.assertContains(self.poser(self.ave, 0), "innerHTML:.maker-avancement")
+
+    def test_menu_replie_dans_composer_seulement(self):
+        self.entrer(self.ana)
+        page = self.ouvrir(demande=self.periode(view="single"))
+        self.assertContains(page, '<body class="replie">')
+        self.assertContains(page, 'data-menu="page"')  # le bouton du menu n'y change pas le réglage gardé
+        self.assertNotIn("menu", page.cookies)
+        self.assertNotContains(self.ouvrir(demande=self.periode(view="list")), '<body class="replie">')
+        self.assertNotContains(self.lire("office", self.office.pk), 'data-menu="page"')
 
     def test_messe_entiere(self):
         kyrie, gloria, sanctus = (Moment.objects.get(nom=n) for n in ("Kyrie", "Gloria", "Sanctus"))

@@ -1,29 +1,29 @@
 {% extends "socle/base.html" %}{% load i18n static %}
 {% block titre %}{% translate "Préparer les programmes" %}{% endblock %}
-{% block h1 %}{{ office }}{% endblock %}
-{% block contenu %}<nav class="maker-nav" aria-label="{% translate 'Offices à préparer' %}">
-{% if precedent %}<a class="b" rel="prev" href="{% url 'maker_office' precedent.pk %}?{{ demande }}">← {% translate "Précédent" %}</a>{% endif %}
-<span class="doux">{{ office.debut|date:"l j F, H:i" }}{% if office.lieu %} · {{ office.lieu }}{% endif %}{% if rang %} · {{ rang }} / {{ total }}{% endif %}</span>
-{% if suivant %}<a class="b" rel="next" href="{% url 'maker_office' suivant.pk %}?{{ demande }}">{% translate "Suivant" %} →</a>{% endif %}
-{% if total %}{% include "repertoire/_maker_vues.html" %}{% endif %}<a class="b" href="{% url 'maker' %}">{% translate "Choisir d'autres offices" %}</a></nav>
-<div class="maker-jour">{% include "planning/_jour_liturgique.html" with j=jour avec_annee=True %} <span class="e">{{ temps }}</span></div>
+{% block tete %}<div class="maker-tete">{% include "repertoire/_maker_nav.html" %}{% include "repertoire/_maker_vues.html" %}</div>{% endblock %}
+{% block contenu %}{% if vue == "list" %}{% include "repertoire/_maker_filtres.html" with ouvert=True %}{% endif %}
+{% include "repertoire/_maker_entete.html" %}
 {% if erreur %}<p class="message warning" role="alert">{{ erreur }}</p>{% endif %}
 {% if acces.pdf %}<p class="message warning">{% translate "Ce programme est masqué par le PDF de cet office." %}</p>{% endif %}
-<div class="maker{% if vue == 'list' %} maker-avec-liste{% endif %}">
-{% include "repertoire/_maker_cote.html" %}
+<div class="maker {% if vue == 'list' %}maker-avec-liste{% else %}maker-seul{% endif %}">
 {% if vue == "list" %}{% include "repertoire/_maker_liste.html" %}{% endif %}
-<form class="carte programme maker-form" id="maker-form"{% if brouillon %} hx-post="{{ request.get_full_path }}" hx-trigger="maker, submit" hx-swap="none" hx-sync="this:queue last" hx-disinherit="*"{% else %} method="post"{% endif %}>{% csrf_token %}
+<form class="carte maker-form" id="maker-form"{% if brouillon %} hx-post="{{ request.get_full_path }}" hx-trigger="maker, submit" hx-swap="none" hx-sync="this:queue last" hx-disinherit="*"{% else %} method="post"{% endif %}>{% csrf_token %}
 {% include "repertoire/_maker_etat.html" %}
-<ol class="saisie" data-lignes data-ligne="{{ acces.adresses.ligne }}">{% for ligne in lignes %}{% include "repertoire/_ligne.html" %}{% endfor %}</ol>
-<p><button type="button" class="b" hx-get="{{ acces.adresses.ligne }}?maker=1" hx-target="previous ol" hx-swap="beforeend">{% translate "Ajouter une ligne" %}</button></p>
+<ol class="maker-lignes" data-lignes data-ligne="{{ acces.adresses.ligne }}">{% for ligne in lignes %}{% include "repertoire/_maker_ligne.html" %}{% endfor %}</ol>
+<p><button type="button" class="b petit" hx-get="{{ acces.adresses.ligne }}?maker=1" hx-target="previous ol" hx-swap="beforeend">{% translate "Ajouter une ligne" %}</button></p>
 {% if brouillon %}<p class="doux">{% translate "Chaque choix est enregistré aussitôt, en brouillon : personne n'est prévenu." %}</p>
 {% else %}<p class="doux">{% translate "Ce programme est publié : rien n'est enregistré avant « Enregistrer », et les personnes affectées seront alors prévenues." %}</p>
 <div class="actions pied"><button class="b plein">{% translate "Enregistrer" %}</button></div>{% endif %}
 <p><a href="{{ acces.retour }}">{% translate "Voir l'office" %}</a></p></form>
-<aside class="carte maker-volet" data-choix aria-label="{% translate 'Chercher un chant' %}">
-<h2>{% translate "Chercher un chant" %}</h2><p class="doux" aria-live="polite">{% translate "Ligne :" %} <b data-cible></b></p>
+<section class="carte maker-volet" data-choix aria-labelledby="maker-cible">
+<h2 id="maker-cible" aria-live="polite"><span data-cible></span> <small class="doux" data-reference></small></h2>
+<div class="maker-voisins">{% for titre, p, chants in voisins %}<p>{% if p %}<a class="doux" href="{% url 'office' p.office_id %}" title="{{ p.office }}">{{ titre }} · {{ p.office.debut|date:"D j F" }}</a><b data-voisin="{{ forloop.counter0 }}" data-vide="{% translate 'Aucun chant' %}"></b>{% else %}<span class="doux">{{ titre }}</span><span class="doux">{% translate "Aucun programme semblable" %}</span>{% endif %}</p>{% endfor %}</div>
 <input type="hidden" name="maker" value="1"><input type="hidden" name="moment">
-<input type="search" name="q" autocomplete="off" placeholder="{% translate 'Chercher un chant…' %}" aria-label="{% translate 'Chercher un chant' %}" hx-get="{{ acces.adresses.chercher }}" hx-trigger="load, input changed delay:250ms, maker" hx-include="closest .maker-volet" hx-target="next .trouves" hx-sync="this:replace">
-<div class="trouves" role="status"></div></aside></div>
+<input type="search" name="q" autocomplete="off" placeholder="{% translate 'Chercher un chant…' %}" aria-label="{% translate 'Chercher un chant' %}" aria-describedby="maker-aide" hx-get="{{ acces.adresses.chercher }}" hx-trigger="load, input changed delay:250ms, maker" hx-include="closest .maker-volet" hx-target="next .trouves" hx-sync="this:replace">
+<p class="doux" id="maker-aide">{% translate "Recherche dans le titre ou les paroles." %}</p>
+<div class="trouves" role="status"></div></section></div>
+{% include "repertoire/_maker_cote.html" %}
+{% if vue != "list" %}{% include "repertoire/_maker_filtres.html" %}<div id="grille">{% include "repertoire/_maker_aucun.html" %}</div>{% endif %}
+{{ chants_voisins|json_script:"maker-voisins" }}
 <script src="{% static 'repertoire/maker.js' %}" defer></script>
 {% endblock %}

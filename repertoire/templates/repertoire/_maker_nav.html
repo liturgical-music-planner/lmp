@@ -1,0 +1,6 @@
+{% load i18n %}<nav class="maker-nav" id="maker-nav" aria-label="{% translate 'Offices à préparer' %}">
+{% if precedent %}<a class="b" rel="prev" href="{% url 'maker_office' precedent.pk %}?{{ demande }}" title="{{ precedent.resume }}">‹ {% translate "Précédent" %}</a>{% endif %}
+<h1>{{ office }}, {{ office.debut|date:"l j F, H:i" }}</h1>
+{% if suivant %}<a class="b" rel="next" href="{% url 'maker_office' suivant.pk %}?{{ demande }}" title="{{ suivant.resume }}">{% translate "Suivant" %} ›</a>{% endif %}
+<span class="maker-avancement">{% include "repertoire/_maker_avancement.html" %}</span>
+<span class="doux">{% if office.lieu %}{{ office.lieu }}{% if rang %} · {% endif %}{% endif %}{% if rang %}{{ rang }} / {{ total }}{% endif %}</span></nav>

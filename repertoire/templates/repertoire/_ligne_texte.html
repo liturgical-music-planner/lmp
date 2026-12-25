@@ -1,0 +1,1 @@
+{% load i18n %}<input name="text" value="{{ ligne.texte }}" maxlength="300" placeholder="{% if ligne.chant %}{% translate 'Note : couplets 1 et 3…' %}{% else %}{% translate 'Ou un simple texte : Silence…' %}{% endif %}" aria-label="{% translate 'Note ou texte' %}">

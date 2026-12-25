@@ -1,0 +1,3 @@
+{% load i18n %}{# Sans barre : des offices cochés dans le planning. #}{% if form %}<details class="maker-filtres" id="maker-filtres"{% if ouvert %} open{% endif %}><summary>{% translate "Choisir les offices" %}</summary>
+{% include "planning/_filtres.html" with aussi="#maker-nav,#maker-vues" %}</details>
+{% else %}<p><a class="b petit" href="{% url 'maker' %}">{% translate "Voir tous les offices à venir" %}</a></p>{% endif %}

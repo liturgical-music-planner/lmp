@@ -1,4 +1,4 @@
-{% load i18n %}{% for ligne in lignes %}{% include "repertoire/_ligne.html" %}{% endfor %}
+{% load i18n %}{% for ligne in lignes %}{% include "repertoire/_maker_ligne.html" %}{% endfor %}
 <div id="maker-messe" role="status" hx-swap-oob="true">{% if poses %}<p>{% translate "Posé :" %} {{ poses|join:", " }}</p>{% endif %}
 {% if laisses %}<p class="message warning">{% translate "Déjà rempli, laissé tel quel :" %} {{ laisses|join:", " }}</p>{% endif %}
 {% if absents %}<p class="doux">{% translate "Pas de ligne à ce moment :" %} {{ absents|join:", " }}</p>{% endif %}

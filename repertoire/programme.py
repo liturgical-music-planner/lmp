@@ -326,18 +326,27 @@ def copiables(acces):
 
 
 def voisins(acces):
-    """[(titre, programme ou None, ses lignes)] : juste avant et juste après, les programmes avec un chant que la personne peut voir."""
+    """[(titre, programme ou None, ses lignes)] : juste avant et juste après, les programmes avec un chant que la personne peut voir.
+
+    Même type d'office et même genre de jour : un dimanche se compare au dimanche, pas à la messe du lundi."""
     office, personne = acces.office, acces.titulaire
     programmes = Programme.objects.filter(
-        office__in=Office.objects.visibles(personne), office__annule=False, office__programmepdf=None, ligne__chant__isnull=False
+        office__in=Office.objects.visibles(personne), office__type=office.type, office__annule=False, office__programmepdf=None, ligne__chant__isnull=False
     )
     if not personne.has_perm("repertoire.composer_programmes"):
         siens = Poste.objects.filter(personne=personne, fonction__compose=True).values("office")
         programmes = programmes.filter(Q(publie=True) | Q(office__in=siens))
-    programmes = programmes.select_related("office__type")
+    programmes = programmes.select_related("office__type").distinct()
     avant = programmes.filter(Q(office__debut__lt=office.debut) | Q(office__debut=office.debut, office__lt=office.pk))
     apres = programmes.filter(Q(office__debut__gt=office.debut) | Q(office__debut=office.debut, office__gt=office.pk))
-    trouves = [(_("Avant"), avant.order_by("-office__debut", "-office").first()), (_("Après"), apres.order_by("office__debut", "office").first())]
+
+    def premier(suite):
+        # shortcut: 120 programmes regardés, à augmenter si une solennité n'en retrouve pas une autre malgré des messes chaque jour
+        suite = list(suite[:120])
+        voulu, *natures = [nature for nature, _saison in genres([office, *(p.office for p in suite)])]
+        return next((p for p, nature in zip(suite, natures) if nature == voulu), None)
+
+    trouves = [(_("Avant"), premier(avant.order_by("-office__debut", "-office"))), (_("Après"), premier(apres.order_by("office__debut", "office")))]
     return [(titre, p, p.ligne_set.exclude(chant=None).select_related("moment", "chant") if p else []) for titre, p in trouves]
 
 

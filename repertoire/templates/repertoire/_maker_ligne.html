@@ -1,0 +1,11 @@
+{% load i18n %}{# Une ligne à remplir par la recherche ; `maker.js` tient à jour les textes [data-nom], [data-texte] et [data-voisin]. #}<li><input type="hidden" name="maker" value="1"><input type="hidden" name="song" value="{{ ligne.chant.pk|default:'' }}">
+<button type="button" class="maker-moment" data-cibler><b data-nom>{{ ligne.nom_moment|default:_("Sans moment") }}</b>
+<span class="e ok maker-fait"><span aria-hidden="true">✓</span> {% translate "Fait" %}</span><span class="e oui maker-encours"><span aria-hidden="true">●</span> {% translate "En cours" %}</span><span class="e maker-afaire"><span aria-hidden="true">○</span> {% translate "À faire" %}</span>
+<span class="maker-chant">{% if ligne.chant %}{% include "repertoire/_titre.html" with chant=ligne.chant ref=ligne.partition.reference|default:ligne.chant.premiere_reference %} {% endif %}<i data-texte>{{ ligne.texte }}</i></span></button>
+<p class="maker-voisins"><span><span class="cache">{% translate "Avant :" %}</span> <span data-voisin="0"></span></span><span><span class="cache">{% translate "Après :" %}</span> <span data-voisin="1"></span></span></p>
+<details class="maker-plus"><summary>{% translate "Partition, note et ordre" %}</summary>
+{% include "repertoire/_ligne_moment.html" %}
+{% include "repertoire/_ligne_partition.html" %}
+{% include "repertoire/_ligne_texte.html" %}
+{% if ligne.chant %}<button type="button" class="b petit" hx-get="{{ acces.adresses.ligne }}?clear" hx-include="closest li" hx-target="closest li" hx-swap="outerHTML">{% translate "Retirer le chant" %}</button>{% endif %}
+{% include "repertoire/_ligne_gestes.html" %}</details></li>

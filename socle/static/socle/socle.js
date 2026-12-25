@@ -514,14 +514,14 @@ if (vise) {
   vise.scrollIntoView({ block: "center" });
 }
 
-// data-imprimer : ouvre la boîte d'impression. data-menu : réduit ou agrandit le menu (état gardé dans un cookie).
+// data-imprimer : ouvre la boîte d'impression. data-menu : réduit ou agrandit le menu (état gardé dans un cookie, sauf data-menu="page" : la page le replie d'office).
 document.addEventListener("click", e => {
   if (e.target.closest("[data-imprimer]")) print();
   const bouton = e.target.closest("[data-menu]");
   if (!bouton) return;
   const r = document.body.classList.toggle("replie");
   bouton.setAttribute("aria-expanded", !r);
-  document.cookie = "menu=" + (r ? "replie" : "") + ";path=/;max-age=31536000;samesite=lax";
+  if (!bouton.dataset.menu) document.cookie = "menu=" + (r ? "replie" : "") + ";path=/;max-age=31536000;samesite=lax";
 });
 
 // data-selection : sélectionne tout le texte du champ à la prise de focus (liens et adresses à copier).

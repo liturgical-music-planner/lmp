@@ -1,6 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n %}
 {% block titre %}{% translate "Préparer les programmes" %}{% endblock %}
 {% block h1 %}{% translate "Préparer les programmes" %}{% endblock %}
-{% block contenu %}{% if aucun %}<p class="message warning" role="alert">{% translate "Aucun office à préparer pour ce choix." %}</p>{% endif %}
-<form class="carte champs" method="get" action="{% url 'maker' %}" data-lot>{{ form.as_div }}{% include "socle/_tout.html" with tout=_("Tous les types") rien=_("Aucun") %}<div class="actions"><button class="b plein">{% translate "Commencer" %}</button></div></form>
+{% block actions %}{% include "repertoire/_maker_vues.html" %}{% endblock %}
+{% block contenu %}{% include "repertoire/_maker_filtres.html" with ouvert=True %}
+<div id="grille">{% include "repertoire/_maker_aucun.html" %}</div>
 {% endblock %}

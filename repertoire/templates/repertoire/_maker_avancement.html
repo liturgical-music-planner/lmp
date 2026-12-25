@@ -1,0 +1,5 @@
+{% load i18n %}{# Couleur, signe et texte : jamais la couleur seule. #}{% if o.statut == "pdf" %}<span class="e oui"><span aria-hidden="true">▤</span> {% translate "PDF envoyé" %}</span>
+{% elif o.statut == "publie" %}<span class="e oui"><span aria-hidden="true">✓</span> {% translate "Publié" %}{% if not o.complet %} · {{ o.faits }}/{{ o.moments }}{% endif %}</span>
+{% elif o.statut == "fini" %}<span class="e ok"><span aria-hidden="true">●</span> {% translate "Fini" %}</span>
+{% elif o.statut == "partiel" %}<span class="e at"><span aria-hidden="true">◐</span> {% translate "Partiel" %} {{ o.faits }}/{{ o.moments }}</span>
+{% else %}<span class="e"><span aria-hidden="true">○</span> {% translate "Pas commencé" %}</span>{% endif %}

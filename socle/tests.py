@@ -498,8 +498,8 @@ class PagesTests(Base):
             cle = "recueil_perso" if route.name.startswith("recueil_perso") else route.name.split("_")[0]
             args = [pks.get(cle, compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else ["identite"] if "<slug:nom>" in str(route.pattern) else []
             with self.subTest(route.name):
-                # « Réglages » renvoie un administrateur sur son premier onglet, une connexion sans demande en cours au formulaire.
-                self.assertEqual(self.client.get(reverse(route.name, args=args), follow=route.name in ("reglages", "reglages_sauvegardes_connexion", "reglages_sauvegardes_google")).status_code, 200)
+                # « Réglages » renvoie un administrateur sur son premier onglet, « Préparer les programmes » sur le premier office, une connexion sans demande en cours au formulaire.
+                self.assertEqual(self.client.get(reverse(route.name, args=args), follow=route.name in ("reglages", "maker", "reglages_sauvegardes_connexion", "reglages_sauvegardes_google")).status_code, 200)
         self.assertContains(self.client.post(reverse("utilisateur_lien", args=[compte.pk])), "/password/set/")
 
     def test_lieux_et_reglages(self):

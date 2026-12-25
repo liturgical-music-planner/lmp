@@ -8,11 +8,11 @@
 <script src="{% static 'socle/socle.js' %}" defer></script>
 <script src="{% static 'socle/htmx-2.0.11.min.js' %}" defer></script>
 </head>
-<body class="{% block corps %}{% if not user.is_authenticated %}visiteur{% elif request.COOKIES.menu == 'replie' %}replie{% endif %}{% endblock %}">
+<body class="{% block corps %}{% if not user.is_authenticated %}visiteur{% elif request.COOKIES.menu == 'replie' or menu_replie %}replie{% endif %}{% endblock %}">
 <a class="cache" href="#content">{% translate "Aller au contenu" %}</a>
 {% block bandeau %}<header class="barre{% if instance.menu_colore %} coloree{% endif %}">
 <div class="maison entete-{% if user.is_authenticated %}{{ instance.entete }}{% if instance.entete_centre %} centre{% endif %}{% else %}{{ instance.entete_visiteur }}{% if instance.centre_visiteur %} centre{% endif %}{% endif %}"><a href="{% url 'accueil' %}">{% if instance.logo %}<img src="{% url 'logo' %}?{{ instance.logo.name }}" alt=""{% if instance.logo_fond %} class="fond"{% endif %}>{% else %}<svg aria-hidden="true"><use href="{{ icones }}#lmp"/></svg>{% endif %}<span>{{ instance.intitule }}</span></a>
-{% if user.is_authenticated %}<button class="plier" aria-controls="menu" aria-expanded="{% if request.COOKIES.menu == 'replie' %}false{% else %}true{% endif %}" aria-label="{% translate 'Menu complet' %}" title="{% translate 'Réduire ou agrandir le menu' %}" data-menu><svg aria-hidden="true"><use href="{{ icones }}#plier"/></svg></button>{% endif %}</div>
+{% if user.is_authenticated %}<button class="plier" aria-controls="menu" aria-expanded="{% if request.COOKIES.menu == 'replie' or menu_replie %}false{% else %}true{% endif %}" aria-label="{% translate 'Menu complet' %}" title="{% translate 'Réduire ou agrandir le menu' %}" data-menu{% if menu_replie %}="page"{% endif %}><svg aria-hidden="true"><use href="{{ icones }}#plier"/></svg></button>{% endif %}</div>
 {% if user.is_authenticated %}
 {# Sur téléphone, ce menu est un volet ouvert par le bouton « Menu » de la barre du bas. #}
 <nav class="nav menu" id="menu" popover aria-label="{% translate 'Menu principal' %}">

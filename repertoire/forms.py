@@ -11,9 +11,7 @@ from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
-from planning.forms import AttributionForm
 from planning.liturgie import saison
-from planning.models import TypeOffice
 from planning.noms import SAISONS, SANCTORAL, noms_liturgiques, reconnaitre, separer_annee, simple
 from socle.forms import ChampLangues, Pastilles, PastilleUnique
 from socle.models import Instance
@@ -23,12 +21,6 @@ from .devine import devinettes
 from .langues import COURANTES, LANGUES, choix
 from .models import Chant, Etiquette, Moment, Partition, ProgrammePdf, Recueil, RecueilPersonnalise, Reference, Temps, indispensables, retirer
 from .pdf import controler
-
-
-class MakerForm(AttributionForm):
-    """Offices à préparer en réunion : une période et des types."""
-
-    type = forms.ModelMultipleChoiceField(TypeOffice.objects, label=gettext_lazy("Types d'office"), widget=Pastilles)
 
 
 class Suggestions(forms.TextInput):
