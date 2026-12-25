@@ -950,3 +950,6 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
   .maker-liste { grid-column: auto; max-block-size: 80vh; }
   .maker-liste ul { display: block; }
 }
+/* Règle « selon le jour » d'un moment ou d'un poste */
+.regle-jour { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; padding-block: .4rem; }
+.regle-moment summary { color: var(--doux); font-size: .875rem; cursor: pointer; }

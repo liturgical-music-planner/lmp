@@ -271,8 +271,10 @@ class TypeOffice(models.Model):
     def au_pluriel(self):
         return self.pluriel or self.nom
 
-    def besoins(self):
-        return {b.fonction: b.nombre for b in self.besointype_set.select_related("fonction")}
+    def besoins(self, genre=None):
+        """Avec le genre d'un jour (`liturgie.genres`), ce qui est attendu ce jour-là."""
+        besoins = self.besointype_set.select_related("fonction")
+        return {b.fonction: b.nombre if genre is None or b.prevu(*genre) else b.autres_jours for b in besoins}
 
     def regler_besoins(self, besoins):
         for fonction, nombre in besoins.items():
@@ -282,17 +284,71 @@ class TypeOffice(models.Model):
                 self.besointype_set.filter(fonction=fonction).delete()
 
 
-class BesoinType(models.Model):
+class SelonLeJour(models.Model):
+    """Jours où une ligne du type d'office s'applique. Sans règle : tous les jours."""
+
+    class Jours(models.TextChoices):
+        __empty__ = _("Tous les jours")
+        DIMANCHES = "dimanches", _("Dimanches")
+        SOLENNITES = "solennites", _("Dimanches et solennités")
+        FETES = "fetes", _("Dimanches, solennités et fêtes")
+        SEMAINE = "semaine", _("En semaine (hors solennités et fêtes)")
+
+    NATURES = {
+        Jours.DIMANCHES: {"dimanche"},
+        Jours.SOLENNITES: {"dimanche", "solennite"},
+        Jours.FETES: {"dimanche", "solennite", "fete"},
+        Jours.SEMAINE: {"semaine"},
+    }
+
+    jours = models.CharField(_("jours concernés"), max_length=10, choices=Jours.choices, blank=True)
+    sauf_avent = models.BooleanField(_("sauf pendant l'Avent"), default=False)
+    sauf_careme = models.BooleanField(_("sauf pendant le Carême"), default=False)
+
+    class Meta:
+        abstract = True
+
+    @property
+    def regle(self):
+        """La règle en clair ; vide s'il n'y en a pas."""
+        sauf = [nom for exclu, nom in ((self.sauf_avent, _("sauf Avent")), (self.sauf_careme, _("sauf Carême"))) if exclu]
+        return ", ".join(map(str, [self.get_jours_display() or _("Tous les jours"), *sauf])) if self.jours or sauf else ""
+
+    def prevu(self, nature, saison):
+        """Le genre du jour vient de `liturgie.genres`. Solennités et fêtes échappent à « sauf » ; la Semaine sainte compte avec le Carême."""
+        exclu = self.sauf_avent and saison == "avent" or self.sauf_careme and saison in ("careme", "sainte")
+        if exclu and nature in ("dimanche", "semaine"):
+            return False
+        return not self.jours or nature in self.NATURES[self.jours]
+
+
+class BesoinType(SelonLeJour):
     journal_sans = True
 
     type = models.ForeignKey(TypeOffice, models.CASCADE)
     fonction = models.ForeignKey(Fonction, models.PROTECT)
     nombre = models.PositiveSmallIntegerField()
+    autres_jours = models.PositiveSmallIntegerField(_("nombre les autres jours"), default=0)  # sans effet sans règle
 
     class Meta:
         ordering = ["fonction"]
         default_permissions = ()
         constraints = [models.UniqueConstraint(fields=["type", "fonction"], name="besoin_type_unique")]
+
+    def en_clair(self):
+        if not self.regle:
+            return str(self.nombre)
+        return _("%(nombre)d : %(regle)s ; %(autres)d les autres jours") % {"nombre": self.nombre, "regle": self.regle, "autres": self.autres_jours}
+
+    def reunir(self, autre):
+        """Ajoute un autre besoin. Sans règle, il compte autant tous les jours ; de deux règles différentes, celle-ci reste."""
+        for b in (self, autre):
+            if not b.regle:
+                b.autres_jours = b.nombre
+        if not self.regle:
+            self.jours, self.sauf_avent, self.sauf_careme = autre.jours, autre.sauf_avent, autre.sauf_careme
+        self.nombre += autre.nombre
+        self.autres_jours = self.autres_jours + autre.autres_jours if self.regle else 0
 
 
 class OfficeQuerySet(models.QuerySet):

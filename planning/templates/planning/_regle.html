@@ -1,0 +1,4 @@
+{# Jours concernés (`models.SelonLeJour`) : programme type et postes d'un type d'office. `regle` : le formulaire. #}
+<div class="regle-jour"><label for="{{ regle.jours.id_for_label }}">{{ regle.jours.label }}</label> {{ regle.jours }}
+<label class="case">{{ regle.sauf_avent }} {{ regle.sauf_avent.label }}</label> <label class="case">{{ regle.sauf_careme }} {{ regle.sauf_careme.label }}</label>
+{% if regle.autres_jours %}<label for="{{ regle.autres_jours.id_for_label }}">{{ regle.autres_jours.label }}</label> {{ regle.autres_jours }}{{ regle.autres_jours.errors }}{% endif %}</div>

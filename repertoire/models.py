@@ -18,8 +18,9 @@ from django.utils.translation import gettext_noop as N
 from django.utils.translation import ngettext
 
 from planning.liturgie import noms_du_jour
-from planning.models import Fonction, Office, Poste, TypeOffice
+from planning.models import Fonction, Office, Poste, SelonLeJour, TypeOffice
 from planning.noms import SANCTORAL, noms_liturgiques, separer_annee, simple
+from socle.langues import MOMENT, traductions
 from socle.models import Instance, Ordonnee, Utilisateur
 
 from .langues import afficher
@@ -699,8 +700,27 @@ class ProgrammeType(models.Model):
         for moment in moments:
             self.lignetype_set.create(moment=moment)
 
+    def copier(self, source):
+        """Moments et règles d'un autre programme type."""
+        self.remplacer(source.moments)
+        for x in source.lignetype_set.all():
+            self.lignetype_set.filter(moment=x.moment_id).update(jours=x.jours, sauf_avent=x.sauf_avent, sauf_careme=x.sauf_careme)
 
-class LigneType(Ordonnee):
+    def moments_du_jour(self, genre):
+        """Moments prévus un jour de ce genre (`planning.liturgie.genres`)."""
+        return [x.moment for x in self.lignetype_set.select_related("moment") if x.prevu(*genre)]
+
+    def regles_habituelles(self):
+        """[(ligne sans règle, règle habituelle de la messe)] ; vide si ce programme n'est pas celui d'une messe."""
+        from .apps import REGLES_MESSE
+
+        lignes = list(self.lignetype_set.select_related("moment"))
+        if not self.lectures and not any(x.moment.nom in traductions("Gloria", MOMENT) for x in lignes):
+            return []
+        return [(x, regle) for nom, regle in REGLES_MESSE.items() for x in lignes if x.moment.nom in traductions(nom, MOMENT) and not x.regle]
+
+
+class LigneType(Ordonnee, SelonLeJour):
     """Un moment du programme type, rangé à la main (`views.ranger`, dans les limites du programme type)."""
 
     programme = models.ForeignKey(ProgrammeType, models.CASCADE)

@@ -27,7 +27,7 @@ LIGNE = objet({
 
 @outil(
     "Voir un programme",
-    "Programme d'un office : lignes dans l'ordre et « version », à rendre à composer_programme. Pour qui compose, un programme jamais enregistré (version 0) montre les moments du programme type. « lectures » : leurs références seules, vide si elles ne sont pas encore connues.",
+    "Programme d'un office : lignes dans l'ordre et « version », à rendre à composer_programme. Pour qui compose, un programme jamais enregistré (version 0) montre les moments du programme type prévus ce jour-là. « lectures » : leurs références seules, vide si elles ne sont pas encore connues.",
     droit="planning.voir_planning", parametres={"office": ID}, requis=["office"],
 )
 def voir_programme(compte, office):

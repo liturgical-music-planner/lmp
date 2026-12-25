@@ -44,6 +44,11 @@ MESSE = [
     "Entrée", "Kyrie", "Gloria", "Psaume", "Acclamation de l'Évangile", "Prière universelle", "Offertoire", "Sanctus",
     "Anamnèse", "Agnus Dei", "Communion", "Action de grâce", "Envoi",
 ]  # fmt: skip
+# Règles de départ de ces moments à la messe (`planning.models.SelonLeJour`) ; un bouton du programme type les propose aussi.
+REGLES_MESSE = {
+    "Gloria": {"jours": "fetes", "sauf_avent": True, "sauf_careme": True},
+    "Prière universelle": {"jours": "solennites"},
+}
 PROGRAMMES = {"Messe": MESSE, "Messe internationale": MESSE, "Vêpres": ["Hymne", "Psaume", "Magnificat", "Prière universelle", "Envoi"]}
 
 
@@ -75,8 +80,11 @@ def installer(using, plan=(), **kwargs):
     if "0004_programmes" in faites:
         for type_office in TypeOffice.objects.using(using).filter(nom__in=PROGRAMMES):
             modele = ProgrammeType.objects.using(using).create(type=type_office)
-            for nom in PROGRAMMES[type_office.nom]:
-                LigneType.objects.using(using).create(programme=modele, moment=Moment.objects.using(using).get(nom=nom))
+            moments = PROGRAMMES[type_office.nom]
+            regles = REGLES_MESSE if moments is MESSE else {}
+            for nom in moments:
+                moment = Moment.objects.using(using).get(nom=nom)
+                LigneType.objects.using(using).create(programme=modele, moment=moment, **regles.get(nom, {}))
     if "0005_lectures" in faites:
         ProgrammeType.objects.using(using).filter(type__nom__startswith="Messe").update(lectures=True)
 

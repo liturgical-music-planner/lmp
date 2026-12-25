@@ -51,11 +51,11 @@ def _saisie(champs):
     return champs | besoins
 
 
-@outil("Repères du planning", "Types d'office, lieux et fonctions, avec leurs identifiants. À lire avant de créer un office.", droit=VOIR)
+@outil("Repères du planning", "Types d'office, lieux et fonctions, avec leurs identifiants. « jours » : le nombre ne vaut que ces jours-là, « autres_jours » sinon. À lire avant de créer un office.", droit=VOIR)
 def reperes_planning(compte):
     return {
         "types": [
-            {"id": t.pk, "nom": t.nom, "duree": t.duree, "lieu": t.lieu_id, "langues": t.langues.split(), "besoins": [{"fonction": f.pk, "nombre": n} for f, n in t.besoins().items()]}
+            {"id": t.pk, "nom": t.nom, "duree": t.duree, "lieu": t.lieu_id, "langues": t.langues.split(), "besoins": [{"fonction": b.fonction_id, "nombre": b.nombre} | ({"jours": b.regle, "autres_jours": b.autres_jours} if b.regle else {}) for b in t.besointype_set.all()]}
             for t in TypeOffice.objects.all()
         ],
         "lieux": [{"id": l.pk, "nom": l.nom} for l in Lieu.objects.all()],
@@ -90,7 +90,7 @@ def voir_office(compte, id):
 
 @outil(
     "Créer un office",
-    "Crée un office, ou une série, en brouillon. Ce qui manque reprend le type d'office : durée, lieu, titre, langues, besoins, programme.",
+    "Crée un office, ou une série, en brouillon. Ce qui manque reprend le type d'office : durée, lieu, titre, langues, besoins et programme (selon le jour liturgique).",
     droit="planning.creer_office", ecrit=True,
     parametres=CHAMPS | {
         "moments": {"type": "array", "maxItems": 100, "items": {"type": "string"}, "description": "Moments du programme, par leur nom, dans l'ordre."},

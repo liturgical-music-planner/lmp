@@ -21,14 +21,14 @@ from django.utils.translation import gettext_lazy
 from planning.acces import trouver
 from planning.aelf import references_deduites
 from planning.avis import avertir
-from planning.liturgie import ANTICIPEE, calendrier, choix, saison
+from planning.liturgie import ANTICIPEE, calendrier, choix, genres, saison
 from planning.models import Exterieur, Office, Poste
 from planning.noms import simple
 from socle.droits import journaliser
 from socle.langues import plus_tard
 from socle.models import Journal, Notification, Utilisateur
 
-from .models import Chant, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Temps, relier
+from .models import Chant, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Temps, relier
 
 LIGNES_MAX = 150  # six champs par ligne ; Django refuse plus de 1000 champs par envoi
 LIBRE = "custom"  # moment « Personnalisé » : son nom se tape à la main
@@ -197,7 +197,50 @@ def depart(acces, copier=None):
         lignes = source.ligne_set.select_related("moment", "chant", "partition__reference__recueil")
         return list(lignes.prefetch_related("chant__reference_set__recueil"))  # sans partition, le titre montre la référence du chant
     modele = ProgrammeType.objects.filter(type=acces.office.type).first()
-    return [Ligne(moment=m, partagee=bool(m.partage_id)) for m in modele.moments.all()] if modele else [Ligne()]
+    if not modele:
+        return [Ligne()]
+    [genre] = genres([acces.office])
+    return [Ligne(moment=m, partagee=bool(m.partage_id)) for m in modele.moments_du_jour(genre)]
+
+
+def adaptables(type_office, personne):
+    """[(programme, ses nouvelles lignes, moments retirés, moments ajoutés)] : les programmes à venir, encore vides, qui ne suivent pas les règles du type.
+
+    Vide : des moments et rien d'autre. Un chant, un texte, un moment tapé à la main, un PDF ou une publication l'écartent."""
+    trame = list(LigneType.objects.filter(programme__type=type_office).select_related("moment"))
+    regles = {x.moment_id: x for x in trame if x.regle}
+    if not regles or not personne.has_perm("repertoire.composer_programmes"):
+        return []
+    contenu = Ligne.objects.exclude(chant=None, partition=None, texte="", libre="")
+    programmes = Programme.objects.filter(
+        office__in=Office.objects.visibles(personne), office__type=type_office, office__annule=False, office__fin__gte=now(),
+        office__programmepdf=None, publie=False,
+    ).exclude(pk__in=contenu.values("programme"))
+    programmes = list(programmes.select_related("office__type").prefetch_related("ligne_set__moment").order_by("office__debut", "office"))
+    rangs, trouves = {x.moment_id: n for n, x in enumerate(trame)}, []
+    for p, genre in zip(programmes, genres([p.office for p in programmes])):
+        anciennes = list(p.ligne_set.all())
+        if not anciennes:  # vidé exprès
+            continue
+        voulus = {pk for pk, x in regles.items() if x.prevu(*genre)}
+        gardees = [x for x in anciennes if x.moment_id not in regles or x.moment_id in voulus]
+        retires = [x.moment for x in anciennes if x not in gardees]
+        lignes = [Ligne(moment=x.moment, partagee=x.partagee) for x in gardees]
+        ajoutes = [x.moment for x in trame if x.moment_id in voulus - {ligne.moment_id for ligne in anciennes}]
+        for m in ajoutes:  # après le dernier moment qui le précède dans le programme type
+            place = max((n for n, x in enumerate(lignes, 1) if rangs.get(x.moment_id, len(trame)) < rangs[m.pk]), default=0)
+            lignes.insert(place, Ligne(moment=m, partagee=bool(m.partage_id)))
+        if retires or ajoutes:
+            trouves.append((p, lignes, retires, ajoutes))
+    return trouves
+
+
+def adapter(type_office, personne, choisis):
+    """Adapte les programmes choisis (numéros d'offices, en texte). `enregistrer` écarte celui que quelqu'un vient de changer."""
+    return sum(
+        enregistrer(Acces(p.office, personne), personne, lignes, str(p.version), False)
+        for p, lignes, _retires, _ajoutes in adaptables(type_office, personne) if str(p.office_id) in choisis
+    )
 
 
 def partition_commune(chant):

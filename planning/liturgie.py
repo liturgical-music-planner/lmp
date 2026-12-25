@@ -9,6 +9,7 @@ from copy import copy
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
+from django.utils.timezone import localdate
 from django.utils.translation import get_language, pgettext
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_noop as N
@@ -217,9 +218,30 @@ def nature(jour):
     """D'un `Jour` : "dimanche", "solennite", "fete" ou "semaine". Seule définition des « dimanches et fêtes » des filtres."""
     if jour.date.weekday() == 6:
         return "dimanche"
-    if jour.celebration:
-        return {Rang.SOLENNITE: "solennite", Rang.FETE_SEIGNEUR: "fete", Rang.FETE: "fete"}.get(jour.celebration.rang, "semaine")
-    return "solennite" if jour.preseance == MOBILE else "semaine"  # Noël n'est pas une célébration enregistrée
+    rang = jour.celebration.rang if jour.celebration else None
+    # Noël, les jours de l'octave de Pâques et le Jeudi saint ne sont pas des célébrations enregistrées.
+    octave_paques = jour.preseance == GRAND_JOUR and saison(jour.date) == "paques"
+    jeudi_saint = jour.preseance == TRIDUUM and jour.date.weekday() == 3
+    if rang == Rang.SOLENNITE or jour.preseance == MOBILE or octave_paques or jeudi_saint:
+        return "solennite"
+    octave_noel = jour.date >= date(jour.date.year, 12, 26)
+    return "fete" if rang in (Rang.FETE_SEIGNEUR, Rang.FETE) or octave_noel else "semaine"
+
+
+def jour_celebre(jour, celebration, calendrier):
+    """Le `Jour` que suit un office : celui du lendemain pour une messe anticipée, la Veillée pascale et la nuit de Noël."""
+    veille = celebration == ANTICIPEE or celebration == "veillee" and jour.weekday() == 5 or celebration == "nuit" and jour.day == 24
+    return calendrier[jour + jours(veille)]
+
+
+def genres(offices):
+    """(nature, saison) du jour célébré à chaque office, dans l'ordre : voir `models.SelonLeJour`."""
+    if not offices:
+        return []
+    dates = [localdate(o.debut) for o in offices]
+    tous = calendrier(min(dates), max(dates) + jours(1))
+    celebres = [jour_celebre(jour, o.celebration, tous) for jour, o in zip(dates, offices)]
+    return [(nature(j), saison(j.date)) for j in celebres]
 
 
 def preseance(celebration):

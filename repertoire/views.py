@@ -41,6 +41,8 @@ from .livret import livret, programmes, recueil_personnalise
 from .pdf import assembler, controler, feuille, pages
 from .pdf import pages as pages_de
 from .programme import (
+    adaptables,
+    adapter,
     Acces,
     LIBRE,
     avec_acces,
@@ -881,9 +883,13 @@ def programme_du_type(pk):
     return type_office, ProgrammeType.objects.get_or_create(type=type_office)[0]
 
 
+def regle_form(ligne, donnees=None):
+    return modelform_factory(LigneType, fields=["jours", "sauf_avent", "sauf_careme"])(donnees, instance=ligne, prefix=f"m{ligne.pk}")
+
+
 @droit("repertoire.gerer_repertoire")
 def programme_type(request, pk):
-    """Les programmes déjà créés ne changent pas."""
+    """Les programmes déjà créés ne changent pas, sauf ceux, encore vides, que la personne choisit d'adapter."""
     type_office, objet = programme_du_type(pk)
     if request.method == "POST":
         action = request.POST.get("action")
@@ -894,13 +900,26 @@ def programme_type(request, pk):
             LigneType.objects.get_or_create(programme=objet, moment=moment)
         elif action == "retirer":
             objet.lignetype_set.filter(pk=numero(request, "ligne")).delete()
+        elif action == "regle" and (ligne := objet.lignetype_set.filter(pk=numero(request, "ligne")).first()):
+            if (form := regle_form(ligne, request.POST)).is_valid():
+                form.save()
+        elif action == "habituelles":
+            for ligne, regle in objet.regles_habituelles():
+                for champ, valeur in regle.items():
+                    setattr(ligne, champ, valeur)
+                ligne.save()
+        elif action == "adapter":
+            n = adapter(type_office, request.user, request.POST.getlist("office"))
+            messages.success(request, ngettext("%d programme adapté.", "%d programmes adaptés.", n) % n)
         elif action == "copier":
             source = ProgrammeType.objects.filter(pk=numero(request, "source")).exclude(pk=objet.pk).first()
             if source:
-                objet.remplacer(source.moments)
+                objet.copier(source)
                 messages.success(request, _("Programme type copié depuis « %s ».") % source.type)
         return redirect("type_programme", pk)
     lignes = objet.lignetype_set.select_related("moment")
+    for x in lignes:
+        x.form = regle_form(x)
     pris = {x.moment_id for x in lignes}
     etiquette = request.GET.get("label", "")
     groupes = []
@@ -913,6 +932,8 @@ def programme_type(request, pk):
         "type": type_office,
         "objet": objet,
         "lignes": lignes,
+        "habituelles": objet.regles_habituelles(),
+        "adaptables": adaptables(type_office, request.user),
         "groupes": groupes,
         "etiquettes": Etiquette.objects.all(),
         "etiquette": etiquette,

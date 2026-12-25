@@ -1,16 +1,17 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.timezone import make_aware
 
 from socle.apps import MAITRE
 from socle.models import Utilisateur
 from socle.tests import Base
 
 from .calendrier_base import importer, lire
-from .liturgie import anticipee_par_defaut, avent, calendrier, calendrier_annuel, choix, nature, paques
-from .models import Celebration, Office, TypeOffice
+from .liturgie import anticipee_par_defaut, avent, calendrier, calendrier_annuel, choix, genres, nature, paques
+from .models import BesoinType, Celebration, Office, TypeOffice
 from .noms import separer_annee
 
 
@@ -319,3 +320,38 @@ class NatureTests(TestCase):
         noms = [nature(j) for j in jours.values()]
         self.assertEqual((noms[0], noms[1]), ("semaine", "solennite"))  # 24 et 25 décembre
         self.assertEqual(nature(calendrier(date(2100, 3, 7), date(2100, 3, 7))[date(2100, 3, 7)]), "dimanche")
+
+    def test_genres_et_regles(self):
+        """Jour célébré, nature et saison ; puis une règle « dimanches, solennités et fêtes, sauf Avent et Carême »."""
+        importer()
+        gloria = BesoinType(jours="fetes", sauf_avent=True, sauf_careme=True)
+        attendus = {
+            ("2027-06-13", ""): ("dimanche", "ordinaire", True),
+            ("2027-06-14", ""): ("semaine", "ordinaire", False),
+            ("2027-02-10", ""): ("semaine", "careme", False),  # Cendres
+            ("2027-03-13", "anticipee"): ("dimanche", "careme", False),
+            ("2027-03-19", ""): ("solennite", "careme", True),  # saint Joseph
+            ("2027-03-21", ""): ("dimanche", "sainte", False),  # Rameaux
+            ("2027-03-25", "cene"): ("solennite", "sainte", True),
+            ("2027-03-26", ""): ("semaine", "sainte", False),
+            ("2027-03-27", ""): ("semaine", "sainte", False),
+            ("2027-03-27", "veillee"): ("dimanche", "paques", True),
+            ("2027-03-28", "veillee"): ("dimanche", "paques", True),  # avant l'aube : pas le lundi
+            ("2027-03-31", ""): ("solennite", "paques", True),  # octave de Pâques
+            ("2027-04-06", ""): ("semaine", "paques", False),
+            ("2027-10-31", "anticipee"): ("solennite", "ordinaire", True),  # veille de la Toussaint
+            ("2027-11-02", ""): ("semaine", "ordinaire", False),
+            ("2027-11-27", ""): ("semaine", "ordinaire", False),
+            ("2027-11-27", "anticipee"): ("dimanche", "avent", False),
+            ("2027-11-30", ""): ("fete", "avent", True),  # saint André
+            ("2027-12-08", ""): ("solennite", "avent", True),
+            ("2027-12-24", ""): ("semaine", "avent", False),
+            ("2027-12-24", "nuit"): ("solennite", "noel", True),
+            ("2027-12-29", ""): ("fete", "noel", True),  # octave de Noël
+        }
+        offices = [Office(debut=make_aware(datetime.fromisoformat(f"{jour}T18:00")), celebration=cle) for jour, cle in attendus]
+        for cas, genre, attendu in zip(attendus, genres(offices), attendus.values()):
+            with self.subTest(cas):
+                self.assertEqual((*genre, gloria.prevu(*genre)), attendu)
+                self.assertTrue(BesoinType().prevu(*genre))  # sans règle : tous les jours
+        self.assertEqual(genres([]), [])

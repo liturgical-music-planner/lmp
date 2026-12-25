@@ -7,7 +7,7 @@ from django.utils.timezone import localdate
 from django.utils.translation import gettext_lazy
 
 from .forms import AttributionForm
-from .liturgie import ANTICIPEE, calendrier, nature
+from .liturgie import genres
 from .models import Office, TypeOffice
 from .views import onglets
 
@@ -45,11 +45,4 @@ class FiltreOffices(AttributionForm):
         """Les offices du genre de jour demandé ; une messe anticipée compte pour son lendemain."""
         if not offices or not self.cleaned_data["jours"]:
             return offices
-        jours = calendrier(self.cleaned_data["du"], self.cleaned_data["au"] + timedelta(days=1))
-
-        def celebre(o):
-            jour = localdate(o.debut)
-            veille = o.celebration in (ANTICIPEE, "veillee") or o.celebration == "nuit" and jour.day == 24
-            return jours[jour + timedelta(days=1) if veille else jour]
-
-        return [o for o in offices if nature(celebre(o)) != "semaine"]
+        return [o for o, (nature, _saison) in zip(offices, genres(offices)) if nature != "semaine"]

@@ -2,7 +2,7 @@ import json
 import shutil
 import tempfile
 import zipfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from unittest import mock, skipUnless
@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.html import escape
-from django.utils.timezone import localdate, localtime, now
+from django.utils.timezone import localdate, localtime, make_aware, now
 from fpdf import FPDF
 from PIL import Image, ImageDraw, ImageFont
 from pypdf import PdfReader, PdfWriter, Transformation
@@ -37,6 +37,7 @@ from socle.models import Instance, Journal, Notification
 from socle.tests import Base, permission
 
 from . import export
+from .apps import installer
 from .devine import devinettes
 from .forms import ChantForm
 from planning.noms import simple
@@ -44,7 +45,7 @@ from planning.noms import simple
 from .langues import LANGUES, PAR_NOM
 from . import importation
 from .livret import feuille, sur_une_page
-from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps, relever_scan
+from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps, relever_scan
 from .paroles import Mot, composer, ocr_possible, relever
 from .pdf import assembler, pages
 from .programme import LIGNES_MAX, Acces, depart
@@ -1249,6 +1250,8 @@ class ProgrammeBase(RepertoireBase):
         super().setUp()
         contenu_complet()
         self.messe = TypeOffice.objects.get(nom="Messe")
+        # Ces offices suivent la date du jour : sans règle, leur programme type reste entier. Les règles : `ReglesTests`.
+        LigneType.objects.update(jours="", sauf_avent=False, sauf_careme=False)
         self.chef, self.orgue = Fonction.objects.get(compose=True), Fonction.objects.get(nom="Organiste")
         self.office = self.creer_office(2)
         self.ana, self.bob = self.compte("ana@exemple.org"), self.compte("bob@exemple.org")  # sans aucun droit
@@ -1271,6 +1274,93 @@ class ProgrammeBase(RepertoireBase):
         args = [jeton] * bool(jeton) + [(office or self.office).pk]
         self.reponse = self.envoyer("programme_composer" + "_lien" * bool(jeton), *args, version=version, **donnees | plus)
         return Programme.objects.filter(office=office or self.office).first()
+
+
+class ReglesTests(ProgrammeBase):
+    """Moments prévus selon le jour. 6 juin 2100 : un dimanche ; le 7 : un lundi ordinaire."""
+
+    def setUp(self):
+        super().setUp()
+        self.gloria, self.pu = (Moment.objects.get(nom=n) for n in ("Gloria", "Prière universelle"))
+        self.dimanche, self.lundi = self.le(6), self.le(7)
+
+    def le(self, jour, **champs):
+        debut = make_aware(datetime(2100, 6, jour, 10))
+        return Office.objects.create(type=self.messe, debut=debut, fin=debut + timedelta(hours=1), publie=True, **champs)
+
+    def ouvrir(self, office, *moments):
+        programme = Programme.objects.create(office=office)
+        for n, m in enumerate(moments):
+            programme.ligne_set.create(ordre=n, moment=m)
+        return programme
+
+    def prevus(self, office):
+        return [x.moment for x in depart(Acces(office, self.maitre))]
+
+    def test_bouton_des_regles_habituelles(self):
+        self.assertIn(self.gloria, self.prevus(self.lundi))  # sans règle, rien ne change
+        self.assertContains(self.lire("type_programme", self.messe.pk), "Appliquer les règles habituelles")
+        LigneType.objects.filter(programme__type=self.messe, moment=self.pu).update(jours="dimanches")
+        self.envoyer("type_programme", self.messe.pk, action="habituelles")
+        regles = {x.moment: (x.jours, x.sauf_avent, x.sauf_careme) for x in self.messe.programmetype.lignetype_set.exclude(jours="")}
+        self.assertEqual(regles, {self.gloria: ("fetes", True, True), self.pu: ("dimanches", False, False)})  # une règle déjà posée reste
+        self.assertNotContains(self.lire("type_programme", self.messe.pk), "Appliquer les règles habituelles")
+        self.assertIn(self.gloria, self.prevus(self.dimanche))
+        self.assertNotIn(self.gloria, self.prevus(self.lundi))
+        vepres = TypeOffice.objects.get(nom="Vêpres")  # une prière universelle, mais pas une messe
+        ProgrammeType.objects.get_or_create(type=vepres)[0].remplacer([self.pu])
+        self.assertNotContains(self.lire("type_programme", vepres.pk), "Appliquer les règles habituelles")
+
+    def test_nouvelle_instance(self):
+        ProgrammeType.objects.all().delete()
+        installer("default", [])
+        self.assertFalse(ProgrammeType.objects.exists())  # une mise à jour ne pose rien
+        migration = mock.Mock(app_label="repertoire")
+        migration.name = "0004_programmes"
+        installer("default", [(migration, False)])
+        lignes = LigneType.objects.exclude(jours="").values_list("programme__type__nom", "moment__nom", "jours", "sauf_avent")
+        attendues = {(t, m, j, a) for t in ("Messe", "Messe internationale") for m, j, a in (("Gloria", "fetes", True), ("Prière universelle", "solennites", False))}
+        self.assertEqual(set(lignes), attendues)
+
+    def test_regler_un_moment_et_copier(self):
+        ligne = self.messe.programmetype.lignetype_set.get(moment=self.gloria)
+        self.envoyer("type_programme", self.messe.pk, action="regle", ligne=ligne.pk, **{f"m{ligne.pk}-jours": "semaine", f"m{ligne.pk}-sauf_avent": "on"})
+        ligne.refresh_from_db()
+        self.assertEqual((ligne.jours, ligne.sauf_avent, ligne.sauf_careme), ("semaine", True, False))
+        self.assertContains(self.lire("type_programme", self.messe.pk), "En semaine (hors solennités et fêtes), sauf Avent")
+        self.envoyer("type_programme", self.messe.pk, action="regle", ligne=ligne.pk, **{f"m{ligne.pk}-jours": "inconnu"})
+        ligne.refresh_from_db()
+        self.assertEqual(ligne.jours, "semaine")
+        vepres = TypeOffice.objects.get(nom="Vêpres")
+        self.envoyer("type_programme", vepres.pk, action="copier", source=self.messe.programmetype.pk)
+        self.assertEqual(vepres.programmetype.lignetype_set.get(moment=self.gloria).jours, "semaine")
+
+    def test_adapter_les_programmes_encore_vides(self):
+        LigneType.objects.filter(programme__type=self.messe, moment__in=[self.gloria, self.pu]).update(jours="dimanches")
+        vide = self.ouvrir(self.lundi, self.entree, self.gloria, self.envoi)
+        incomplet = self.ouvrir(self.dimanche, self.entree, self.gloria, self.envoi)
+        laisse = self.ouvrir(self.le(8), self.entree, self.gloria)
+        intouchables = [self.ouvrir(self.le(j), self.entree, self.gloria) for j in (9, 10, 11, 14, 15)]
+        avec_chant, avec_texte, avec_libre, publie, annule = intouchables
+        avec_chant.ligne_set.filter(moment=self.entree).update(chant=self.ave)
+        avec_texte.ligne_set.filter(moment=self.gloria).update(texte="récité")
+        avec_libre.ligne_set.create(ordre=9, libre="Bénédiction")
+        Programme.objects.filter(pk=publie.pk).update(publie=True)
+        Office.objects.filter(pk=annule.office_id).update(annule=True)
+        page = self.lire("type_programme", self.messe.pk)
+        self.assertEqual([(p, r, a) for p, _l, r, a in page.context["adaptables"]], [(incomplet, [], [self.pu]), (vide, [self.gloria], []), (laisse, [self.gloria], [])])
+        self.assertContains(page, "Adapter ces programmes")
+        choisis = [vide.office_id, incomplet.office_id, *(p.office_id for p in intouchables)]
+        self.envoyer("type_programme", self.messe.pk, action="adapter", office=choisis)
+        moments = lambda p: [x.moment for x in p.ligne_set.all()]  # noqa: E731
+        self.assertEqual(moments(vide), [self.entree, self.envoi])
+        self.assertEqual(moments(incomplet), [self.entree, self.gloria, self.pu, self.envoi])
+        for p in (laisse, *intouchables):
+            self.assertIn(self.gloria, moments(p))
+        # Régler le répertoire ne suffit pas : il faut aussi pouvoir composer.
+        self.entrer(self.compte("regle@exemple.org", "gerer_repertoire", "voir_planning"))
+        self.envoyer("type_programme", self.messe.pk, action="adapter", office=[laisse.office_id])
+        self.assertIn(self.gloria, moments(laisse))
 
 
 class ProgrammeTests(ProgrammeBase):

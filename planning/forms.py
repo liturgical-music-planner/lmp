@@ -14,8 +14,8 @@ from socle.forms import NomsUrl, PastilleUnique, Pastilles
 from socle.models import Instance, Utilisateur, trier
 
 from .langues import plusieurs_langues
-from .liturgie import ANTICIPEE, anticipee_par_defaut, calendrier
-from .models import DUREE, LANGUES, Absence, AvisEnAttente, Candidature, Exterieur, Fonction, Office, Poste, TypeOffice, cle, competents
+from .liturgie import ANTICIPEE, anticipee_par_defaut, calendrier, genres
+from .models import DUREE, LANGUES, Absence, AvisEnAttente, BesoinType, Candidature, Exterieur, Fonction, Office, Poste, TypeOffice, cle, competents
 
 JOUR_MIN, JOUR_MAX = date(1900, 1, 1), date(2200, 12, 31)
 
@@ -116,7 +116,7 @@ def si_vide(valeur=None):
 
 def heritage(t):
     """{champ d'un office: texte d'aide} pour ce type."""
-    besoins = {f"besoin_{f.pk}": n for f, n in t.besoins().items()}
+    besoins = {f"besoin_{b.fonction_id}": b.en_clair() for b in t.besointype_set.all()}
     return {
         "titre": si_vide(t),
         "duree": si_vide(t.duree),
@@ -124,8 +124,43 @@ def heritage(t):
     } | {f"besoin_{f.pk}": si_vide(besoins.get(f"besoin_{f.pk}", 0)) for f in Fonction.objects.all()}
 
 
+class RegleBesoinForm(forms.ModelForm):
+    autres_jours = forms.IntegerField(label=gettext_lazy("Nombre les autres jours"), min_value=0, max_value=50, required=False)
+
+    class Meta:
+        model = BesoinType
+        fields = ["jours", "sauf_avent", "sauf_careme", "autres_jours"]
+
+    def clean(self):
+        d = super().clean()
+        if not (d.get("jours") or d.get("sauf_avent") or d.get("sauf_careme")):
+            d["autres_jours"] = 0
+        d["autres_jours"] = d.get("autres_jours") or 0
+        return d
+
+
 class TypeForm(BesoinsForm):
     langues = ChampLangues()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        actuels = {b.fonction_id: b for b in self.instance.besointype_set.all()} if self.instance.pk else {}
+        self.regles = {
+            nom: RegleBesoinForm(self.data if self.is_bound else None, prefix=nom, instance=actuels.get(f.pk) or BesoinType(fonction=f))
+            for nom, f in self.fonctions.items()
+        }
+
+    def equipe(self):
+        champs = super().equipe()
+        for champ in champs:
+            champ.selon_le_jour = self.regles[champ.name]
+        return champs
+
+    def clean(self):
+        d = super().clean()
+        if not all([r.is_valid() for r in self.regles.values()]):
+            raise ValidationError(_("Le nombre de personnes « les autres jours » va de 0 à 50."))
+        return d
 
     class Meta:
         model = TypeOffice
@@ -134,7 +169,13 @@ class TypeForm(BesoinsForm):
 
     def save(self):
         type_office = super().save()
-        type_office.regler_besoins(self.besoins_changes())
+        for nom, form in self.regles.items():
+            besoin = form.save(commit=False)
+            besoin.type, besoin.nombre = type_office, self.cleaned_data[nom]
+            if besoin.nombre or besoin.autres_jours:
+                besoin.save()
+            elif besoin.pk:
+                besoin.delete()
         return type_office
 
 
@@ -200,7 +241,13 @@ class FusionForm(forms.Form):
             avis.fonctions = sorted({nouvelle.pk if pk == ancienne.pk else pk for pk in avis.fonctions})
             avis.save()
         for besoin in ancienne.besointype_set.select_related("type"):
-            besoin.type.regler_besoins({ancienne: 0, nouvelle: besoin.nombre + besoin.type.besoins().get(nouvelle, 0)})
+            if deja := besoin.type.besointype_set.filter(fonction=nouvelle).first():
+                deja.reunir(besoin)
+                deja.save()
+                besoin.delete()
+            else:
+                besoin.fonction = nouvelle
+                besoin.save()
         deja = Candidature.objects.filter(fonction=nouvelle)
         for c in ancienne.candidature_set.all():
             if deja.filter(office=c.office_id, personne=c.personne_id, exterieur=c.exterieur_id).exists():
@@ -338,12 +385,13 @@ class OfficeCreationForm(BesoinsForm):
         """Pour chaque type, les textes d'aide et l'ordre du programme, que `creation.js` suit selon le type choisi."""
         from repertoire.models import ProgrammeType
 
-        programmes = {p.type_id: list(p.moments) for p in ProgrammeType.objects.all()}
+        programmes = {p.type_id: list(p.lignetype_set.select_related("moment")) for p in ProgrammeType.objects.all()}
+        nommer = lambda x: f"{x.moment} ({x.regle})" if x.regle else x.moment.nom  # noqa: E731
         return {
             t.pk: {
                 "aides": heritage(t)
-                | {"moments": si_vide(", ".join(m.nom for m in programmes.get(t.pk, [])) or _("aucun"))},
-                "programme": [m.pk for m in programmes.get(t.pk, [])],
+                | {"moments": si_vide(", ".join(nommer(x) for x in programmes.get(t.pk, [])) or _("aucun"))},
+                "programme": [x.moment_id for x in programmes.get(t.pk, [])],
                 "langues": t.langues.split(),
             }
             for t in TypeOffice.objects.all()
@@ -407,21 +455,28 @@ class OfficeCreationForm(BesoinsForm):
         return retenues[:occurrences] if occurrences else retenues
 
     def save(self):
-        from repertoire.models import Ligne, Programme
+        from repertoire.models import Ligne, LigneType, Programme
 
         Office.objects.bulk_create(self.offices)
         d = self.cleaned_data
-        besoins = d["type"].besoins() | {f: d[nom] for nom, f in self.fonctions.items() if d[nom] is not None}
+        jours = genres(self.offices)
+        selon = {genre: d["type"].besoins(genre) for genre in set(jours)}
+        choisis = {f: d[nom] for nom, f in self.fonctions.items() if d[nom] is not None}
         Poste.objects.bulk_create(
             Poste(office=office, fonction=fonction)
-            for office in self.offices
-            for fonction, nombre in besoins.items()
+            for office, genre in zip(self.offices, jours)
+            for fonction, nombre in (selon[genre] | choisis).items()
             for _i in range(nombre)
         )
         if d["moments"]:  # sinon le programme se crée à l'ouverture, depuis le programme type
             programmes = Programme.objects.bulk_create(Programme(office=office) for office in self.offices)
+            # Une série garde les règles du type ; pour un office seul, ce qui est choisi est respecté.
+            regles = {x.moment_id: x for x in LigneType.objects.filter(programme__type=d["type"])} if len(self.offices) > 1 else {}
             Ligne.objects.bulk_create(
-                Ligne(programme=p, ordre=n, moment=m, partagee=bool(m.partage_id)) for p in programmes for n, m in enumerate(d["moments"], 1)
+                Ligne(programme=p, ordre=n, moment=m, partagee=bool(m.partage_id))
+                for p, genre in zip(programmes, jours)
+                for n, m in enumerate(d["moments"], 1)
+                if m.pk not in regles or regles[m.pk].prevu(*genre)
             )
         return self.offices
 

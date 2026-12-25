@@ -27,7 +27,7 @@ from .apps import installer
 from .avis import en_attente
 from .charge import depassements
 from .langues import plusieurs_langues, une_lecture_par_page
-from .models import LANGUES, Absence, AvisEnAttente, Candidature, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
+from .models import LANGUES, Absence, AvisEnAttente, BesoinType, Candidature, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
 from .forms import OfficeCreationForm
 from .views import ouverts_exterieur, peut_postuler
 
@@ -658,6 +658,41 @@ class TypeTests(PlanningBase):
         self.client.post(reverse("type_modifier", args=[self.messe.pk]), {"nom": "Messe", "duree": 45, "affichage": "colonnes"} | donnees)
         self.assertEqual(self.messe.besoins(), {chantre: 3})
         self.assertNotIn(organiste, self.messe.besoins())
+
+    def test_besoins_selon_le_jour(self):
+        organiste, chantre = Fonction.objects.get(nom="Organiste"), Fonction.objects.get(nom="Chantre")
+        o, c = f"besoin_{organiste.pk}", f"besoin_{chantre.pk}"
+        donnees = {"nom": "Messe", "duree": 45, "affichage": "colonnes"} | {f"besoin_{f.pk}": 0 for f in Fonction.objects.all()}
+        donnees |= {o: 1, f"{o}-jours": "dimanches", c: 2, f"{c}-jours": "solennites", f"{c}-autres_jours": 1}
+        url = reverse("type_modifier", args=[self.messe.pk])
+        self.assertEqual(self.client.post(url, donnees | {f"{c}-autres_jours": 99}).status_code, 200)  # refusé
+        self.assertRedirects(self.client.post(url, donnees), reverse("types"))
+        self.assertContains(self.client.get(url), "Selon le jour")
+        self.assertIn("Dimanches", self.client.get(reverse("office_creer")).context["form"].defauts()[self.messe.pk]["aides"][o])
+        dimanche, lundi = self.creer("2027-06-13", repetition="jour", occurrences=2)
+        self.assertEqual((dimanche.besoins(), lundi.besoins()), ({organiste: 1, chantre: 2}, {chantre: 1}))
+        Office.objects.all().delete()
+        for office in self.creer("2027-06-13", repetition="jour", occurrences=2, **{o: 1}):  # saisi : le même chaque jour
+            self.assertEqual(office.besoins()[organiste], 1)
+
+    def test_serie_avec_programme_choisi_garde_les_regles(self):
+        from repertoire.models import LigneType, Moment
+
+        gloria, envoi = Moment.objects.get(nom="Gloria"), Moment.objects.get(nom="Envoi")
+        LigneType.objects.filter(moment=gloria).update(jours="dimanches")
+        moments = lambda offices: [[x.moment for x in o.programme.ligne_set.all()] for o in offices]  # noqa: E731
+        serie = self.creer("2027-06-13", repetition="jour", occurrences=2, moments=[envoi.pk, gloria.pk])
+        self.assertEqual(moments(serie), [[envoi, gloria], [envoi]])
+        Office.objects.all().delete()
+        self.assertEqual(moments(self.creer("2027-06-14", moments=[envoi.pk, gloria.pk])), [[envoi, gloria]])  # office seul : respecté
+
+    def test_reunir_deux_besoins(self):
+        tous, dimanches = BesoinType(nombre=1), BesoinType(nombre=1, jours="dimanches")
+        tous.reunir(dimanches)
+        self.assertEqual((tous.nombre, tous.jours, tous.autres_jours), (2, "dimanches", 1))
+        simple = BesoinType(nombre=1)
+        simple.reunir(BesoinType(nombre=2))
+        self.assertEqual((simple.nombre, simple.regle, simple.autres_jours), (3, "", 0))
 
 
 class AffectationBase(PlanningBase):
