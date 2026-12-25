@@ -4887,6 +4887,12 @@ class VerificationsTests(Base):
     def cles(self, **entetes):
         return {r["cle"] for r in self.client.get(reverse("reglages_verifications"), **entetes).context["resultats"]}
 
+    def test_base_sans_superutilisateur(self):
+        """Compte créé par compose.yaml : tous les tests, sauvegardes comprises, passent avec ses droits."""
+        with connection.cursor() as curseur:
+            curseur.execute("SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = current_user")
+            self.assertEqual(curseur.fetchone(), (False,))
+
     def test_premiere_carte_des_administrateurs(self):
         self.entrer(self.admin)
         page = self.client.get(reverse("reglages"))

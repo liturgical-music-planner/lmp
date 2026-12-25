@@ -5,9 +5,11 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: lmp
-      POSTGRES_USER: lmp
       POSTGRES_PASSWORD: ${BASE_MDP:?manque dans .env}
+    # Lu à la création de la base seulement : une installation existante garde son compte.
+    configs:
+      - source: compte
+        target: /docker-entrypoint-initdb.d/compte.sql
     volumes:
       - base:/var/lib/postgresql/data
     healthcheck:
@@ -78,6 +80,16 @@ volumes:
   certificats:
 
 configs:
+  # Compte « lmp » de l'application, sans droit d'administration sur PostgreSQL.
+  # Le compte « postgres » perd son mot de passe : il ne sert plus que depuis le conteneur « base ».
+  compte:
+    content: |
+      \getenv mdp POSTGRES_PASSWORD
+      -- En cas d'erreur, la commande, donc le mot de passe, n'est pas recopiée dans le journal.
+      SET log_min_error_statement = panic;
+      CREATE ROLE lmp LOGIN PASSWORD :'mdp';
+      CREATE DATABASE lmp OWNER lmp;
+      ALTER ROLE postgres PASSWORD NULL;
   # Réglage du proxy HTTPS, avec la page affichée quand l'application redémarre ou est arrêtée.
   caddy:
     content: |

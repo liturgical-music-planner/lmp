@@ -1,5 +1,14 @@
 # Ajouté à compose.yaml par tests.sh : les tests portent sur le code d'ici, pas sur l'image publiée.
 services:
+  base:
+    configs:
+      - source: compte-tests
+        target: /docker-entrypoint-initdb.d/tests.sql
   app:
     build: .
     image: lmp-tests
+
+configs:
+  # Django crée une base de test ; lu après compte.sql (ordre alphabétique).
+  compte-tests:
+    content: ALTER ROLE lmp CREATEDB;

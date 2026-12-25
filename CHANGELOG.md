@@ -24,6 +24,8 @@ La commande `demo` ne change pas.
 
 Mise à jour : reprendre le nouveau `compose.yaml` et garder `.env`. Les variables `SMTP_*` et `FUSEAU` sont copiées en base une seule fois, puis ignorées.
 
+Nouvelles installations : l'application se connecte à PostgreSQL avec un compte sans droit d'administration. Les installations existantes gardent leur compte actuel, sans rien à faire.
+
 Assistant de configuration (administrateur), proposé à la fin de l'installation et dans les réglages : des questions sur les habitudes de la paroisse (identité, lieux, postes, offices de la semaine, planning, répertoire, orgues, calendrier, données personnelles). Rien n'est enregistré avant le récapitulatif, rien n'est supprimé, et on peut le relancer.
 
 Assistant de premier lancement : plein écran, une question par écran, réduit au compte administrateur, au nom de l'organisation, à la langue et au fuseau horaire. Le serveur d'e-mails et le calendrier liturgique se règlent ensuite, dans l'application.
