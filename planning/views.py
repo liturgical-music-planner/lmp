@@ -59,7 +59,7 @@ from .forms import (
 from .ics import agenda
 from .liturgie import calendrier, choix, date_dans
 from .mois import detail, preparer, tableau
-from .models import Absence, AvisEnAttente, Candidature, Celebration, Exterieur, Fonction, GroupeOffice, JourAelf, Lien, Office, Poste, TypeOffice, doublons_email, droits_a_proposer, fonctions_tenables, motif_blocage, prepare_programmes, sans_accord
+from .models import Absence, AvisEnAttente, Candidature, Celebration, Exterieur, Fonction, GroupeOffice, JourAelf, Lien, Office, Poste, TypeOffice, cle, doublons_email, droits_a_proposer, fonctions_tenables, motif_blocage, prepare_programmes, sans_accord
 
 
 def office_visible(request, pk):
@@ -409,6 +409,9 @@ def ouvert_aux_volontaires(utilisateur, office):
     )
 
 
+ANNULER = "attribution_annuler"  # session : dernier choix de l'écran des rôles, [poste, clé d'avant, résumé]
+
+
 @require_http_methods(["GET", "POST"])
 @droit("planning.affecter")
 def poste_affecter(request, pk, attente=False):
@@ -421,12 +424,15 @@ def poste_affecter(request, pk, attente=False):
     if request.method == "GET":
         form = AffectationForm(poste=poste, bloquants=bloquants, alertes=avec_charge(alertes, objet))
         contexte = {"poste": poste, "office": objet, "form": form, "suite": suite(request, "planning")}
-        return render(request, "planning/_affecter.html", contexte)
+        return render(request, "planning/_affecter_direct.html" if attente else "planning/_affecter.html", contexte)
     form = AffectationForm(request.POST, poste=poste, bloquants=bloquants, alertes=alertes)
     if not form.is_valid():
         messages.error(request, _("Affectation impossible : cette personne n'est pas disponible pour ce poste."))
     elif form.choisi() != poste.titulaire and attente:
+        ancien = poste.titulaire
         affecter_en_silence(request.user, poste, form.choisi())
+        texte = f"{poste.fonction} : {form.choisi() or _('À pourvoir')}, {objet.resume()}"
+        request.session[ANNULER] = [poste.pk, cle(ancien) if ancien else "", texte]
     elif form.choisi() != poste.titulaire:
         ancien = poste.personne
         poste.affecter(form.choisi())

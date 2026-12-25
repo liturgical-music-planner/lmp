@@ -832,8 +832,29 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 
 /* Écran « Attribution des rôles » : une ligne par office, une colonne par rôle ; une carte par office sur téléphone. */
 .attribution-suivi { display: contents; }
-.attribution-periode { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; margin-block-end: .8rem; }
-.attribution-periode label { font-weight: 600; }
+.filtres-offices { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; margin-block-end: .8rem; }
+.filtres-offices label { font-weight: 600; }
+.filtres-offices .case { min-block-size: var(--cible); }
+.attribution-annuler { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; margin-block: .8rem; }
+.attribution-noms { display: grid; gap: .15rem; max-block-size: min(20rem, 50vh); overflow-y: auto; margin-block-start: .5rem; }
+.attribution-noms p { margin: .3rem 0 0; }
+.attribution-noms button { min-block-size: var(--cible); padding-inline: .6rem; border: 0; border-radius: .5rem; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.attribution-noms button[hidden] { display: none; }
+.attribution-noms button:is(:hover, :focus-visible) { background: var(--creux); }
+.attribution-noms button[aria-current] { font-weight: 700; background: var(--teinte); }
+.attribution-barres { list-style: none; }
+.attribution-charge ul.attribution-barres { padding: 0; }
+.attribution-barres li { display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr 6rem; gap: .2rem .6rem; align-items: center; padding-block: .2rem; }
+.attribution-barres .e { grid-column: 1 / -1; justify-self: start; }
+.attribution-barre { block-size: .8rem; border-radius: .4rem; background: var(--creux); }
+.attribution-barre i { display: block; block-size: 100%; border-radius: inherit; background: var(--encre); }
+.attribution-semaines { overflow-x: auto; }
+.attribution-semaines :is(th, td) { padding: .3rem .5rem; text-align: center; }
+.attribution-semaines tbody th { text-align: start; }
+.attribution-semaines .n0 { color: var(--doux); }
+.attribution-semaines .n1 { background: color-mix(in oklab, var(--encre) 10%, transparent); }
+.attribution-semaines .n2 { background: color-mix(in oklab, var(--encre) 20%, transparent); font-weight: 650; }
+.attribution-semaines .n3 { background: color-mix(in oklab, var(--encre) 30%, transparent); font-weight: 800; }
 .attribution-cadre { overflow-x: auto; margin-block: .8rem; border: 1px solid var(--trait); border-radius: 1rem; background: var(--carte); box-shadow: var(--ombre); }
 .attribution :is(th, td) { padding: .5rem .6rem; vertical-align: middle; }
 .attribution thead th { background: var(--creux); color: var(--encre); font-weight: 650; }

@@ -10,7 +10,7 @@ from django.utils.translation import ngettext
 
 from socle.models import Instance, trier
 
-from .models import Poste
+from .models import Exterieur, Poste
 
 
 def debut_semaine(jour, reglage):
@@ -18,10 +18,11 @@ def debut_semaine(jour, reglage):
     return jour - timedelta(days=(jour.weekday() - reglage.debut_semaine) % 7)
 
 
-def depassements(offices, tous=False):
+def depassements(offices, tous=False, seul=None):
     """{office.pk: {personne: [règles dépassées]}} pour les personnes affectées à ces offices.
 
     `tous` : pour chaque personne qui sert aux alentours, comme si elle y était affectée aussi.
+    `seul` : pour cette personne uniquement.
     """
     offices = [o for o in offices if not o.annule]
     if not offices:
@@ -29,6 +30,8 @@ def depassements(offices, tous=False):
     marge = timedelta(days=8)  # une semaine entière de part et d'autre
     periode = (min(o.debut for o in offices) - marge, max(o.debut for o in offices) + marge)
     postes = Poste.objects.exclude(personne=None, exterieur=None).filter(office__annule=False, office__debut__range=periode)
+    if seul:
+        postes = postes.filter(**{"exterieur" if isinstance(seul, Exterieur) else "personne": seul})
     agendas = defaultdict(dict)
     for poste in postes.select_related("office", "personne", "exterieur"):
         agendas[poste.titulaire][poste.office_id] = poste.office

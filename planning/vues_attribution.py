@@ -1,8 +1,6 @@
 """Écran dédié à l'attribution des rôles : chaque choix est enregistré aussitôt, les personnes sont prévenues à la fin."""
 
 from collections import Counter
-from datetime import timedelta
-from functools import cache
 
 from django.conf import settings
 from django.contrib import messages
@@ -10,7 +8,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.timezone import localdate
+from django.utils.timezone import localdate, now
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 from django.views.decorators.cache import never_cache
@@ -21,23 +19,19 @@ from socle.models import Instance, trier
 from socle.views import droit, retenir
 
 from . import avis, masse
-from .charge import depassements, par_personne
-from .forms import AttributionForm
+from .charge import debut_semaine, depassements, par_personne
+from .filtres import FiltreOffices
 from .models import Fonction, Office, Poste
 from .mois import detail, preparer
-from .views import conflits, suite, verrou
+from .views import ANNULER, conflits, conflits_de, suite, verrou
 
 
-def alerter(offices, conflits):
-    """Note sur chaque poste ce qui cloche (`p.charge`). Renvoie les alertes à lire et la charge de chacun sur la période.
-
-    shortcut: quelques requêtes par office à venir ; calculer les conflits d'un bloc si une année entière devient lente."""
-    actifs = [o for o in offices if not o.annule]
-    a_venir = [o for o in actifs if not o.passe]
-    regles = depassements(a_venir)
+def alerter(offices, indisponibilites):
+    """Note sur chaque poste ce qui cloche (`p.charge`). Renvoie les alertes à lire et les règles dépassées par personne."""
+    regles = depassements(offices)
     alertes = []
-    for o in a_venir:
-        bloquants, simples = conflits(o)
+    for o in offices:
+        bloquants, simples = indisponibilites[o.pk]
         roles = {}
         for p in o.equipe:
             if p.titulaire:
@@ -50,21 +44,36 @@ def alerter(offices, conflits):
                 alertes.append((o, t, textes))
             for p in postes:
                 p.charge = textes + regles[o.pk].get(t, [])
-    services = Counter(t for o in actifs for t in {p.titulaire for p in o.equipe if p.titulaire})
-    depasses = dict(par_personne(regles))
-    return alertes, [(t, services[t], depasses.get(t, [])) for t in trier(services)]
+    return alertes, dict(par_personne(regles))
 
 
-def lignes_de(offices, fonction, titulaire, conflits):
+def charge_de(offices, personnes, regles):
+    """Semaines de la période, et pour chaque personne : (personne, total, offices par semaine, règles dépassées)."""
+    instance = Instance.objects.get()
+    services = Counter()
+    semaines = set()
+    for o in offices:
+        semaine = debut_semaine(localdate(o.debut), instance)
+        semaines.add(semaine)
+        services.update((t, semaine) for t in {p.titulaire for p in o.equipe if p.titulaire})
+    semaines = sorted(semaines)
+    lignes = []
+    for t in personnes:
+        par_semaine = [services[t, s] for s in semaines]
+        lignes.append((t, sum(par_semaine), par_semaine, regles.get(t, [])))
+    return semaines, lignes
+
+
+def lignes_de(offices, fonction, titulaire, indisponibilites):
     """Vue « par personne » : un office par ligne où ce rôle existe, coché si la personne le tient."""
     double = Instance.objects.get().double_poste
-    regles = depassements(offices, tous=True)
+    regles = depassements(offices, tous=True, seul=titulaire)
     lignes = []
     for o in offices:
         postes = [p for p in o.equipe if p.fonction_id == fonction.pk]
         if not postes:
             continue
-        bloquants, simples = conflits(o)
+        bloquants, simples = indisponibilites[o.pk]
         l = masse.ligne(o, fonction, titulaire, bloquants, simples, double)
         l.alertes += regles.get(o.pk, {}).get(titulaire, [])
         if l.deja:  # déjà coché : ce qui cloche quand même
@@ -84,7 +93,7 @@ def cocher(request):
     pk, role = request.POST.get("office", ""), request.POST.get("role", "")
     if not (pk.isdecimal() and role.isdecimal()):
         raise Http404
-    office = get_object_or_404(Office.objects.visibles(request.user), pk=pk, annule=False)
+    office = get_object_or_404(Office.objects.visibles(request.user), pk=pk, annule=False, fin__gt=now())
     fonction = get_object_or_404(Fonction, pk=role)
     cle = request.POST.get("person", "")
     postes = office.poste_set.filter(fonction=fonction).select_related("office", "personne", "exterieur")
@@ -108,47 +117,69 @@ def cocher(request):
 @droit("planning.affecter")
 def attribution(request):
     retenir(request)
-    aujourdhui = localdate()
-    defaut = {"from": aujourdhui.isoformat(), "to": (aujourdhui + timedelta(days=27)).isoformat()}
-    form = AttributionForm(request.GET if "from" in request.GET else defaut)
+    form = FiltreOffices(request.GET)
     offices = []
     if form.is_valid():
         periode = (form.cleaned_data["du"], form.cleaned_data["au"])
-        offices = Office.objects.visibles(request.user).filter(annule=False, debut__date__range=periode)
+        offices = Office.objects.visibles(request.user).filter(annule=False, fin__gt=now(), debut__date__range=periode)
         equipes = Prefetch("poste_set", Poste.objects.select_related("fonction", "personne", "exterieur"))
         offices = list(offices.select_related("type", "lieu").prefetch_related(equipes))
     preparer(offices)
-    fonctions = detail(offices)
+    fonctions = detail(offices)  # de toute la période : le choix du rôle ne dépend pas des filtres
+    affiches = offices
+    if offices:
+        if filtre := form.type_ou_groupe():
+            retenus = set(Office.objects.filter(pk__in=[o.pk for o in offices], **filtre).values_list("pk", flat=True))
+            affiches = [o for o in affiches if o.pk in retenus]
+        affiches = form.selon_les_jours(affiches)
     cookie = f"attribution_vue_{request.user.pk}"  # le choix de chacun, même sur un poste partagé
     voulue = request.GET.get("view")
     vue = "person" if (voulue or request.COOKIES.get(cookie)) == "person" else "grid"
-    calcules = cache(conflits)  # une fois par office, pour les alertes et les cases
-    alertes, charge = alerter(offices, calcules)
+    indisponibilites = conflits_de(offices)  # une seule fois, pour les alertes et les cases
+    alertes, regles = alerter(offices, indisponibilites)
     contexte = {
         "vue": vue,
         "alertes": alertes,
-        "charge": charge,
         "form": form,
-        "offices": offices,
-        "fonctions": fonctions,
-        "a_pourvoir": sum(o.manque for o in offices),
+        "periode_vide": not offices,
         "a_prevenir": trier(avis.en_attente(request.user)),
         "attente": True,  # les cases mènent au choix qui ne prévient pas
+        "annuler": request.session.pop(ANNULER, None),
+        "graphe": "weeks" if request.GET.get("chart") == "weeks" else "bars",
     }
+    fonction = next((f for f in fonctions if str(f.pk) == request.GET.get("role")), None)
+    if vue == "grid":
+        fonction = fonction or next(iter(fonctions), None)
+    competents = masse.competents(fonction) if fonction else {}
+    # Avec ceux qui tiennent encore ce rôle sans plus avoir la fonction : il faut pouvoir le leur retirer.
+    personnes = competents | {masse.cle(p.titulaire): p.titulaire for o in offices for p in o.equipe if p.titulaire and p.fonction == fonction}
+    charges = list(personnes.values())
     if vue == "person":
-        fonction = next((f for f in fonctions if str(f.pk) == request.GET.get("role")), None)
-        competents = masse.competents(fonction) if fonction else {}
-        # Avec ceux qui tiennent encore ce rôle sans plus avoir la fonction : il faut pouvoir le leur retirer.
-        personnes = competents | {masse.cle(p.titulaire): p.titulaire for o in offices for p in o.equipe if p.titulaire and p.fonction == fonction}
         cle = request.GET.get("person", "")
         if cle not in personnes:
             cle = ""
-        contexte |= {"fonction": fonction, "personnes": personnes, "cle": cle}
+        contexte |= {"personnes": personnes, "cle": cle}
+        charges = [personnes[cle]] if cle else []
         if cle:
-            contexte["lignes"] = lignes_de(offices, fonction, personnes[cle], calcules)
-            for l in contexte["lignes"]:
+            lignes = lignes_de(affiches, fonction, personnes[cle], indisponibilites)
+            for l in lignes:
                 if cle not in competents and l.possible and not l.deja:
                     l.motif = _("n'a plus cette fonction")
+            # Les siens restent visibles, même complets : il faut pouvoir les lui retirer.
+            contexte["lignes"] = [l for l in lignes if l.deja or l.office.manque or not form.masquer]
+    elif form.masquer:
+        affiches = [o for o in affiches if o.manque]
+    semaines, charge = charge_de(offices, charges, regles) if offices else ([], [])
+    contexte |= {
+        "fonction": fonction,
+        "offices": affiches,
+        "fonctions_periode": fonctions,
+        "fonctions": detail(affiches),
+        "a_pourvoir": sum(o.manque for o in affiches),
+        "semaines": semaines,
+        "charge": charge,
+        "charge_max": max((n for _t, n, _s, _r in charge), default=0),
+    }
     reponse = render(request, "planning/attribution.html", contexte)
     if voulue:
         reponse.set_cookie(cookie, vue, max_age=365 * 86400, httponly=True, samesite="Lax", secure=settings.SESSION_COOKIE_SECURE)

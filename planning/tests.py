@@ -2069,13 +2069,51 @@ class AttributionTests(AffectationBase):
         self.assertIsNone(self.postes[0].personne)
         self.assertFalse(AvisEnAttente.objects.exists())
 
-    def test_case_d_un_office_passe(self):
-        """La confirmation n'est lue qu'à l'envoi du formulaire : la case doit passer par lui."""
-        Office.objects.update(debut=make_aware(datetime(2020, 1, 1, 10)), fin=make_aware(datetime(2020, 1, 1, 11)))
-        page = self.page(f"?from=2020-01-01&to=2020-01-31&view=person&role={self.poste.fonction.pk}&person=u{self.ana.pk}")
-        self.assertContains(page, "data-confirmer=")
-        self.assertContains(page, 'value="1" data-envoyer')
-        self.assertNotContains(page, "hx-trigger")
+    def test_jamais_d_office_passe(self):
+        Office.objects.filter(pk=self.postes[0].office_id).update(
+            debut=make_aware(datetime(2020, 1, 1, 10)), fin=make_aware(datetime(2020, 1, 1, 11))
+        )
+        for suite in ("?from=2020-01-01&to=2100-03-31", "?from=2020-01-01&to=2020-01-31"):
+            self.assertNotIn(self.postes[0].office, self.page(suite + "&view=grid").context["offices"])
+        self.cocher(self.ana)
+        self.assertIsNone(self.postes[0].personne)
+
+    def test_filtres(self):
+        Poste.objects.filter(office=self.postes[0].office_id).update(personne=self.ana)
+        complet, autre = self.postes[0].office, self.postes[1].office
+        self.assertEqual(self.page().context["offices"], [autre])
+        self.assertEqual(self.page(self.PERIODE + "&hide=0").context["offices"], [complet, autre])
+        self.assertEqual(self.page(self.PERIODE + "&hide=0&hide=1").context["offices"], [autre])
+        self.assertEqual(self.page(f"{self.PERIODE}&hide=0&services=type={complet.type_id}&days=feast").context["offices"], [complet, autre])
+        lundi = Office.objects.create(type=complet.type, debut=make_aware(datetime(2100, 3, 8, 10)), fin=make_aware(datetime(2100, 3, 8, 11)))
+        self.assertIn(lundi, self.page(self.PERIODE + "&hide=0").context["offices"])
+        self.assertNotIn(lundi, self.page(self.PERIODE + "&hide=0&days=feast").context["offices"])
+
+    def test_annuler(self):
+        self.choisir(self.ana)
+        annuler = self.page().context["annuler"]
+        self.assertEqual(annuler[:2], [self.postes[0].pk, ""])
+        self.assertIsNone(self.page().context["annuler"])  # proposé une seule fois
+        self.client.post(reverse("poste_affecter_attente", args=[annuler[0]]), {"titulaire": annuler[1]})
+        self.postes[0].refresh_from_db()
+        self.assertIsNone(self.postes[0].personne)
+
+    def test_liste_directe(self):
+        page = self.client.get(reverse("poste_affecter_attente", args=[self.poste.pk]))
+        self.assertContains(page, f'<button name="titulaire" value="u{self.ana.pk}"')
+        self.assertNotContains(page, "<select")
+
+    def test_requetes_independantes_du_nombre_d_offices(self):
+        self.choisir(self.ana)
+        for vue in ("grid", "person"):
+            suite = f"?from=2100-03-01&to=2100-05-31&hide=0&days=feast&view={vue}&role={self.poste.fonction.pk}&person=u{self.ana.pk}"
+            self.page(suite)
+            with CaptureQueriesContext(connection) as avant:
+                self.page(suite)
+            self.creer("2100-04-04" if vue == "grid" else "2100-05-02")
+            with CaptureQueriesContext(connection) as apres:
+                self.page(suite)
+            self.assertEqual(len(apres), len(avant))
 
     def test_role_tenu_sans_plus_la_fonction(self):
         self.choisir(self.ana)
@@ -2109,11 +2147,12 @@ class AttributionTests(AffectationBase):
         Absence.objects.create(personne=self.ana, debut=debut, fin=debut + timedelta(hours=1), etat=Absence.Etat.VALIDEE)
         Poste.objects.create(office=self.postes[1].office, fonction=self.poste.fonction, personne=self.ana)
         for vue in ("grid", "person"):
-            reponse = self.page(f"{self.PERIODE}&view={vue}")
+            reponse = self.page(f"{self.PERIODE}&hide=0&view={vue}&role={self.poste.fonction.pk}&person=u{self.ana.pk}")
             textes = [t for _o, _t, liste in reponse.context["alertes"] for t in liste]
             self.assertIn("absence validée", textes)
             self.assertTrue(any(t.startswith("plusieurs rôles") for t in textes))
-            self.assertEqual([(t, n) for t, n, _r in reponse.context["charge"]], [(self.ana, 2)])
+            self.assertEqual([(t, n) for t, n, _s, _r in reponse.context["charge"] if n], [(self.ana, 2)])
+        self.assertIn((self.bea, 0), [(t, n) for t, n, _s, _r in self.page(f"{self.PERIODE}&view=grid&chart=weeks&role={self.poste.fonction.pk}").context["charge"]])
 
     def test_menage_des_offices_passes(self):
         self.choisir(self.ana)

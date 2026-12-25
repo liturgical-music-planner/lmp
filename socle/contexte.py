@@ -13,6 +13,7 @@ MENU = [
     ("", [
         ("accueil", _("Accueil"), None, ("accueil",)),
         ("planning", _("Planning"), "planning.voir_planning", ("planning", "office", "publier")),
+        ("attribution", _("Attribution des rôles"), "planning.affecter", ("attribution",)),
         ("absences", _("Absences"), None, ("absence",)),
         ("chants", _("Répertoire"), "repertoire.voir_partitions", ("chant", "partition", "recueil", "reference", "depots", "demandes")),
         ("maker", _("Préparer les programmes"), "repertoire.composer_programmes", ("maker",)),
@@ -79,6 +80,8 @@ def instance(request):
         "instance": SimpleLazyObject(Instance.objects.first),
         # Lus par les gabarits seulement quand la personne est connectée.
         "menu": SimpleLazyObject(lambda: menu(request)),
+        # Barre du bas sur téléphone : trois entrées, sans l'attribution des rôles.
+        "menu_bas": SimpleLazyObject(lambda: [e for e in menu(request)[0][1] if e["nom"] != "attribution"][:3]),
         "derniere_notification": SimpleLazyObject(lambda: request.user.notification_set.aggregate(m=Max("pk"))["m"] or 0),
         "non_lues": SimpleLazyObject(lambda: request.user.notification_set.filter(lue=False).count()),
     }

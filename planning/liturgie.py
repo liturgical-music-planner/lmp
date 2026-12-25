@@ -213,6 +213,15 @@ def saison(jour):
     return next((nom for fin, nom in bornes if ecart < fin), "ordinaire")
 
 
+def nature(jour):
+    """D'un `Jour` : "dimanche", "solennite", "fete" ou "semaine". Seule définition des « dimanches et fêtes » des filtres."""
+    if jour.date.weekday() == 6:
+        return "dimanche"
+    if jour.celebration:
+        return {Rang.SOLENNITE: "solennite", Rang.FETE_SEIGNEUR: "fete", Rang.FETE: "fete"}.get(jour.celebration.rang, "semaine")
+    return "solennite" if jour.preseance == MOBILE else "semaine"  # Noël n'est pas une célébration enregistrée
+
+
 def preseance(celebration):
     if celebration.rang == Rang.SOLENNITE and celebration.regle == Regle.PAQUES:
         return MOBILE

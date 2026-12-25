@@ -1,0 +1,5 @@
+{% load i18n %}<form class="attribution-choix" method="post" action="{{ request.path }}" hx-post="{{ request.path }}" hx-target="#grille" hx-select="#grille" hx-select-oob="#messages,#a-pourvoir" hx-swap="outerHTML show:none">{% csrf_token %}<input type="hidden" name="next" value="{{ suite }}">
+<input type="search" data-noms autocomplete="off" placeholder="{% translate 'Chercher un nom' %}" aria-label="{% blocktranslate with role=poste.fonction %}Chercher un nom : {{ role }}{% endblocktranslate %}">
+{% if form.alertes %}<p class="error">{% translate "Attention :" %} {{ form.alertes|join:", " }}</p>{% endif %}
+<div class="attribution-noms">{% for groupe, noms in form.fields.titulaire.choices %}{% if groupe %}<p class="doux">{{ groupe }}</p>{% for valeur, libelle in noms %}<button name="titulaire" value="{{ valeur }}"{% if valeur == form.initial.titulaire %} aria-current="true"{% endif %}>{{ libelle }}</button>{% endfor %}{% elif poste.titulaire %}<button name="titulaire" value="">{{ noms }}</button>{% endif %}{% endfor %}</div>
+{% if form.indisponibles %}<p class="doux">{% translate "Indisponibles :" %} {{ form.indisponibles|join:", " }}</p>{% endif %}</form>

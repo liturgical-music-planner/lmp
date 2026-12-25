@@ -39,7 +39,7 @@
 <dialog class="fenetre" id="confirmation" aria-labelledby="confirmation-titre" data-oui="{% translate 'Confirmer' %}" data-non="{% translate 'Annuler' %}" data-quitter="{% translate 'Modifications non enregistrées' %}" data-perdre="{% translate 'Si vous quittez cette page maintenant, vos changements seront perdus.' %}" data-rester="{% translate 'Rester sur la page' %}" data-partir="{% translate 'Quitter sans enregistrer' %}" data-enregistrer="{% translate 'Enregistrer' %}" data-prevenir="{% translate 'À prévenir vous-même' %}" data-note="{% translate 'C’est noté' %}"><h2 id="confirmation-titre"></h2><div></div></dialog>
 {% block menu_bas %}{% if user.is_authenticated %}
 <nav class="nav bas" aria-label="{% translate 'Menu rapide' %}">
-{% for e in menu.0.1|slice:":3" %}<a href="{% url e.nom %}"{% if e.ici %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="{{ icones }}#{{ e.nom }}"/></svg>{{ e.titre }}</a>
+{% for e in menu_bas %}<a href="{% url e.nom %}"{% if e.ici %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="{{ icones }}#{{ e.nom }}"/></svg>{{ e.titre }}</a>
 {% endfor %}<button popovertarget="menu"><svg aria-hidden="true"><use href="{{ icones }}#menu"/></svg>{% translate "Menu" %}{% if non_lues %}<b class="n al">{{ non_lues }}</b>{% endif %}</button>
 </nav>
 {% endif %}{% endblock %}

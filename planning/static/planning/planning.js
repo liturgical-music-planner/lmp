@@ -101,6 +101,20 @@ const reperer = () => {
 // Écran des rôles : changer de rôle recharge la liste des personnes ; cocher un office enregistre, après la confirmation s'il est passé.
 document.addEventListener("change", e => e.target.matches("[data-envoyer]") && e.target.form.requestSubmit());
 
+// Liste directe des noms (écran des rôles) : taper filtre, flèches pour parcourir, Entrée prend le premier.
+const noms = f => tous(".attribution-noms button", f).filter(b => !b.hidden);
+const simple = t => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+document.addEventListener("input", e => e.target.matches("[data-noms]") &&
+  tous(".attribution-noms button", e.target.form).forEach(b => b.hidden = !simple(b.textContent).includes(simple(e.target.value))));
+document.addEventListener("keydown", e => {
+  const f = e.target.closest?.(".attribution-choix");
+  if (!f) return;
+  const liste = noms(f), i = liste.indexOf(e.target);
+  if (e.key === "Enter" && e.target.matches("[data-noms]")) { e.preventDefault(); liste[0]?.click(); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); liste[i + 1]?.focus(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); (liste[i - 1] ?? f.querySelector("[data-noms]")).focus(); }
+});
+
 // Changer une affectation sur place : le formulaire vient du serveur, HTMX l'envoie et remplace la grille.
 let modifie;
 const modifier = async nom => {
@@ -113,7 +127,7 @@ const modifier = async nom => {
   cacher();
   editeur.showPopover();
   placer(editeur, place);
-  editeur.querySelector("select").focus();
+  editeur.querySelector("input[type=search], select").focus();
 };
 document.addEventListener("click", e => {
   if (e.ctrlKey || e.metaKey || e.shiftKey) return;

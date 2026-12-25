@@ -9,7 +9,7 @@ from socle.models import Utilisateur
 from socle.tests import Base
 
 from .calendrier_base import importer, lire
-from .liturgie import anticipee_par_defaut, avent, calendrier, calendrier_annuel, choix, paques
+from .liturgie import anticipee_par_defaut, avent, calendrier, calendrier_annuel, choix, nature, paques
 from .models import Celebration, Office, TypeOffice
 from .noms import separer_annee
 
@@ -311,3 +311,11 @@ class CalendrierPageTests(Base):
         j.couleur, j.preseance, j.facultatives = "vert", 99, [c]
         self.assertEqual(j.couleurs, ["vert", "rouge"])
         self.assertIn("var(--k-vert) 0% 50%", j.fond_signet)
+
+
+class NatureTests(TestCase):
+    def test_dimanches_et_fetes(self):
+        jours = calendrier(date(2100, 12, 24), date(2100, 12, 28))
+        noms = [nature(j) for j in jours.values()]
+        self.assertEqual((noms[0], noms[1]), ("semaine", "solennite"))  # 24 et 25 décembre
+        self.assertEqual(nature(calendrier(date(2100, 3, 7), date(2100, 3, 7))[date(2100, 3, 7)]), "dimanche")
