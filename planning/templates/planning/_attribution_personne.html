@@ -2,6 +2,7 @@
 <nav class="carte attribution-personnes" aria-label="{% translate 'Personnes' %}"><ul>{% for c, qui, n in personnes %}<li><a href="{% querystring person=c %}"{% if c == cle %} aria-current="true"{% endif %}><span>{{ qui }}</span><span class="attribution-barre" aria-hidden="true"><i style="inline-size: {% widthratio n charge_max 100 %}%"></i></span><span class="cache">{% blocktranslate count n=n %}{{ n }} office{% plural %}{{ n }} offices{% endblocktranslate %}</span></a></li>{% empty %}<li>{% translate "Personne pour ce rôle." %}</li>{% endfor %}</ul></nav>
 <div>
 <p class="attribution-mois">{% if mois_precedent %}<a class="b" href="{% querystring month=mois_precedent from=None to=None %}">‹ {% translate "Mois précédent" %}</a>{% endif %} <a class="b" href="{% querystring month=mois_suivant from=None to=None %}">{% translate "Mois suivant" %} ›</a></p>
+{% include "planning/_habitudes.html" %}
 {% if not cle %}<p class="carte">{% translate "Choisissez une personne." %}</p>{% else %}
 {% if raccourcis %}<section class="carte attribution-lots" aria-labelledby="attribution-lots"><h2 id="attribution-lots">{% translate "Raccourcis (offices à venir)" %}</h2>{% include "planning/_attribution_lots.html" %}</section>{% endif %}
 {% if not lignes %}<p class="carte">{% translate "Aucun office à pourvoir avec ces filtres." %}</p>{% else %}

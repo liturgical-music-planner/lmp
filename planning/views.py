@@ -633,6 +633,8 @@ def office_modifier(request, pk):
             )
             noms = ", ".join(sorted({f"{poste.titulaire} ({poste.fonction})" for poste in form.retires}))
             messages.warning(request, _("Retiré avec le poste : %s.") % noms)
+        if {"date", "heure", "type"} & set(form.changed_data):
+            appliquer_habitudes(request, form.offices)
         messages.success(request, _("Modifications enregistrées."))
         return redirect("office", pk)
     return formulaire(request, form, _("Modifier un office"), reverse("office", args=[pk]), "planning/formulaire_equipe.html")
@@ -651,9 +653,21 @@ def enregistrer_sans_conflit(request, form):
             textes = refus(request, form.offices)
         if textes:
             transaction.set_rollback(True)
+        elif cree:
+            appliquer_habitudes(request, form.offices)
     for texte in textes:
         form.add_error(None, texte)
     return not textes
+
+
+def appliquer_habitudes(request, offices):
+    """Offices créés ou déplacés, une fois les avis de ce geste partis : ceux des habitudes attendent « Prévenir » ou la publication."""
+    from . import habitudes  # qui dépend de ce module, par `masse`
+
+    _n, impossibles = habitudes.appliquer(request.user, Office.objects.filter(pk__in=[o.pk for o in offices]))
+    vides = [f"{h.titulaire} ({h.fonction}), {l.office.resume()} : {l.motif}" for h, l in impossibles if not l.sans_place]
+    if vides and request.user.has_perm("planning.affecter"):  # le motif peut être une absence
+        messages.warning(request, _("Habitude non suivie, poste laissé vide : %s.") % " ; ".join(vides))
 
 
 def concernes(offices):
@@ -930,9 +944,15 @@ def type_transferer(request, pk):
     return formulaire(request, form, _("Transférer les offices « %s »") % objet, "types")
 
 
+def habitudes_perdues(objet):
+    n = objet.habitude_set.count()
+    return _("Habitudes d'affectation supprimées avec : %d.") % n if n else ""
+
+
 @droit("planning.gerer_types")
 def type_supprimer(request, pk):
-    return supprimer(request, get_object_or_404(TypeOffice, pk=pk), "types")
+    objet = get_object_or_404(TypeOffice, pk=pk)
+    return supprimer(request, objet, "types", habitudes_perdues(objet))
 
 
 @droit("planning.gerer_types")
@@ -993,7 +1013,8 @@ def fonction_transferer(request, pk):
 
 @droit("planning.gerer_types")
 def fonction_supprimer(request, pk):
-    return supprimer(request, get_object_or_404(Fonction, pk=pk), "fonctions")
+    objet = get_object_or_404(Fonction, pk=pk)
+    return supprimer(request, objet, "fonctions", habitudes_perdues(objet))
 
 
 # Extérieurs et fonctions

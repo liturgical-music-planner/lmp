@@ -11,7 +11,7 @@ from django.dispatch import receiver
 from django.utils.crypto import get_random_string
 from django.forms.utils import from_current_timezone
 from django.utils import timezone
-from django.utils.dates import MONTHS
+from django.utils.dates import MONTHS, WEEKDAYS
 from django.utils.formats import date_format
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop as N
@@ -599,6 +599,66 @@ class Candidature(models.Model):
 
     def __str__(self):
         return f"{self.titulaire} ({self.fonction}), {self.office.resume()}"
+
+
+class Habitude(models.Model):
+    """« Tous les mardis à la messe de 10 h, c'est Paul », quelle que soit la série de l'office (voir `habitudes`)."""
+
+    personne = models.ForeignKey(Utilisateur, models.CASCADE, null=True, editable=False)
+    exterieur = models.ForeignKey(Exterieur, models.CASCADE, null=True, editable=False)
+    fonction = models.ForeignKey(Fonction, models.CASCADE, verbose_name=_("fonction"))
+    type = models.ForeignKey(TypeOffice, models.CASCADE, verbose_name=_("type d'office"))
+    jour = models.PositiveSmallIntegerField(_("jour"), choices=WEEKDAYS.items())  # 0 : lundi
+    heure = models.TimeField(_("heure"))  # locale
+    debut = models.DateField(_("à partir du"))
+    fin = models.DateField(_("jusqu'au"), null=True, blank=True)
+
+    class Meta:
+        verbose_name = _("habitude")
+        ordering = ["jour", "heure", "pk"]
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(condition=models.Q(personne__isnull=False) ^ models.Q(exterieur__isnull=False), name="habitude_une_personne")
+        ]
+
+    @property
+    def titulaire(self):
+        return self.personne or self.exterieur
+
+    @property
+    def quand(self):
+        return _("Tous les %(jour)ss à %(heure)s") % {"jour": str(self.get_jour_display()).lower(), "heure": f"{self.heure:%H:%M}"}
+
+    def __str__(self):
+        return f"{self.titulaire} ({self.fonction}), {self.type} : {self.quand}"
+
+    def clean(self):
+        super().clean()
+        if self.debut and self.fin and self.fin < self.debut:
+            raise ValidationError({"fin": _("Cette date doit suivre la première.")})
+        if self.debut and self.doublon():
+            raise ValidationError(_("Cette habitude existe déjà."))
+
+    def doublon(self):
+        """Une autre habitude dit-elle déjà la même chose, sur une période au moins aussi longue ?"""
+        memes = Habitude.objects.exclude(pk=self.pk).filter(
+            personne=self.personne_id, exterieur=self.exterieur_id, fonction=self.fonction_id, type=self.type_id, jour=self.jour, heure=self.heure
+        )
+        sans_fin = models.Q(fin=None)
+        return memes.filter(sans_fin | models.Q(fin__gte=self.fin) if self.fin else sans_fin, debut__lte=self.debut).exists()
+
+    def reporter(self, **champs):
+        """Passe à une autre fonction ou à un autre type ; disparaît si une autre dit déjà la même chose."""
+        for nom, valeur in champs.items():
+            setattr(self, nom, valeur)
+        self.delete() if self.doublon() else self.save()
+
+    def offices(self, parmi):
+        """Ceux de ce queryset qu'elle concerne : à venir, non annulés, du bon type, à ce jour et à cette heure."""
+        periode = {"debut__date__gte": self.debut} | ({"debut__date__lte": self.fin} if self.fin else {})
+        return parmi.filter(
+            type=self.type_id, annule=False, fin__gt=timezone.now(), debut__iso_week_day=self.jour + 1, debut__time=self.heure, **periode
+        )
 
 
 class AvisEnAttente(models.Model):

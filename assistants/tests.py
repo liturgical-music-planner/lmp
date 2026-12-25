@@ -1,7 +1,7 @@
 import json
 import logging
 from base64 import b64decode, b64encode, urlsafe_b64encode
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 from io import BytesIO
 from secrets import token_urlsafe
@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from orgues.models import Orgue, Reservation
 from orgues.tests import JOUR, OrguesBase
-from planning.models import Absence, Candidature, Office, Poste, TypeOffice
+from planning.models import Absence, Candidature, Habitude, Office, Poste, TypeOffice
 from planning.tests import AffectationBase
 from repertoire.models import Chant, Lectures, Ligne, Moment, Partition, Programme, Recueil, Reference, Temps
 from repertoire.paroles import ocr_possible
@@ -516,6 +516,11 @@ class PlanningOutilsTests(AvecMcp, AffectationBase):
         self.reussi("annuler_office", id=premier.pk, annule=True, motif="Travaux")
         premier.refresh_from_db()
         self.assertEqual((premier.publie, premier.annule, premier.motif_annulation), (True, True, "Travaux"))
+
+    def test_habitude_suivie_a_la_creation(self):
+        Habitude.objects.create(personne=self.ana, fonction=self.fonction, type=self.messe, jour=6, heure=time(9), debut=date(2027, 1, 1))
+        [cree] = self.reussi("creer_office", type=self.messe.pk, date="2100-04-04", heure="09:00")["offices"]
+        self.assertTrue(Poste.objects.filter(office=cree["id"], personne=self.ana).exists())
 
     def test_affecter_un_poste(self):
         self.reussi("affecter_poste", poste=self.poste.pk, personne=f"u{self.ana.pk}")

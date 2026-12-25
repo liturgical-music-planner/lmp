@@ -61,7 +61,7 @@ from socle import debit, donnees, dropbox, google, nextcloud, s3, sauvegarde, ve
 from config.urls import urlpatterns as modules
 from orgues.models import EFFACE, Entretien, Facteur, Orgue, Reservation, Signalement, Usage
 from planning.acces import creer
-from planning.models import Autorisation, Lien, Absence, Celebration, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
+from planning.models import Autorisation, Lien, Absence, Celebration, Exterieur, Fonction, GroupeOffice, Habitude, Office, Poste, TypeOffice
 from repertoire.models import Chant, Import, Moment, Partition, Programme, Recueil, RecueilPersonnalise, Reference, Temps
 from oauth2_provider.models import AccessToken, Application, Grant, RefreshToken
 
@@ -473,6 +473,7 @@ class PagesTests(Base):
         pks["mediatheque"] = ImageMediatheque.objects.create(nom="Logo", fichier="absent.png", alt="Logo").pk
         pks["exterieur"] = Exterieur.objects.create(nom="Passage").pk
         pks["absence"] = Absence.objects.create(personne=compte, debut=timezone.now(), fin=timezone.now() + timedelta(hours=1)).pk
+        pks["habitude"] = Habitude.objects.create(personne=compte, fonction_id=pks["fonction"], type_id=pks["type"], jour=1, heure=datetime(2030, 1, 1, 10).time(), debut=timezone.localdate()).pk
         pks["chant"] = Chant.objects.create(titre="Ave Maria").pk
         pks |= {"moment": Moment.objects.first().pk, "temps": Temps.objects.first().pk}
         pks["partition"] = Partition.objects.create(chant_id=pks["chant"], pages=1, fichier="absent.pdf").pk
@@ -492,7 +493,7 @@ class PagesTests(Base):
         EmplacementSauvegarde.objects.create(mode="local")
         for route in urlpatterns:
             ignorees = {"deconnexion", "utilisateur_activer", "utilisateur_lien", "password_reset_confirm", "connexion", "signaler_lien", "signalement_supprimer", "verification", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom", "double_auth_retirer", "reserver_orgue_lien", "annuler_orgue_lien", "demander_orgue"}
-            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "recueil_perso_ligne", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester", "reglages_verifications_actualiser", "attribution_cocher", "attribution_prevenir"} or route.name.startswith(("poste_", "programme_", "installation", "assistants")) or route.name in self.PUBLIQUES | {"reglages_experimental"}:  # ce dernier : absent d'une version stable
+            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "depots_ranger", "recueil_perso_ligne", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester", "reglages_verifications_actualiser", "attribution_cocher", "attribution_lot", "attribution_prevenir"} or route.name.startswith(("poste_", "programme_", "installation", "assistants")) or route.name in self.PUBLIQUES | {"reglages_experimental"}:  # ce dernier : absent d'une version stable
                 continue
             cle = "recueil_perso" if route.name.startswith("recueil_perso") else route.name.split("_")[0]
             args = [pks.get(cle, compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else ["identite"] if "<slug:nom>" in str(route.pattern) else []
@@ -2854,6 +2855,17 @@ class DepartTests(Base):
         self.assertEqual((ext.nom, ext.email, ext.telephone), ("Ancien membre", "", ""))
         poste_ext.refresh_from_db()
         self.assertEqual(poste_ext.exterieur, ext)
+
+    def test_depart_sans_nom_ni_coordonnees_au_journal(self):
+        cible, ext, *_ = self.monter()
+        self.entrer(self.compte("rh@x.fr", "effacer_donnees_personne", "voir_utilisateurs"))
+        Journal.objects.all().delete()
+        self.client.post(reverse("depart_compte", args=[cible.pk]), {"confirme": "1"})
+        self.client.post(reverse("depart_exterieur", args=[ext.pk]), {"confirme": "1"})
+        lignes = [f"{j.cible} {j.detail}" for j in Journal.objects.all()]
+        self.assertTrue(any("nom" in l for l in lignes))  # le changement reste inscrit, sans ses valeurs
+        for interdit in ("Zoé", "Martin", "cible@x.fr", "0611111111", "Dupont", "d@x.fr", "0622222222"):
+            self.assertNotIn(interdit, " ".join(lignes))
 
     def test_supprimer_un_exterieur_deja_utilise_l_anonymise(self):
         _cible, ext, _p, poste_ext, _d = self.monter()
@@ -5604,6 +5616,7 @@ class AdressesDestructrices(Base):
             "autorisation_retirer_compte": cible,
             "autorisation_retirer_exterieur": exterieur,
             "absence": Absence.objects.create(personne=cible, debut=demain, fin=demain + timedelta(days=1)),
+            "habitude": Habitude.objects.create(personne=cible, fonction=Fonction.objects.create(nom="Violoniste"), type=type_office, jour=1, heure=datetime(2030, 1, 1, 10).time(), debut=timezone.localdate()),
             "celebration": Celebration.objects.create(nom="Dédicace", rang="solennite", jour=12, mois=10),
             "exterieur": exterieur,
             "type": type_office,

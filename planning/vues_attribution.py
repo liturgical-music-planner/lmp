@@ -23,11 +23,11 @@ from socle.emails import mail_configure
 from socle.models import Instance, trier
 from socle.views import droit, retenir
 
-from . import avis, masse
+from . import avis, habitudes, masse
 from .charge import debut_semaine, depassements, par_personne
 from .filtres import FiltreOffices
 from .liturgie import genres
-from .models import Fonction, Office, Poste
+from .models import Fonction, Habitude, Office, Poste
 from .mois import detail, preparer
 from .views import ANNULER, conflits, conflits_de, suite, verrou
 
@@ -146,8 +146,21 @@ def raccourcis(acteur, lots, fonction, titulaire, filtre, selection=()):
         lignes = masse.plan_affectation(offices_du_lot(acteur, lot, fonction, filtre, selection), fonction, titulaire)
         possibles, impossibles = sum(l.possible for l in lignes), [l for l in lignes if not l.possible and not l.deja]
         if possibles or impossibles:
-            resultat.append({"lot": lot, "nom": nom, "possibles": possibles, "impossibles": impossibles})
+            repere = lot.removeprefix("day-") if lot.startswith("day-") else ""  # peut devenir une habitude
+            resultat.append({"lot": lot, "nom": nom, "possibles": possibles, "impossibles": impossibles, "repere": repere})
     return resultat
+
+
+def habitudes_de(acteur, titulaire):
+    """Habitudes de cette personne avec leurs dates restées sans elle (`manques`) ; sans personne choisie : toutes, sans ce détail."""
+    liste = Habitude.objects.select_related("fonction", "type", "personne", "exterieur")
+    if not titulaire:
+        noms = trier({h.titulaire for h in liste})
+        return sorted(liste, key=lambda h: noms.index(h.titulaire))
+    liste = [h for h in liste if h.titulaire == titulaire]
+    for h in liste:
+        h.manques = [l for l in habitudes.plan(h, Office.objects.visibles(acteur)) if not l.deja]
+    return liste
 
 
 @require_POST
@@ -281,6 +294,7 @@ def attribution(request):
                     lots = {"selection": _("Les offices sélectionnés")} | lots
                 contexte["raccourcis"] = raccourcis(request.user, lots, fonction, personnes[cle], filtre, selection)
         contexte |= {"cle": cle, "titulaire": personnes.get(cle), "lignes": lignes, "selection": selection}
+        contexte["habitudes"] = habitudes_de(request.user, personnes.get(cle))
         if form.is_valid():
             du = form.cleaned_data["du"]
             premier = du.replace(day=1)

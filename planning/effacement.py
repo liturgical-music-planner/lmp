@@ -8,7 +8,7 @@ from socle.langues import plus_tard
 
 from django.db.models import Q
 
-from .models import Absence, Autorisation, Candidature, Lien, Office, Poste
+from .models import Absence, Autorisation, Candidature, Habitude, Lien, Office, Poste
 
 regle("lien_expire", _("Lien d'accès expiré : effacé après son expiration"), 1)
 regle("absence_passee", _("Absence passée : effacée (avec son motif) après"), 12)
@@ -54,6 +54,12 @@ def effacer_offices(liste):
 
 
 effacement(_("Anciens offices : personnes et notes à effacer"), "office_ancien", anciens_offices, effacer_offices, str)
+effacement(
+    _("Habitudes d'affectation terminées, à supprimer"),
+    "office_ancien",
+    lambda limite: Habitude.objects.filter(fin__lt=localdate(limite)).select_related("personne", "exterieur", "fonction", "type"),
+    lambda liste: liste.delete()[1].get("planning.Habitude", 0),
+)
 
 
 def devenus_majeurs(limite):

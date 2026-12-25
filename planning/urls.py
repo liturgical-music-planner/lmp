@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import mineurs, views, vues_attribution, vues_masse
+from . import mineurs, views, vues_attribution, vues_habitudes, vues_masse
 
 urlpatterns = [
     path("", views.planning, name="planning"),
@@ -21,6 +21,9 @@ urlpatterns = [
     path("services/assign/series/", vues_attribution.affecter_lot, name="attribution_lot"),
     path("services/assign/check/", vues_attribution.cocher, name="attribution_cocher"),
     path("services/assign/notify/", vues_attribution.prevenir, name="attribution_prevenir"),
+    path("services/assign/habits/new/", vues_habitudes.editer, name="habitude_creer"),
+    path("services/assign/habits/<int:pk>/", vues_habitudes.editer, name="habitude_modifier"),
+    path("services/assign/habits/<int:pk>/delete/", vues_habitudes.arreter, name="habitude_arreter"),
     path("services/<int:pk>/team/", views.office_affecter, name="office_affecter"),
     path("positions/<int:pk>/assign/", views.poste_affecter, name="poste_affecter"),
     path("positions/<int:pk>/assign/quiet/", views.poste_affecter, {"attente": True}, name="poste_affecter_attente"),

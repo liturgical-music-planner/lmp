@@ -1,7 +1,7 @@
 from socle.export import date, fournisseur
 from socle.models import Utilisateur
 
-from .models import Absence, Autorisation, Candidature, Poste
+from .models import Absence, Autorisation, Candidature, Habitude, Poste
 
 
 def champ(personne):
@@ -20,6 +20,10 @@ def planning(personne):
         "candidatures": [
             {"office": c.office.resume(), "fonction": str(c.fonction)}
             for c in Candidature.objects.filter(**f).select_related("office__type", "fonction")
+        ],
+        "habitudes": [
+            {"fonction": str(h.fonction), "type": str(h.type), "quand": h.quand, "debut": date(h.debut), "fin": date(h.fin)}
+            for h in Habitude.objects.filter(**f).select_related("fonction", "type")
         ],
     }
     donnees["mineur"] = {"mineur": personne.mineur, "majeur_le": date(personne.majeur_le)}

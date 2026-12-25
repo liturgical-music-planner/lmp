@@ -34,6 +34,8 @@ def anonymiser(personne):
     """Tout ou rien. Les verrous (soi-même, droits supérieurs, dernier administrateur) sont aux vues."""
     for module in MODULES:
         import_module(module)
+    # Le journal dit que la fiche a changé, sans recopier le nom ni les coordonnées qu'on efface.
+    personne.journal_secrets = {champ.name for champ in personne._meta.concrete_fields}
     with transaction.atomic():
         if isinstance(personne, Utilisateur):
             _compte(personne)

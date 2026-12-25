@@ -1,6 +1,6 @@
 import re
 from unittest import mock
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from importlib import import_module
 from io import StringIO
 from uuid import uuid4
@@ -27,7 +27,7 @@ from .apps import installer
 from .avis import en_attente
 from .charge import depassements
 from .langues import plusieurs_langues, une_lecture_par_page
-from .models import LANGUES, Absence, AvisEnAttente, BesoinType, Candidature, Exterieur, Fonction, GroupeOffice, Office, Poste, TypeOffice
+from .models import LANGUES, Absence, AvisEnAttente, BesoinType, Candidature, Exterieur, Fonction, GroupeOffice, Habitude, Office, Poste, TypeOffice
 from .forms import OfficeCreationForm
 from .views import ouverts_exterieur, peut_postuler
 
@@ -2234,3 +2234,176 @@ class AttributionTests(AffectationBase):
         Instance.objects.update(rappels_le=None)
         self.page()
         self.assertFalse(AvisEnAttente.objects.exists())
+
+
+class HabitudeTests(AffectationBase):
+    """« Tous les dimanches à la messe de 10h30, c'est Ana » : postes vides seulement, sans prévenir, chaque date à confirmer."""
+
+    def setUp(self):
+        super().setUp()
+        self.mode("confirmer")
+        self.creer("2100-03-14")
+        self.creer("2100-03-15")  # lundi
+        self.creer("2100-03-21", heure="18:00")
+        Office.objects.update(publie=True)
+        Notification.objects.all().delete()
+        self.orgue = self.poste.fonction
+        self.bea = self.compte("bea@exemple.org", modele="Organiste")
+        self.orgue.personnes.add(self.bea)
+
+    def garder(self, titulaire=None, **champs):
+        titulaire = titulaire or self.ana
+        donnees = {"qui": masse.cle(titulaire), "fonction": self.orgue.pk, "type": self.messe.pk, "jour": 6, "heure": "10:30", "debut": "2027-01-01", "fin": ""}
+        return self.client.post(reverse("habitude_creer"), donnees | champs, follow=True)
+
+    def changer(self, habitude, **champs):
+        donnees = {"type": habitude.type_id, "jour": habitude.jour, "heure": "10:30", "debut": habitude.debut.isoformat(), "fin": ""}
+        return self.client.post(reverse("habitude_modifier", args=[habitude.pk]), donnees | champs, follow=True)
+
+    def tenus(self, personne):
+        return jours(p.office for p in Poste.objects.filter(personne=personne).order_by("office__debut"))
+
+    def absence(self, jour):
+        debut = make_aware(datetime.combine(date.fromisoformat(jour), time(9)))
+        Absence.objects.create(personne=self.ana, debut=debut, fin=debut + timedelta(hours=4), etat=Absence.Etat.VALIDEE)
+
+    def test_offices_a_venir_et_avis_groupe(self):
+        self.garder()
+        self.assertEqual(self.tenus(self.ana), ["2100-03-07", "2100-03-14"])
+        self.assertFalse(Poste.objects.filter(personne=self.ana, confirme=True).exists())
+        self.assertFalse(Notification.objects.exists())
+        self.client.post(reverse("attribution_prevenir"))
+        [texte] = self.avis(self.ana)
+        self.assertIn("7 mars 2100", texte)
+        self.assertIn("14 mars 2100", texte)
+
+    def test_offices_crees_ensuite_quelle_que_soit_la_serie(self):
+        self.garder(fin="2100-04-11")
+        self.creer("2100-04-03", repetition="jour", occurrences=16)
+        self.assertEqual(self.tenus(self.ana)[2:], ["2100-04-04", "2100-04-11"])
+        self.assertFalse(Notification.objects.exists() or AvisEnAttente.objects.filter(office__publie=False).exists())
+        self.creer("2100-04-04", type=TypeOffice.objects.get(nom="Vêpres").pk)
+        self.assertEqual(len(self.tenus(self.ana)), 4)
+
+    def test_office_deplace(self):
+        self.garder()
+        lundi = Office.objects.get(debut__date="2100-03-15")
+        self.modifier(lundi, titre="Patronale")
+        self.assertEqual(len(self.tenus(self.ana)), 2)
+        Notification.objects.all().delete()
+        self.modifier(lundi, date="2100-03-28")
+        self.assertEqual(self.tenus(self.ana)[-1], "2100-03-28")
+        self.assertEqual(self.avis(self.ana), [])  # attend « Prévenir »
+        self.assertTrue(AvisEnAttente.objects.filter(office=lundi, personne=self.ana, fonctions=[]).exists())
+
+    def test_ne_remplace_jamais_et_ne_revient_pas_sur_un_refus(self):
+        self.affecter(self.bea)
+        self.garder()
+        self.assertEqual((self.tenus(self.bea), self.tenus(self.ana)), (["2100-03-07"], ["2100-03-14"]))
+        self.affecter(None, Poste.objects.get(personne=self.ana))  # comme un refus
+        self.modifier(Office.objects.get(debut__date="2100-03-14"), note="Salle froide")
+        self.changer(Habitude.objects.get(), fin="2100-12-31")
+        self.assertEqual(self.tenus(self.ana), [])
+        self.assertEqual(self.garder(self.bea).status_code, 200)
+        self.assertEqual(self.tenus(self.bea), ["2100-03-07", "2100-03-14"])
+
+    def test_absente_poste_vide_et_signale(self):
+        self.absence("2100-03-14")
+        self.assertContains(self.garder(), "absence validée")
+        self.assertEqual(self.tenus(self.ana), ["2100-03-07"])
+        self.absence("2100-04-04")
+        self.creer("2100-04-04")
+        self.assertContains(self.client.get(reverse("accueil")), "Habitude non suivie, poste laissé vide")
+        self.assertEqual(self.tenus(self.ana), ["2100-03-07"])
+        page = self.client.get(reverse("attribution") + f"?from=2100-03-01&to=2100-03-31&view=person&role={self.orgue.pk}&person=u{self.ana.pk}")
+        [habitude] = page.context["habitudes"]
+        self.assertEqual([l.motif for l in habitude.manques], ["absence validée"] * 2)
+        self.assertContains(page, reverse("habitude_arreter", args=[habitude.pk]))
+
+    def test_motif_tu_a_qui_n_affecte_pas(self):
+        self.garder()
+        self.absence("2100-04-04")
+        self.entrer(self.compte("cree@exemple.org", "voir_planning", "voir_brouillons", "creer_office"))
+        self.creer("2100-04-04")
+        self.creer("2100-04-11")
+        self.assertNotContains(self.client.get(reverse("accueil")), "absence validée")
+        self.assertEqual(self.tenus(self.ana)[-1], "2100-04-11")  # voulu par qui a gardé l'habitude
+
+    def test_fonction_perdue(self):
+        self.garder()
+        self.orgue.personnes.remove(self.ana)
+        self.creer("2100-04-04")
+        self.assertEqual(len(self.tenus(self.ana)), 2)
+
+    def test_droits_et_saisies_refusees(self):
+        self.garder()
+        self.assertContains(self.garder(), "Cette habitude existe déjà.")
+        self.assertContains(self.garder(jour=0, fin="2026-01-01"), "Cette date doit suivre la première.")
+        sans = self.compte("eve@exemple.org")
+        self.garder(sans)
+        sans.competences.add(Fonction.objects.get(nom="Trompettiste"))
+        self.assertContains(self.garder(sans), "Cette personne n&#x27;a pas cette fonction.")
+        habitude = Habitude.objects.get()
+        self.entrer(self.ana)
+        for nom, args in (("habitude_creer", []), ("habitude_modifier", [habitude.pk]), ("habitude_arreter", [habitude.pk])):
+            self.assertEqual(self.client.post(reverse(nom, args=args)).status_code, 403)
+
+    def test_formulaire_prerempli_depuis_un_raccourci(self):
+        page = self.client.get(reverse("attribution") + f"?from=2100-03-01&to=2100-03-31&view=person&role={self.orgue.pk}&person=u{self.ana.pk}")
+        self.assertContains(page, "Garder comme habitude")
+        form = self.client.get(reverse("habitude_creer") + f"?person=u{self.ana.pk}&role={self.orgue.pk}&service={self.office.pk}").context["form"]
+        self.assertEqual([form[n].value() for n in ("qui", "type", "jour", "heure")], [f"u{self.ana.pk}", self.messe.pk, 6, time(10, 30)])
+
+    def test_modifier(self):
+        self.garder()
+        habitude = Habitude.objects.get()
+        self.changer(habitude, jour=0)
+        self.assertEqual(self.tenus(self.ana), ["2100-03-07", "2100-03-14", "2100-03-15"])
+        habitude.refresh_from_db()
+        self.changer(habitude, jour=6, retirer="on")
+        self.assertEqual(self.tenus(self.ana), ["2100-03-07", "2100-03-14"])
+
+    def test_arreter(self):
+        for retirer, restent in (({}, 2), ({"retirer": "on"}, 0)):
+            with self.subTest(retirer=retirer):
+                self.garder()
+                adresse = reverse("habitude_arreter", args=[Habitude.objects.get().pk])
+                self.assertContains(self.client.get(adresse), "Retirer aussi cette personne de 2 offices à venir")
+                self.client.post(adresse, retirer)
+                self.assertFalse(Habitude.objects.exists())
+                self.assertEqual(len(self.tenus(self.ana)), restent)
+        self.assertFalse(Notification.objects.exists())
+
+    def test_exterieur_depart_et_export(self):
+        from .export import planning
+
+        passage = Exterieur.objects.create(nom="De passage")
+        passage.competences.add(self.orgue)
+        self.garder(passage)
+        self.assertEqual(Poste.objects.filter(exterieur=passage).count(), 2)
+        self.assertEqual([h["quand"] for h in planning(passage)["habitudes"]], ["Tous les dimanches à 10:30"])
+        self.garder(jour=0)
+        anonymiser(passage)
+        self.assertEqual([h.titulaire for h in Habitude.objects.all()], [self.ana])
+        anonymiser(self.ana)
+        self.assertFalse(Habitude.objects.exists())
+
+    def test_fusion_de_fonctions_et_transfert_de_type(self):
+        chantre, vepres = Fonction.objects.get(nom="Chantre"), TypeOffice.objects.get(nom="Vêpres")
+        commun = {"personne": self.ana, "type": self.messe, "jour": 6, "heure": time(10, 30), "debut": date(2027, 1, 1)}
+        Habitude.objects.create(fonction=self.orgue, **commun)
+        gardee = Habitude.objects.create(fonction=chantre, **commun)
+        autre = Habitude.objects.create(fonction=self.orgue, **commun | {"jour": 1})
+        self.client.post(reverse("fonction_transferer", args=[self.orgue.pk]), {"vers": chantre.pk, "supprimer": "on", "confirmer": "on"})
+        self.assertEqual({(h.pk, h.fonction) for h in Habitude.objects.all()}, {(gardee.pk, chantre), (autre.pk, chantre)})
+        self.client.post(reverse("type_transferer", args=[self.messe.pk]), {"vers": vepres.pk, "confirmer": "on"})
+        self.assertEqual({h.type for h in Habitude.objects.all()}, {vepres})
+        self.assertContains(self.client.get(reverse("type_supprimer", args=[vepres.pk])), "supprimées avec : 2.")
+
+    def test_habitude_terminee_effacee(self):
+        donnees.valider(Instance.objects.get())
+        commun = {"personne": self.ana, "fonction": self.orgue, "type": self.messe, "jour": 6, "heure": time(10, 30), "debut": date(2015, 1, 1)}
+        Habitude.objects.create(**commun, fin=date(2016, 1, 1))
+        gardee = Habitude.objects.create(**commun)
+        call_command("erase_data", stdout=mock.Mock())
+        self.assertEqual(list(Habitude.objects.all()), [gardee])

@@ -15,7 +15,7 @@ from socle.models import Instance, Utilisateur, trier
 
 from .langues import plusieurs_langues
 from .liturgie import ANTICIPEE, anticipee_par_defaut, calendrier, genres, paques
-from .models import DUREE, LANGUES, Absence, AvisEnAttente, BesoinType, Candidature, Exterieur, Fonction, Office, Poste, TypeOffice, cle, competents
+from .models import DUREE, LANGUES, Absence, AvisEnAttente, BesoinType, Candidature, Exterieur, Fonction, Habitude, Office, Poste, TypeOffice, cle, competents
 
 JOUR_MIN, JOUR_MAX = date(1900, 1, 1), date(2200, 12, 31)
 
@@ -202,6 +202,8 @@ class TransfertForm(forms.Form):
         """Renvoie le nombre d'offices transférés. Les équipes, horaires et lieux restent ceux de chaque office."""
         if self.cleaned_data["garder_nom"]:
             self.offices.filter(titre="").update(titre=self.type.nom)
+        for habitude in self.type.habitude_set.all():
+            habitude.reporter(type=self.cleaned_data["vers"])
         return self.offices.update(type=self.cleaned_data["vers"])
 
 
@@ -249,6 +251,8 @@ class FusionForm(forms.Form):
             else:
                 besoin.fonction = nouvelle
                 besoin.save()
+        for habitude in ancienne.habitude_set.all():
+            habitude.reporter(fonction=nouvelle)
         deja = Candidature.objects.filter(fonction=nouvelle)
         for c in ancienne.candidature_set.all():
             if deja.filter(office=c.office_id, personne=c.personne_id, exterieur=c.exterieur_id).exists():
@@ -714,6 +718,41 @@ class AttributionForm(PublicationForm):
         d = super().clean()
         if not self.errors and (d["au"] - d["du"]).days > 366:
             raise ValidationError({"au": _("Un an au plus.")})
+        return d
+
+
+class HabitudeForm(forms.ModelForm):
+    """La personne et la fonction ne changent plus ensuite : pour quelqu'un d'autre, une autre habitude."""
+
+    qui = forms.ChoiceField(label=gettext_lazy("Personne"))
+    heure = champ_heure(gettext_lazy("Heure"))
+    debut = champ_date(gettext_lazy("À partir du"))
+    fin = champ_date(gettext_lazy("Jusqu'au"), required=False, help_text=gettext_lazy("Vide : sans fin."))
+
+    class Meta:
+        model = Habitude
+        fields = ["qui", "fonction", "type", "jour", "heure", "debut", "fin"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            personnes = [self.instance.titulaire]
+            self.initial["qui"] = cle(self.instance.titulaire)
+            self.fields["qui"].disabled = self.fields["fonction"].disabled = True
+            self.fields["retirer"] = champ_suivants(gettext_lazy("Retirer aussi cette personne des offices à venir qui ne correspondent plus"))
+        else:
+            comptes = Utilisateur.objects.filter(is_active=True, competences__isnull=False).distinct()
+            personnes = [*trier(comptes), *trier(Exterieur.objects.filter(competences__isnull=False).distinct())]
+        self.personnes = {cle(p): p for p in personnes}
+        self.fields["qui"].choices = [("", "---------"), *self.personnes.items()]
+
+    def clean(self):
+        d = super().clean()
+        if not self.instance.pk and (qui := d.get("qui")):
+            if (fonction := d.get("fonction")) and qui not in competents(fonction):
+                raise ValidationError({"qui": _("Cette personne n'a pas cette fonction.")})
+            self.instance.exterieur = p if isinstance(p := self.personnes[qui], Exterieur) else None
+            self.instance.personne = None if self.instance.exterieur else p
         return d
 
 
