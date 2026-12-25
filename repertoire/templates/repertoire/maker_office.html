@@ -6,9 +6,11 @@
 <span class="doux">{{ office.debut|date:"l j F, H:i" }}{% if office.lieu %} · {{ office.lieu }}{% endif %}{% if rang %} · {{ rang }} / {{ total }}{% endif %}</span>
 {% if suivant %}<a class="b" rel="next" href="{% url 'maker_office' suivant.pk %}?{{ demande }}">{% translate "Suivant" %} →</a>{% endif %}
 <a class="b" href="{% url 'maker' %}">{% translate "Choisir d'autres offices" %}</a></nav>
+<div class="maker-jour">{% include "planning/_jour_liturgique.html" with j=jour avec_annee=True %} <span class="e">{{ temps }}</span></div>
 {% if erreur %}<p class="message warning" role="alert">{{ erreur }}</p>{% endif %}
 {% if acces.pdf %}<p class="message warning">{% translate "Ce programme est masqué par le PDF de cet office." %}</p>{% endif %}
 <div class="maker">
+{% include "repertoire/_maker_cote.html" %}
 <form class="carte programme maker-form" id="maker-form"{% if brouillon %} hx-post="{{ request.get_full_path }}" hx-trigger="maker, submit" hx-swap="none" hx-sync="this:queue last" hx-disinherit="*"{% else %} method="post"{% endif %}>{% csrf_token %}
 {% include "repertoire/_maker_etat.html" %}
 <ol class="saisie" data-lignes data-ligne="{{ acces.adresses.ligne }}">{% for ligne in lignes %}{% include "repertoire/_ligne.html" %}{% endfor %}</ol>
@@ -17,7 +19,6 @@
 {% else %}<p class="doux">{% translate "Ce programme est publié : rien n'est enregistré avant « Enregistrer », et les personnes affectées seront alors prévenues." %}</p>
 <div class="actions pied"><button class="b plein">{% translate "Enregistrer" %}</button></div>{% endif %}
 <p><a href="{{ acces.retour }}">{% translate "Voir l'office" %}</a></p></form>
-{# Les aides des lots suivants (nom liturgique, offices voisins, notes, lectures) prennent place dans cette colonne. #}
 <aside class="carte maker-volet" data-choix aria-label="{% translate 'Chercher un chant' %}">
 <h2>{% translate "Chercher un chant" %}</h2><p class="doux" aria-live="polite">{% translate "Ligne :" %} <b data-cible></b></p>
 <input type="hidden" name="maker" value="1"><input type="hidden" name="moment">

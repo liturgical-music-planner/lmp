@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.timezone import localdate
@@ -12,11 +12,11 @@ from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 
 from planning.masse import selectionner
-from planning.models import Office, Poste, TypeOffice
+from planning.models import Office, Poste, TypeOffice, prepare_programmes
 
 from .forms import MakerForm
-from .models import Moment
-from .programme import depart, enregistrer, lues
+from .models import Moment, Temps
+from .programme import contexte_lectures, depart, enregistrer, jour_liturgique, lues, messes_entieres, poser_messe, saison_du_jour, voisins
 from .views import composeur, preparer
 
 
@@ -40,7 +40,7 @@ def offices_maker(personne, demande):
 @never_cache
 def maker(request):
     """Choix des offices ; une fois faits, ouvre le premier. La liste voyage dans l'adresse."""
-    if not (request.user.has_perm("repertoire.composer_programmes") or Poste.objects.filter(personne=request.user, fonction__compose=True).exists()):
+    if not prepare_programmes(request.user):
         raise PermissionDenied
     choisi = "o" in request.GET or "from" in request.GET
     if choisi and (offices := offices_maker(request.user, request.GET)):
@@ -56,10 +56,17 @@ def maker(request):
 def maker_office(request, acces):
     version, erreur = str(acces.programme.version if acces.programme else 0), ""
     if request.method == "POST":
+        if "meeting" in request.POST:  # notes de réunion : hors du programme, donc ni version ni avis
+            Office.objects.filter(pk=acces.office.pk).update(note_reunion=request.POST["meeting"].strip()[:5000])
+            return HttpResponse(_("Enregistré."))
         try:
             lignes = lues(request.POST)
         except ValueError:
             return HttpResponseBadRequest()
+        if "mass" in request.POST:  # rend les lignes ; la page les enregistre comme tout autre choix
+            poses, laisses, absents = poser_messe(lignes, request.POST["mass"], "replace" in request.POST)
+            contexte = {"acces": acces, "lignes": preparer(lignes), "moments": Moment.par_etiquette(), "maker": True}
+            return render(request, "repertoire/_maker_messe.html", contexte | {"poses": poses, "laisses": laisses, "absents": absents})
         recue = request.POST.get("version")
         # Jamais de publication ici : un brouillon ne prévient personne.
         fait = enregistrer(acces, request.user, lignes, recue, False)
@@ -75,9 +82,13 @@ def maker_office(request, acces):
     offices = offices_maker(request.user, request.GET)
     ids = [o.pk for o in offices]
     rang = ids.index(acces.office.pk) if acces.office.pk in ids else None
-    contexte = {
+    contexte = contexte_lectures(acces) | {
         "acces": acces,
         "office": acces.office,
+        "jour": jour_liturgique(acces.office),
+        "temps": Temps.Saison(saison_du_jour(acces.office)).label,
+        "voisins": voisins(acces),
+        "messes": messes_entieres(),
         "programme": acces.programme,
         "brouillon": not (acces.programme and acces.programme.publie),
         "version": version,

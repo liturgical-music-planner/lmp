@@ -14,6 +14,7 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
+from django.utils.html import escape
 from django.utils.timezone import localdate, localtime, now
 from fpdf import FPDF
 from PIL import Image, ImageDraw, ImageFont
@@ -29,7 +30,7 @@ from socle.apps import MAITRE
 from socle.droits import droits
 from socle.forms import GARDE
 from socle.models import Instance, Journal, Notification
-from socle.tests import Base
+from socle.tests import Base, permission
 
 from . import export
 from .devine import devinettes
@@ -42,7 +43,7 @@ from .livret import feuille, sur_une_page
 from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps
 from .paroles import Mot, composer, ocr_possible, relever
 from .views import RELEVES
-from .programme import jour_liturgique
+from .programme import jour_liturgique, temps_du_jour
 
 
 def pdf(nom="chant.pdf", pages=1, mdp=None, largeur=595):
@@ -2225,3 +2226,108 @@ class MakerTests(ProgrammeBase):
     def test_entree_depuis_le_planning(self):
         self.entrer(self.compte("chef@exemple.org", "composer_programmes", "voir_planning"))
         self.assertContains(self.lire("planning", view="month", select=1), f'formaction="{reverse("maker")}"')
+
+    def test_aides_du_volet(self):
+        """Récent descendu, bien connu remonté ; l'écran de composition garde l'ordre des titres."""
+        connu, neuf = Chant.objects.create(titre="Zacharie"), Chant.objects.create(titre="Neuf")
+        for jours, chant in ((-400, connu), (-420, connu), (-440, connu), (-460, connu), (-480, connu), (-7, self.ave)):
+            Programme.objects.create(office=self.creer_office(jours), publie=True).ligne_set.create(ordre=0, chant=chant)
+        for chant in (connu, neuf, self.ave, self.salve):
+            chant.moments.add(self.entree)
+        chants = lambda **p: self.lire("programme_chercher", self.office.pk, moment=self.entree.pk, **p)  # noqa: E731
+        self.assertEqual(list(chants().context["chants"]), [self.ave, neuf, self.salve, connu])
+        self.assertNotContains(chants(), "Chanté récemment")
+        page = chants(maker=1)
+        self.assertEqual(list(page.context["chants"]), [connu, neuf, self.salve, self.ave])
+        self.assertContains(page, "Chanté récemment", 1)
+        self.assertContains(page, "Bien connu", 1)
+        self.assertContains(page, "Chanté 5 fois, la dernière le")
+        self.ave.temps.add(*temps_du_jour(self.office))  # moment et temps passent d'abord
+        self.assertEqual(chants(maker=1).context["chants"][0], self.ave)
+
+    def test_notes_de_reunion_reservees_a_qui_compose(self):
+        noter = lambda: self.client.post(reverse("maker_office", args=[self.office.pk]), {"meeting": " Orgue en panne "})  # noqa: E731
+        self.entrer(self.ana)
+        self.composer((self.entree, self.ave, "", ""), publier="1")
+        avis = Notification.objects.count()
+        self.assertContains(noter(), "Enregistré.")
+        self.office.refresh_from_db()
+        self.assertEqual((self.office.note_reunion, Programme.objects.get().version), ("Orgue en panne", 1))
+        self.assertEqual(Notification.objects.count(), avis)
+        self.assertFalse(Journal.objects.filter(detail__contains="Orgue en panne").exists())
+        self.assertContains(self.ouvrir(), "Orgue en panne")
+        self.assertNotContains(self.lire("office", self.office.pk), "Orgue en panne")
+        self.assertNotContains(self.lire("programme_composer", self.office.pk), "Orgue en panne")
+        for compte in (self.bob, self.compte("lecteur@exemple.org", "voir_planning", "voir_partitions")):  # voient l'office sans composer
+            self.entrer(compte)
+            self.assertEqual((self.ouvrir().status_code, noter().status_code), (403, 403))
+            self.assertNotContains(self.lire("office", self.office.pk), "Orgue en panne")
+        self.client.logout()
+        exterieur = Exterieur.objects.create(nom="Zoé")
+        self.office.poste_set.create(fonction=self.chef, exterieur=exterieur)
+        jeton = creer(Lien.Nature.EXTERIEUR, exterieur=exterieur)
+        for page in (reverse("acces", args=[jeton]), reverse("programme_composer_lien", args=[jeton, self.office.pk])):
+            reponse = self.client.get(page)
+            self.assertEqual(reponse.status_code, 200)
+            self.assertNotContains(reponse, "Orgue en panne")
+        self.assertEqual((self.ouvrir().status_code, noter().status_code), (302, 302))  # connexion demandée
+
+    def test_lectures_a_la_demande_et_connecte(self):
+        TypeOffice.objects.update(office_aelf="messes")
+        adresse = reverse("office_lectures", args=[self.office.pk])
+        self.entrer(self.ana)
+        with mock.patch("planning.aelf.lire") as lire:
+            self.assertContains(self.ouvrir(), f'hx-get="{adresse}"')
+            lire.assert_not_called()
+            lire.return_value = {"informations": {}, "messes": [{"nom": "Messe du jour", "lectures": [{"type": "lecture_1", "contenu": "<p>Texte inventé</p>"}]}]}
+            panneau = self.client.get(adresse, headers={"HX-Request": "true"})
+        self.assertContains(panneau, "Texte inventé")
+        self.assertNotContains(panneau, "<body")
+        self.assertIn("no-store", panneau["Cache-Control"])
+        self.client.logout()
+        self.assertEqual(self.client.get(adresse, headers={"HX-Request": "true"}).status_code, 302)
+
+    def test_jour_et_offices_voisins(self):
+        avant, brouillon, apres = self.creer_office(1), self.creer_office(3), self.creer_office(4)
+        for office, publie in ((avant, True), (brouillon, False), (apres, True)):
+            office.poste_set.create(fonction=self.orgue, personne=self.ana)
+            Programme.objects.create(office=office, publie=publie).ligne_set.create(ordre=0, moment=self.entree, chant=self.salve)
+        self.entrer(self.ana)
+        page = self.ouvrir()
+        self.assertEqual([p.office for _t, p, _c in page.context["voisins"]], [avant, apres])  # pas le brouillon d'un autre
+        self.assertContains(page, "Salve Regina", 2)
+        self.assertContains(page, escape(page.context["jour"].nom))
+        self.assertContains(page, page.context["temps"])
+        self.entrer(self.compte("chef@exemple.org", "composer_programmes", "voir_planning"))
+        self.assertEqual(self.ouvrir().context["voisins"][1][1].office, brouillon)
+
+    def test_messe_entiere(self):
+        kyrie, gloria, sanctus = (Moment.objects.get(nom=n) for n in ("Kyrie", "Gloria", "Sanctus"))
+        k, g, s = (Chant.objects.create(titre=str(m), messe=messe) for m, messe in ((kyrie, "Messe d'été"), (gloria, "messe d'ete"), (sanctus, "Messe d'été")))
+        for chant, moment in ((k, kyrie), (g, gloria), (s, sanctus)):
+            chant.moments.add(moment)
+        partition = Partition.objects.create(chant=k, pages=1, fichier="x.pdf")
+        self.entrer(self.ana)
+        self.assertEqual(self.ouvrir().context["messes"], ["Messe d'été"])
+        donnees = {"version": 0, "moment": [kyrie.pk, gloria.pk], "song": ["", self.ave.pk], "score": ["", ""], "text": ["", "x"], "custom": ["", ""], "mass": "Messe d'été"}
+        envoyer = lambda **p: self.client.post(reverse("maker_office", args=[self.office.pk]), donnees | p, headers={"HX-Request": "true"})  # noqa: E731
+        page = envoyer()
+        self.assertEqual([(x.chant, x.partition, x.texte) for x in page.context["lignes"]], [(k, partition, ""), (self.ave, None, "x")])
+        self.assertEqual([page.context[c] for c in ("poses", "laisses", "absents")], [[kyrie], [gloria], [sanctus]])
+        self.assertContains(page, "laissé tel quel")
+        self.assertEqual([x.chant for x in envoyer(replace="1").context["lignes"]], [k, g])
+        self.assertContains(envoyer(mass=""), "Choisissez une messe.")
+        self.assertFalse(Programme.objects.exists())  # la page enregistre ensuite, comme tout autre choix
+
+    def test_chef_par_sa_fonction(self):
+        """Sans le droit « Composer les programmes » : le menu et la sélection du planning y mènent, pour ses offices."""
+        self.ana.user_permissions.add(permission("voir_planning"))
+        self.creer_office(3)
+        self.entrer(self.ana)
+        page = self.lire("planning", view="month", select=1)
+        self.assertContains(page, f'href="{reverse("maker")}"')
+        self.assertContains(page, f'formaction="{reverse("maker")}"')
+        self.assertEqual(self.ouvrir().context["total"], 1)
+        self.bob.user_permissions.add(permission("voir_planning"))
+        self.entrer(self.bob)
+        self.assertNotContains(self.lire("planning", view="month", select=1), reverse("maker"))

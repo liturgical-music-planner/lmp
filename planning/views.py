@@ -57,7 +57,7 @@ from .forms import (
 from .ics import agenda
 from .liturgie import calendrier, choix, date_dans
 from .mois import detail, preparer, tableau
-from .models import Absence, AvisEnAttente, Candidature, Celebration, Exterieur, Fonction, GroupeOffice, JourAelf, Lien, Office, Poste, TypeOffice, doublons_email, droits_a_proposer, motif_blocage, sans_accord
+from .models import Absence, AvisEnAttente, Candidature, Celebration, Exterieur, Fonction, GroupeOffice, JourAelf, Lien, Office, Poste, TypeOffice, doublons_email, droits_a_proposer, motif_blocage, prepare_programmes, sans_accord
 
 
 def office_visible(request, pk):
@@ -212,8 +212,10 @@ def planning(request):
         if office.celebration:
             office.liturgie = choix(liturgie[j], liturgie[j + timedelta(days=1)]).get(office.celebration)
     montrer_vacants = voit_vacants(request.user)
+    prepare = prepare_programmes(request.user)
     contexte = navigation | {
-        "selection": mois and "select" in request.GET and any(map(request.user.has_perm, ("planning.affecter", "planning.supprimer_office", "repertoire.composer_programmes"))),
+        "prepare": prepare,
+        "selection": mois and "select" in request.GET and (prepare or any(map(request.user.has_perm, ("planning.affecter", "planning.supprimer_office")))),
         "mois": mois,
         "montrer_vacants": montrer_vacants,
                 "offices": offices,
@@ -326,7 +328,8 @@ def office_lectures(request, pk):
     contexte = aelf.page(objet, request.GET.get("day", ""), request.GET.get("mass", ""))
     compose = request.user.has_perm("repertoire.composer_programmes") or objet.poste_set.filter(personne=request.user, fonction__compose=True).exists()
     contexte |= {"office": objet, "retour": reverse("office", args=[pk]), "references": compose and aelf.references(contexte)}
-    return render(request, "planning/lectures.html", contexte)
+    panneau = "HX-Request" in request.headers  # à côté du programme en préparation : les textes sans la page
+    return render(request, "planning/_lectures_textes.html" if panneau else "planning/lectures.html", contexte | {"panneau": panneau})
 
 
 def verrou():

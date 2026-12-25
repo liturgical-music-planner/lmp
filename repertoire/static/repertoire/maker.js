@@ -52,12 +52,26 @@ form.addEventListener("htmx:afterRequest", e => {
   if (!e.detail.successful) { attente = false; ensuite = null; return; }
   if (envoye !== choix) return;
   attente = sale = false;
-  if (ensuite) location = ensuite;
+  partir();
 });
+// Notes de réunion : leur envoi, à part, retient les liens de la même façon.
+const formNote = document.getElementById("maker-note"), note = formNote.elements.meeting;
+let noteSue = note.value, noteEnvoyee;
+const noteSale = () => note.value !== noteSue;
+const partir = () => { if (ensuite && !attente && !noteSale()) location = ensuite; };
+note.addEventListener("input", () => { formNote.querySelector("[role=status]").textContent = ""; });
+formNote.addEventListener("htmx:beforeRequest", () => { noteEnvoyee = note.value; });
+formNote.addEventListener("htmx:afterRequest", e => {
+  if (!e.detail.successful) { ensuite = null; return; }
+  noteSue = noteEnvoyee;
+  partir();
+});
+// Écran étroit : les panneaux sont au-dessus du programme, donc repliés.
+if (matchMedia("(max-width: 109.99rem)").matches) document.querySelectorAll(".maker-cote details").forEach(d => { d.open = false; });
 document.addEventListener("click", e => {
   const lien = e.target.closest("a[href]");
-  if (lien && attente) { e.preventDefault(); ensuite = lien.href; }
+  if (lien && !lien.closest("[hx-boost]") && (attente || noteSale())) { e.preventDefault(); ensuite = lien.href; }
 }, true);
-window.addEventListener("beforeunload", e => { if (sale) e.preventDefault(); });
+window.addEventListener("beforeunload", e => { if (sale || noteSale()) e.preventDefault(); });
 viser([...liste.children].find(li => !li.querySelector("[name=song]").value && !li.querySelector("[name=text]").value) ?? liste.firstElementChild);
 }

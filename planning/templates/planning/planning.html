@@ -6,7 +6,7 @@
 {% if avertissements %}<button type="button" class="b at" data-qui="charge" aria-pressed="false">{% blocktranslate count n=avertissements %}{{ n }} avertissement de charge{% plural %}{{ n }} avertissements de charge{% endblocktranslate %}</button>{% endif %}</span>
 <div class="groupe"><a class="b" href="?view=month&amp;{{ filtre }}&amp;date={{ jour|date:'Y-m-d' }}"{% if mois %} aria-current="page"{% endif %}>{% translate "Mois" %}</a><a class="b" href="?{{ filtre }}&amp;date={{ jour|date:'Y-m-d' }}"{% if not mois %} aria-current="page"{% endif %}>{% translate "Semaine" %}</a></div>
 {% if mois %}{% periode "mois" debut fin precedent suivant %}{% else %}{% periode "semaine" debut fin precedent suivant %}{% endif %}
-{% if mois %}{% if perms.planning.affecter or perms.planning.supprimer_office or perms.repertoire.composer_programmes %}<a class="b" href="?view=month&amp;{{ filtre }}&amp;date={{ jour|date:'Y-m-d' }}{% if not selection %}&amp;select=1{% endif %}">{% if selection %}{% translate "Quitter la sélection" %}{% else %}{% translate "Sélectionner" %}{% endif %}</a>{% endif %}{% endif %}
+{% if mois %}{% if perms.planning.affecter or perms.planning.supprimer_office or prepare %}<a class="b" href="?view=month&amp;{{ filtre }}&amp;date={{ jour|date:'Y-m-d' }}{% if not selection %}&amp;select=1{% endif %}">{% if selection %}{% translate "Quitter la sélection" %}{% else %}{% translate "Sélectionner" %}{% endif %}</a>{% endif %}{% endif %}
 {% if perms.planning.affecter %}<a class="b" href="{% url 'attribution' %}?from={{ debut|date:'Y-m-d' }}&amp;to={{ fin|date:'Y-m-d' }}">{% translate "Attribuer les rôles" %}</a>{% endif %}
 <a class="b" href="{% url 'programmes_periode' %}?from={{ debut|date:'Y-m-d' }}&amp;to={{ fin|date:'Y-m-d' }}">{% translate "Programmes (PDF)" %}</a>
 {% if perms.planning.publier_planning %}<a class="b" href="{% url 'publier' %}?from={{ debut|date:'Y-m-d' }}&amp;to={{ fin|date:'Y-m-d' }}">{% avec_icone "oeil" _("Publier") %}</a>{% endif %}
@@ -23,7 +23,7 @@
 <label class="case" hidden><input type="checkbox" data-tout=""> {% translate "Tous les offices affichés" %}</label>
 <label class="case"><input type="checkbox" name="series" value="1"> {% translate "Avec toute leur série à venir" %}</label>
 {% if perms.planning.affecter %}<button class="b plein" formaction="{% url 'masse_affecter' %}">{% translate "Affecter à…" %}</button>{% endif %}
-{% if perms.repertoire.composer_programmes %}<button class="b" formaction="{% url 'maker' %}">{% translate "Préparer les programmes" %}</button>{% endif %}
+{% if prepare %}<button class="b" formaction="{% url 'maker' %}">{% translate "Préparer les programmes" %}</button>{% endif %}
 {% if perms.planning.supprimer_office %}<button class="b al" formaction="{% url 'masse_supprimer' %}">{% translate "Supprimer" %}</button>{% endif %}
 </div>
 {% endif %}

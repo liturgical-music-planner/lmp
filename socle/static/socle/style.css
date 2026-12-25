@@ -872,3 +872,20 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
   .maker-volet .choisir { max-block-size: none; }
   .maker-form .saisie > li { scroll-margin-block-end: calc(42dvh + 5rem); }
 }
+.maker-jour { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block-end: .9rem; }
+.maker-cote { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .6rem; align-items: start; }
+.maker-cote > details { min-inline-size: 0; }
+.maker-cote > details[open] { max-block-size: 60vh; overflow-y: auto; }
+.maker-cote > .maker-lectures[open] { grid-column: 1 / -1; }
+.maker-cote h2 { font-size: 1rem; }
+.maker-cote h3 { margin-block: .7rem 0; font-size: .9375rem; }
+.maker-cote p { margin-block: .3rem; }
+.maker-cote ul { margin: 0; padding: 0; list-style: none; font-size: .9375rem; }
+.maker-cote :is(textarea, select) { inline-size: 100%; }
+.maker-cote .case { margin-block: .6rem; }
+.maker-cote section.carte { margin-block-start: .6rem; }
+@media (min-width: 62rem) { .maker-cote { grid-column: 1 / -1; } }
+@media (min-width: 110rem) {
+  .maker { grid-template-columns: 17rem minmax(0, 1fr) 20rem; }
+  .maker-cote { grid-column: auto; grid-template-columns: minmax(0, 1fr); }
+}

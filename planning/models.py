@@ -283,6 +283,8 @@ class OfficeQuerySet(models.QuerySet):
 
 
 class Office(models.Model):
+    journal_ignores = {"note_reunion"}  # le journal a d'autres lecteurs que ceux qui composent
+
     type = models.ForeignKey(TypeOffice, models.PROTECT, verbose_name=_("type d'office"))
     titre = models.CharField(_("titre"), max_length=200, blank=True, help_text=_("Vide : le nom du type."))
     debut = models.DateTimeField(db_index=True)
@@ -290,6 +292,8 @@ class Office(models.Model):
     lieu = models.ForeignKey(Lieu, models.PROTECT, verbose_name=_("lieu"), null=True, blank=True)
     langues = models.CharField(_("langues"), max_length=100, blank=True)  # codes de LANGUES : « FR IT »
     note = models.TextField(_("note"), blank=True, help_text=_("Visible par toutes les personnes qui voient l'office."))
+    # Notes des réunions programmes : montrées dans « Préparer les programmes » seulement, jamais ailleurs.
+    note_reunion = models.TextField(blank=True, editable=False)
     publie = models.BooleanField(default=False)
     annule = models.BooleanField(default=False)
     motif_annulation = models.CharField(max_length=200, blank=True)
@@ -416,6 +420,13 @@ class Exterieur(Coloree, Chargee, Mineure):
 class PosteQuerySet(models.QuerySet):
     def vacants(self):
         return self.filter(personne=None, exterieur=None)
+
+
+def prepare_programmes(utilisateur):
+    """Compose les programmes par son droit, ou ceux de ses offices par sa fonction."""
+    if not utilisateur.is_authenticated:
+        return False
+    return utilisateur.has_perm("repertoire.composer_programmes") or Poste.objects.filter(personne=utilisateur, fonction__compose=True).exists()
 
 
 class Poste(models.Model):

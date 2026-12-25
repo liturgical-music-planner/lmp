@@ -10,6 +10,7 @@ from functools import wraps
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.views import redirect_to_login
+from django.db.models import Q
 from django.http import Http404
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -22,6 +23,7 @@ from planning.aelf import references_deduites
 from planning.avis import avertir
 from planning.liturgie import ANTICIPEE, calendrier, choix, saison
 from planning.models import Exterieur, Office, Poste
+from planning.noms import simple
 from socle.droits import journaliser
 from socle.langues import plus_tard
 from socle.models import Journal, Notification, Utilisateur
@@ -278,6 +280,49 @@ def copiables(acces):
     return meme + list(programmes.exclude(office__type=acces.office.type)[:10])
 
 
+def voisins(acces):
+    """[(titre, programme ou None, ses lignes)] : juste avant et juste après, les programmes avec un chant que la personne peut voir."""
+    office, personne = acces.office, acces.titulaire
+    programmes = Programme.objects.filter(
+        office__in=Office.objects.visibles(personne), office__annule=False, office__programmepdf=None, ligne__chant__isnull=False
+    )
+    if not personne.has_perm("repertoire.composer_programmes"):
+        siens = Poste.objects.filter(personne=personne, fonction__compose=True).values("office")
+        programmes = programmes.filter(Q(publie=True) | Q(office__in=siens))
+    programmes = programmes.select_related("office__type")
+    avant = programmes.filter(Q(office__debut__lt=office.debut) | Q(office__debut=office.debut, office__lt=office.pk))
+    apres = programmes.filter(Q(office__debut__gt=office.debut) | Q(office__debut=office.debut, office__gt=office.pk))
+    trouves = [(_("Avant"), avant.order_by("-office__debut", "-office").first()), (_("Après"), apres.order_by("office__debut", "office").first())]
+    return [(titre, p, p.ligne_set.exclude(chant=None).select_related("moment", "chant") if p else []) for titre, p in trouves]
+
+
+def messes_entieres():
+    """Noms des messes dont des chants ont un moment, sans répéter celles qui ne diffèrent que par la casse ou les accents."""
+    noms = Chant.objects.filter(archive=False, moments__isnull=False).exclude(messe="").values_list("messe", flat=True)
+    return [nom for _cle, nom in sorted({simple(nom): nom for nom in noms.order_by("-messe")}.items())]
+
+
+def poser_messe(lignes, messe, remplacer=False):
+    """Pose les chants d'une messe, un par moment, sur les lignes à compléter. Renvoie les moments (posés, laissés car déjà remplis, sans ligne)."""
+    chants = {}
+    for chant in Chant.objects.filter(archive=False, messe__unaccent__iexact=messe).prefetch_related("moments"):
+        for moment in chant.moments.all():
+            chants.setdefault(moment, chant)
+    poses, laisses = [], []
+    for x in lignes:
+        if x.moment not in chants or x.moment in poses + laisses:
+            continue
+        chant = chants[x.moment]
+        if (x.chant or x.texte) and x.chant != chant and not remplacer:
+            laisses.append(x.moment)
+            continue
+        poses.append(x.moment)
+        if x.chant != chant:
+            x.chant, x.texte, x.partition = chant, "", partition_commune(chant)
+            x.partagee = bool(x.moment.partage_id and not x.partition)
+    return poses, laisses, [m for m in sorted(chants, key=lambda m: m.ordre) if m not in poses + laisses]
+
+
 def jour_liturgique(office):
     """Jour célébré à cet office ; pour une messe anticipée, celui du lendemain."""
     jour = localdate(office.debut)
@@ -288,7 +333,10 @@ def jour_liturgique(office):
     return choix(jours[jour], jours[demain]).get(office.celebration, jours[jour])
 
 
-def temps_du_jour(office):
+def saison_du_jour(office):
     """Une messe anticipée suit le temps du lendemain."""
-    jour = localdate(office.debut) + timedelta(days=office.celebration == ANTICIPEE)
-    return Temps.objects.filter(saison=saison(jour))
+    return saison(localdate(office.debut) + timedelta(days=office.celebration == ANTICIPEE))
+
+
+def temps_du_jour(office):
+    return Temps.objects.filter(saison=saison_du_jour(office))

@@ -38,6 +38,8 @@ MENU = [
 
 
 def menu(request):
+    from planning.models import prepare_programmes
+
     page = (request.resolver_match and request.resolver_match.url_name) or ""
     deja = {"exterieurs"} if request.user.has_perm("socle.voir_utilisateurs") else set()
     if request.user.has_perm("planning.gerer_types"):
@@ -46,7 +48,7 @@ def menu(request):
         (titre_groupe, [
             {"nom": nom, "titre": titre, "ici": page.startswith(debuts)}
             for nom, titre, droit, debuts in groupe
-            if not droit or any(request.user.has_perm(d) for d in ([droit] if isinstance(droit, str) else droit))
+            if not droit or any(request.user.has_perm(d) for d in ([droit] if isinstance(droit, str) else droit)) or nom == "maker" and prepare_programmes(request.user)
             if nom not in deja
         ])
         for titre_groupe, groupe in MENU
