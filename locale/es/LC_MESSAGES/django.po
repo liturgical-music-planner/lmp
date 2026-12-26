@@ -5142,6 +5142,7 @@ msgid "%(n)s office ponctuel"
 msgid_plural "%(n)s offices ponctuels"
 msgstr[0] "%(n)s celebración puntual"
 msgstr[1] "%(n)s celebraciones puntuales"
+msgstr[2] "%(n)s celebraciones puntuales"
 
 #: planning/templates/planning/_attribution_personne.html
 msgid ""
@@ -5280,6 +5281,7 @@ msgid "%(n)s exception"
 msgid_plural "%(n)s exceptions"
 msgstr[0] "%(n)s excepción"
 msgstr[1] "%(n)s excepciones"
+msgstr[2] "%(n)s excepciones"
 
 #: planning/templates/planning/_creneau.html
 #: planning/templates/planning/_mois.html
@@ -6919,6 +6921,7 @@ msgid "Publier aussi %d programme terminé"
 msgid_plural "Publier aussi %d programmes terminés"
 msgstr[0] "Publicar también %d programa terminado"
 msgstr[1] "Publicar también %d programas terminados"
+msgstr[2] "Publicar también %d programas terminados"
 
 #: planning/views.py
 msgid "Publier les brouillons d'une période"
@@ -7190,6 +7193,7 @@ msgid "%d affectation retirée."
 msgid_plural "%d affectations retirées."
 msgstr[0] "%d asignación retirada."
 msgstr[1] "%d asignaciones retiradas."
+msgstr[2] "%d asignaciones retiradas."
 
 #: planning/vues_attribution.py planning/vues_habitudes.py
 #, python-format
@@ -10736,6 +10740,7 @@ msgid "Archiver %d chant coché ?"
 msgid_plural "Archiver %d chants cochés ?"
 msgstr[0] "¿Archivar %d canto marcado?"
 msgstr[1] "¿Archivar %d cantos marcados?"
+msgstr[2] "¿Archivar %d cantos marcados?"
 
 #: repertoire/vues_lot.py
 msgid "déjà dans le recueil"
@@ -10753,6 +10758,7 @@ msgid_plural ""
 "%d chants ont déjà un autre ordinaire de messe, qui sera remplacé."
 msgstr[0] "%d canto ya tiene otro Ordinario de la Misa, que será sustituido."
 msgstr[1] "%d cantos ya tienen otro Ordinario de la Misa, que será sustituido."
+msgstr[2] "%d cantos ya tienen otro Ordinario de la Misa, que será sustituido."
 
 #: repertoire/vues_lot.py
 #, python-format
