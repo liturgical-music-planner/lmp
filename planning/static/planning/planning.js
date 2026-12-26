@@ -163,4 +163,13 @@ document.addEventListener("htmx:afterSettle", e => {
   demarrer();
   document.querySelector(`#grille [data-poste="${modifie}"]:not([hidden])`)?.focus({ preventScroll: true });
 });
+
+// Attribution : la grille remplacée garde ses lignes ouvertes, et le focus sur la date cliquée.
+let ouverts = [], actif;
+document.addEventListener("htmx:beforeSwap", () => { ouverts = tous("#grille details[open][id]").map(d => d.id); actif = document.activeElement?.id; });
+document.addEventListener("htmx:afterSettle", () => {
+  ouverts.forEach(id => { const d = document.getElementById(id); if (d) d.open = true; });
+  if (ouverts.length && actif) document.getElementById(actif)?.focus({ preventScroll: true });
+  ouverts = [];
+});
 }

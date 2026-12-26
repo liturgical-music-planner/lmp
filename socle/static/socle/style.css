@@ -878,13 +878,6 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .attribution-barres .e { grid-column: 1 / -1; justify-self: start; }
 .attribution-barre { block-size: .8rem; border-radius: .4rem; background: var(--creux); }
 .attribution-barre i { display: block; block-size: 100%; border-radius: inherit; background: var(--encre); }
-.attribution-semaines { overflow-x: auto; }
-.attribution-semaines :is(th, td) { padding: .3rem .5rem; text-align: center; }
-.attribution-semaines tbody th { text-align: start; }
-.attribution-semaines .n0 { color: var(--doux); }
-.attribution-semaines .n1 { background: color-mix(in oklab, var(--encre) 10%, transparent); }
-.attribution-semaines .n2 { background: color-mix(in oklab, var(--encre) 20%, transparent); font-weight: 650; }
-.attribution-semaines .n3 { background: color-mix(in oklab, var(--encre) 30%, transparent); font-weight: 800; }
 .attribution-cadre { overflow-x: auto; margin-block: .8rem; border: 1px solid var(--trait); border-radius: 1rem; background: var(--carte); box-shadow: var(--ombre); }
 .attribution :is(th, td) { padding: .5rem .6rem; vertical-align: middle; }
 .attribution thead th { background: var(--creux); color: var(--encre); font-weight: 650; }
@@ -901,6 +894,7 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .attribution-alertes, .attribution-charge { margin-block: .8rem; }
 .attribution-alertes { border-color: var(--alerte); }
 .attribution-alertes h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
+.attribution-alertes summary, .attribution-lots summary, .creneau summary, #creneaux-rares > summary { min-block-size: var(--cible); align-content: center; cursor: pointer; }
 .attribution-charge summary { min-block-size: var(--cible); align-content: center; font-weight: 650; cursor: pointer; }
 .attribution-alertes ul, .attribution-charge ul { margin: 0; padding-inline-start: 1.2rem; }
 .attribution-par-personne { display: grid; grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
@@ -909,26 +903,30 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .attribution-personnes a:hover { background: var(--creux); }
 .attribution-personnes a[aria-current] { font-weight: 700; background: var(--teinte); }
 .attribution-mois { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; margin-block-start: 0; }
-.attribution-lots h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
 .attribution-lot { margin-block: .4rem; }
-.attribution-cal { inline-size: 100%; table-layout: fixed; border-collapse: collapse; margin-block: .8rem; }
-.attribution-cal caption { font-weight: 650; text-align: start; }
-.attribution-cal td { vertical-align: top; padding: .2rem; border: 1px solid var(--trait); }
-.attribution-date { display: none; }
-.attribution-office { display: block; inline-size: 100%; min-block-size: var(--cible); margin-block-start: .25rem; padding: .25rem .35rem; border: 1px solid var(--trait); border-radius: .5rem; background: var(--carte); color: inherit; font: inherit; font-size: .875rem; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
-.attribution-office small { display: block; }
-.attribution-office.prevu { border: 2px solid var(--encre); background: var(--teinte); }
-.attribution-office.libre { border-style: dashed; }
-.attribution-office:is(.impossible, .tenu) { background: var(--creux); color: var(--doux); cursor: default; }
-.attribution-office:not(:disabled):hover { box-shadow: 0 0 0 2px color-mix(in oklab, var(--encre) 35%, transparent); }
+.creneaux-titre { font-size: 1.05rem; margin-block: 0 .4rem; }
+.creneau { position: relative; margin-block: .6rem; }
+.creneau summary { padding-inline-end: 24rem; }
+.creneau summary small { display: block; color: var(--doux); }
+.creneau summary .attribution-barre { display: block; max-inline-size: 9rem; block-size: .4rem; }
+.creneau-actions { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; justify-content: flex-end; max-inline-size: 23rem; }
+.creneau-actions form { margin: 0; }
+.creneau-mois { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; margin-block-start: .4rem; }
+.creneau-mois > span { flex: 0 0 9rem; color: var(--doux); }
+.creneau-mois form { margin: 0; }
+.pastille { min-inline-size: 3.8rem; min-block-size: var(--cible); border: 1px solid var(--trait); border-radius: .5rem; background: var(--carte); color: inherit; font: inherit; cursor: pointer; }
+.pastille.prevu { border: 2px solid var(--encre); background: var(--teinte); font-weight: 700; }
+.pastille.libre { border-style: dashed; }
+.pastille:disabled { background: var(--creux); color: var(--doux); cursor: default; }
+.pastille:not(:disabled):hover { box-shadow: 0 0 0 2px color-mix(in oklab, var(--encre) 35%, transparent); }
+.creneau-notes { padding-inline-start: 1.2rem; }
 .attribution-alerte { color: var(--alerte); font-weight: 600; }
-@media (max-width: 45rem) {
+@media (max-width: 70rem) {
   .attribution-par-personne { grid-template-columns: minmax(0, 1fr); }
   .attribution-personnes ul { max-block-size: 12rem; overflow-y: auto; }
-  .attribution-cal, .attribution-cal :is(caption, tbody, tr, td) { display: block; }
-  .attribution-cal :is(thead, td.vide, .attribution-jour) { display: none; }
-  .attribution-cal td { border: 0; }
-  .attribution-date { display: block; font-weight: 650; }
+  .creneau summary { padding-inline-end: 0; }
+  .creneau-actions { position: static; justify-content: flex-start; max-inline-size: none; margin-block-start: .4rem; }
+  .creneau-mois > span { flex-basis: 100%; }
 }
 @media (max-width: 47.99rem) {
   .attribution-cadre { border: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -978,9 +976,9 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 /* État d'une ligne, d'après ce qu'elle contient au moment même. */
 .maker-lignes > li:not(:has([name=song]:not([value=""]), [name=text]:not(:placeholder-shown))) .maker-chant { display: none; }
 .maker-moment .e { display: none; }
-.maker-lignes > li:has([name=song]:not([value=""]), [name=text]:not(:placeholder-shown)) .maker-fait,
-.maker-lignes > li.maker-cible:not(:has([name=song]:not([value=""]), [name=text]:not(:placeholder-shown))) .maker-encours,
-.maker-lignes > li:not(.maker-cible, :has([name=song]:not([value=""]), [name=text]:not(:placeholder-shown))) .maker-afaire { display: inline-block; }
+.maker-lignes > li:is(.maker-repris, :has([name=song]:not([value=""]), [name=text]:not(:placeholder-shown))) .maker-fait,
+.maker-lignes > li.maker-cible:not(.maker-repris, :has([name=song]:not([value=""]), [name=text]:not(:placeholder-shown))) .maker-encours,
+.maker-lignes > li:not(.maker-cible, .maker-repris, :has([name=song]:not([value=""]), [name=text]:not(:placeholder-shown))) .maker-afaire { display: inline-block; }
 .maker-lignes > li:not(.maker-cible) .maker-plus { display: none; }
 .maker-plus { padding-block-end: .4rem; }
 .maker-plus > :not(summary) { margin-block-end: .45rem; }
@@ -991,8 +989,7 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .maker-voisins > :last-child { text-align: end; }
 .maker-seul .maker-lignes .maker-voisins, .maker-avec-liste .maker-volet .maker-voisins b { display: none; }
 .maker-lignes .maker-voisins { padding-block-end: .3rem; color: var(--doux); font-size: .8125rem; }
-.maker-lignes .maker-voisins > :first-child:has([data-voisin]:not(:empty))::before { content: "‹ " / ""; }
-.maker-lignes .maker-voisins > :last-child:has([data-voisin]:not(:empty))::after { content: " ›" / ""; }
+.maker-lignes .maker-voisins > :has([data-voisin]:empty) { visibility: hidden; }
 .maker-volet { display: grid; gap: .6rem; align-content: start; }
 .maker-volet h2 { font-size: 1.25rem; }
 .maker-volet h2 small { font-size: 1rem; font-weight: 500; }
@@ -1042,6 +1039,16 @@ footer.pied { text-align: center; font-size: .85em; padding: 1rem; }
 .maker-recap-case > span { display: block; }
 .maker-recap-case:is(:hover, :focus-visible) { box-shadow: 0 0 0 2px color-mix(in oklab, var(--encre) 35%, transparent); border-radius: .3rem; }
 .maker-agenda-jour, .maker-agenda-office { font-size: .875rem; overflow-wrap: anywhere; }
+.attribution-cal { inline-size: 100%; table-layout: fixed; border-collapse: collapse; margin-block: .8rem; }
+.attribution-cal caption { font-weight: 650; text-align: start; }
+.attribution-cal td { vertical-align: top; padding: .2rem; border: 1px solid var(--trait); }
+.attribution-date { display: none; }
+@media (max-width: 45rem) {
+  .attribution-cal, .attribution-cal :is(caption, tbody, tr, td) { display: block; }
+  .attribution-cal :is(thead, td.vide, .attribution-jour) { display: none; }
+  .attribution-cal td { border: 0; }
+  .attribution-date { display: block; font-weight: 650; }
+}
 .maker-lignes > li.maker-venu { outline: 3px solid var(--encre); outline-offset: -3px; }
 /* Règle « selon le jour » d'un moment ou d'un poste */
 .regle-jour { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; padding-block: .4rem; }

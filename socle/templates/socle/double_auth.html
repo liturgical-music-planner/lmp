@@ -13,7 +13,7 @@
 <div class="actions">{% if sf.email %}<a class="b al" href="{% url 'double_auth_retirer_email' %}">{% translate "Retirer" %}</a>{% else %}<a class="b plein" href="{% url 'double_auth_activer' %}?method=email">{% translate "Ajouter" %}</a>{% endif %}</div></li>{% endif %}
 {% if sf %}<li><div class="t"><strong>{% translate "Codes de secours" %}</strong></div>
 <div class="actions"><a class="b" href="{% url 'double_auth_codes' %}">{% translate "Nouveaux codes de secours" %}</a></div></li>
-<li><div class="t"><strong>{% translate "Appareils" %}</strong><span>{% translate "Ferme aussi vos autres sessions ouvertes." %}</span></div>
+<li><div class="t"><strong>{% translate "Appareils" %}</strong><span>{% translate "Ferme aussi vos autres sessions ouvertes." %}{% if user.is_superuser and instance.mcp %} {% translate "Les assistants que vous avez autorisés perdent leur accès." %}{% endif %}</span></div>
 <div class="actions"><form method="post" action="{% url 'double_auth_oublier' %}">{% csrf_token %}<button class="b al">{% translate "Oublier mes appareils" %}</button></form></div></li>{% endif %}
 </ul></div>
 {% endblock %}

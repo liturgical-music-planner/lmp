@@ -1,4 +1,4 @@
-{% load i18n %}<details class="carte attribution-charge"{% if cle and habitudes %} open{% endif %}><summary>{% translate "Habitudes" %} ({{ habitudes|length }})</summary>
+{% load i18n %}<details class="carte attribution-charge" id="habitudes"><summary>{% translate "Habitudes" %} ({{ habitudes|length }})</summary>
 <p class="doux">{% translate "Une habitude donne d'avance les postes vides des offices à venir, y compris ceux créés plus tard. Elle ne remplace personne, et chaque date se confirme comme d'habitude." %}</p>
 <ul>{% for h in habitudes %}<li>{{ h }} <span class="doux">{% blocktranslate with debut=h.debut|date:"j F Y" %}à partir du {{ debut }}{% endblocktranslate %}{% if h.fin %} {% blocktranslate with fin=h.fin|date:"j F Y" %}jusqu'au {{ fin }}{% endblocktranslate %}{% endif %}</span>
 <a class="b" href="{% url 'habitude_modifier' h.pk %}?next={{ request.get_full_path|urlencode:'' }}">{% translate "Modifier" %}<span class="cache"> : {{ h }}</span></a> <a class="b" href="{% url 'habitude_arreter' h.pk %}?next={{ request.get_full_path|urlencode:'' }}">{% translate "Arrêter" %}<span class="cache"> : {{ h }}</span></a>

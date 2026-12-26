@@ -3,7 +3,7 @@
 {% block h1 %}{{ recueil }}{% endblock %}
 {% block actions %}{% if recueil.fichier %}<a class="b" href="{% url 'recueil_fichier' recueil.pk %}" target="_blank" rel="noopener" data-lecteur="{{ recueil }}" data-pages="{{ recueil.pages }}">{% translate "Ouvrir le PDF" %}</a>{% endif %}{% if perms.repertoire.gerer_repertoire %}<a class="b oui" href="{% url 'recueil_modifier' recueil.pk %}">{% avec_icone "crayon" _("Modifier") %}</a>{% url 'recueil_supprimer' recueil.pk as adresse %}{% bouton_supprimer adresse demander=True %}{% endif %}{% endblock %}
 {% block contenu %}
-<section class="carte rec-fiche">{% include "repertoire/_couverture.html" with r=recueil %}
+<section class="carte rec-fiche">{% if recueil.fichier %}<a href="{% url 'recueil_fichier' recueil.pk %}" target="_blank" rel="noopener" data-lecteur="{{ recueil }}" data-pages="{{ recueil.pages }}" aria-label="{% translate 'Ouvrir le PDF' %}">{% include "repertoire/_couverture.html" with r=recueil %}</a>{% else %}{% include "repertoire/_couverture.html" with r=recueil %}{% endif %}
 <div><h2>{% translate "Informations" %}</h2><dl class="infos">
 <dt>{% translate "Sigle" %}</dt><dd>{{ recueil.sigle }}</dd>
 {% if recueil.categorie %}<dt>{% translate "Catégorie" %}</dt><dd>{{ recueil.categorie }}</dd>{% endif %}

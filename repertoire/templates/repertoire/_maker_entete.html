@@ -3,7 +3,7 @@
 <p>{{ temps }} · {{ jour.annee }} · {% translate "couleur :" %} {{ jour.get_couleur_display }}</p>{% if jour.facultatives %}<p class="doux">{% translate "Au choix :" %} {{ jour.facultatives|join:" ; " }}</p>{% endif %}</div></section>
 {% if montrer_lectures %}<section class="carte maker-lectures" aria-labelledby="maker-lectures-titre"><div class="maker-lectures-tete"><h2 id="maker-lectures-titre">{% translate "Lectures" %}</h2>
 {% if aelf %}<button type="button" class="b plein" popovertarget="maker-textes" hx-get="{% url 'office_lectures' office.pk %}" hx-trigger="click once" hx-target="#maker-textes-contenu" hx-swap="innerHTML show:none">{% translate "Lire les textes" %}</button>{% endif %}</div>
-<div class="maker-references" hx-target="this">{% if lectures.texte %}<div class="references">{{ lectures.texte|linebreaks }}</div>
+<div class="maker-references" hx-target="this">{% if lectures.texte %}<div class="references">{{ lectures.affiche|linebreaks }}</div>
 {% elif a_remplir %}<form method="post" action="{{ acces.adresses.lectures }}" hx-post="{{ acces.adresses.lectures }}" hx-trigger="load" hx-select=".references, p.doux" hx-swap="innerHTML show:none">{% csrf_token %}<input type="hidden" name="aelf" value="1"><p class="doux">{% translate "Lecture des références chez AELF…" %}</p></form>
 {% elif a_preciser %}<p class="doux">{% translate "Références à préciser : AELF ne les donne pas encore, ou plusieurs jours ou messes sont possibles." %}</p>
 {% else %}<p class="doux">{% translate "Pas de références pour cet office." %}</p>{% endif %}</div></section>

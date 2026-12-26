@@ -1,5 +1,5 @@
-{% load i18n static %}{# Fenêtre du lecteur de PDF, ouverte par un lien `data-lecteur="titre"` (voir `lecteur.js`). #}
+{% load i18n static socle %}{# Fenêtre du lecteur de PDF, ouverte par un lien `data-lecteur="titre"` (voir `lecteur.js`). #}
 <dialog class="lecteur" id="lecteur" aria-labelledby="lecteur-titre" {% include "repertoire/_lecteur_textes.html" %}>
-<div class="outil"><h2 id="lecteur-titre"></h2><div class="actions">{% include "repertoire/_lecteur_barre.html" %}<a class="b" download>{% translate "Télécharger" %}</a><button type="button" class="b oui" data-fermer>{% translate "Fermer" %}</button></div></div>
+<div class="outil"><h2 id="lecteur-titre"></h2><div class="actions">{% include "repertoire/_lecteur_barre.html" %}<span data-fiche hidden>{% lien_externe "#" _("Aller à la fiche du chant") %}</span><a class="b" download>{% translate "Télécharger" %}</a><button type="button" class="b oui" data-fermer>{% translate "Fermer" %}</button></div></div>
 <p data-etat role="status"></p><div class="feuilles" tabindex="0" role="region" aria-label="{% translate 'Pages du PDF' %}"></div></dialog>
 <script type="module" src="{% static 'repertoire/lecteur.js' %}"></script>

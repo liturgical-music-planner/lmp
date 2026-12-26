@@ -101,6 +101,8 @@ class ChantForm(forms.ModelForm):
         attributs = self.fields["auteur"].widget.attrs
         self.fields["auteur"].widget = Suggestions("personnes", personnes())
         self.fields["auteur"].widget.attrs |= attributs
+        self.fields["messe"].label = _("Ordinaire de messe")
+        self.fields["messe"].help_text = _("Facultatif : pour un Kyrie, un Gloria, un Sanctus…, le nom de l'ordinaire de messe dont il fait partie.")
         attributs = self.fields["messe"].widget.attrs
         messes = Chant.objects.exclude(messe="").order_by("messe").values_list("messe", flat=True).distinct()
         self.fields["messe"].widget = Suggestions("messes", messes)

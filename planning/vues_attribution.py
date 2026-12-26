@@ -1,6 +1,5 @@
 """Écran dédié à l'attribution des rôles : chaque choix est enregistré aussitôt, les personnes sont prévenues à la fin."""
 
-from calendar import Calendar
 from collections import Counter
 from datetime import timedelta
 from urllib.parse import urlencode
@@ -24,7 +23,7 @@ from socle.models import Instance, trier
 from socle.views import droit, retenir
 
 from . import avis, habitudes, masse
-from .charge import debut_semaine, depassements, par_personne
+from .charge import depassements, par_personne
 from .filtres import FiltreOffices
 from .liturgie import genres
 from .models import Fonction, Habitude, Office, Poste
@@ -54,20 +53,9 @@ def alerter(offices, indisponibilites):
 
 
 def charge_de(offices, personnes, regles):
-    """Semaines de la période, et pour chaque personne : (personne, total, offices par semaine, règles dépassées)."""
-    instance = Instance.objects.get()
-    services = Counter()
-    semaines = set()
-    for o in offices:
-        semaine = debut_semaine(localdate(o.debut), instance)
-        semaines.add(semaine)
-        services.update((t, semaine) for t in {p.titulaire for p in o.equipe if p.titulaire})
-    semaines = sorted(semaines)
-    lignes = []
-    for t in personnes:
-        par_semaine = [services[t, s] for s in semaines]
-        lignes.append((t, sum(par_semaine), par_semaine, regles.get(t, [])))
-    return semaines, lignes
+    """Pour chaque personne : (personne, offices sur la période, règles dépassées)."""
+    services = Counter(t for o in offices for t in {p.titulaire for p in o.equipe if p.titulaire})
+    return [(t, services[t], regles.get(t, [])) for t in personnes]
 
 
 def lignes_de(offices, fonction, titulaire, indisponibilites):
@@ -91,17 +79,29 @@ def lignes_de(offices, fonction, titulaire, indisponibilites):
     return lignes
 
 
-def calendrier(du, au, lignes):
-    """[(premier du mois, semaines de (jour ou None, lignes))] pour les mois de la période."""
-    par_jour = {}
+def creneaux(lignes, du, au, habitudes_gardees):
+    """Vue « par personne » : les lignes groupées par jour de semaine et heure. Renvoie (créneaux courants, créneaux rares)."""
+    groupes = {}
     for l in lignes:
-        par_jour.setdefault(localdate(l.office.debut), []).append(l)
-    mois, m = [], du.replace(day=1)
-    while m <= au:
-        semaines = Calendar().monthdatescalendar(m.year, m.month)
-        mois.append((m, [[(j, par_jour.get(j, [])) if j.month == m.month else (None, []) for j in s] for s in semaines]))
-        m = (m + timedelta(days=31)).replace(day=1)
-    return mois
+        debut = localtime(l.office.debut)
+        groupes.setdefault((debut.weekday(), debut.time()), []).append(l)
+    seuil = max(2, ((au - du).days // 7 + 1) // 4)  # rare : moins d'une semaine sur quatre
+    courants, rares = [], []
+    for (jour, heure), du_creneau in sorted(groupes.items()):
+        debut = localtime(du_creneau[0].office.debut)
+        prevus = [l for l in du_creneau if l.deja]
+        c = {
+            "id": f"creneau-{jour}-{heure:%H%M}",
+            "nom": _("Tous les %(jour)ss à %(heure)s") % {"jour": date_format(debut, "l").lower(), "heure": date_format(debut, "H:i")},
+            "lignes": du_creneau,
+            "prevus": prevus,
+            "exceptions": len(du_creneau) - len(prevus),
+            "libres": [l for l in du_creneau if not l.deja and l.possible],
+            "repere": du_creneau[0].office.pk,
+            "habitudes": [h for h in habitudes_gardees if (h.jour, h.heure) == (jour, heure)],
+        }
+        (rares if len(du_creneau) < seuil else courants).append(c)
+    return (courants, rares) if courants else (rares, [])
 
 
 def a_venir(acteur, fonction):
@@ -166,16 +166,24 @@ def habitudes_de(acteur, titulaire):
 @require_POST
 @droit("planning.affecter")
 def affecter_lot(request):
-    """Un raccourci : affecte partout où c'est possible, sans prévenir."""
+    """Un raccourci : affecte partout où c'est possible (`retirer` : retire partout), sans prévenir."""
     verrou()
     role, form = request.POST.get("role", ""), FiltreOffices(request.POST)
     if not (role.isdecimal() and form.is_valid()):
         raise Http404
     fonction = get_object_or_404(Fonction, pk=role)
-    titulaire = masse.competents(fonction).get(request.POST.get("person"))
+    offices = offices_du_lot(request.user, request.POST.get("lot", ""), fonction, form.type_ou_groupe(), request.POST.getlist("o"))
+    cle = request.POST.get("person", "")
+    if request.POST.get("retirer"):  # même sans plus avoir la fonction, comme dans `cocher`
+        postes = Poste.objects.filter(office__in=offices, fonction=fonction).select_related("office", "personne", "exterieur")
+        siens = [p for p in postes if p.titulaire and masse.cle(p.titulaire) == cle]
+        for poste in siens:
+            avis.affecter_en_silence(request.user, poste, None)
+        messages.success(request, ngettext("%d affectation retirée.", "%d affectations retirées.", len(siens)) % len(siens))
+        return redirect(suite(request, "attribution"))
+    titulaire = masse.competents(fonction).get(cle)
     if not titulaire:
         raise Http404
-    offices = offices_du_lot(request.user, request.POST.get("lot", ""), fonction, form.type_ou_groupe(), request.POST.getlist("o"))
     n, ignores = 0, []
     for office in offices:  # un par un : les conflits tiennent compte de ce qui vient d'être enregistré
         [l] = masse.plan_affectation([office], fonction, titulaire)
@@ -266,7 +274,6 @@ def attribution(request):
         "a_prevenir": trier(avis.en_attente(request.user)),
         "attente": True,  # les cases mènent au choix qui ne prévient pas
         "annuler": request.session.pop(ANNULER, None),
-        "graphe": "weeks" if request.GET.get("chart") == "weeks" else "bars",
     }
     fonction = next((f for f in fonctions if str(f.pk) == request.GET.get("role")), None)
     fonction = fonction or next(iter(fonctions), None)
@@ -287,19 +294,22 @@ def attribution(request):
                 if cle not in competents and l.possible and not l.deja:
                     l.motif = _("n'a plus cette fonction")
             if cle in competents:
-                lots = lots_de([l.office for l in lignes])
+                # « day- » : remplacés par les lignes de créneau
+                lots = {k: v for k, v in lots_de([l.office for l in lignes]).items() if not k.startswith("day-")}
                 if lignes:
                     lots["feast"] = _("Dimanches et fêtes (tous ceux à venir)")
                 if selection:
                     lots = {"selection": _("Les offices sélectionnés")} | lots
                 contexte["raccourcis"] = raccourcis(request.user, lots, fonction, personnes[cle], filtre, selection)
-        contexte |= {"cle": cle, "titulaire": personnes.get(cle), "lignes": lignes, "selection": selection}
+        contexte |= {"cle": cle, "titulaire": personnes.get(cle), "competent": cle in competents, "lignes": lignes, "selection": selection}
         contexte["habitudes"] = habitudes_de(request.user, personnes.get(cle))
         if form.is_valid():
             du = form.cleaned_data["du"]
+            gardees = [h for h in contexte["habitudes"] if cle and h.fonction == fonction]
+            contexte["creneaux"], contexte["rares"] = creneaux(lignes, du, form.cleaned_data["au"], gardees)
+            contexte["offices_rares"] = sum(len(c["lignes"]) for c in contexte["rares"])
             premier = du.replace(day=1)
             contexte |= {
-                "mois": calendrier(du, form.cleaned_data["au"], lignes),
                 "services": form.cleaned_data["offices"],
                 "mois_precedent": (premier - timedelta(days=1)).strftime("%Y-%m") if premier > localdate() else "",
                 "mois_suivant": (premier + timedelta(days=31)).strftime("%Y-%m"),
@@ -317,9 +327,9 @@ def attribution(request):
                     "role_lot": poste.fonction_id,
                     "services": form.cleaned_data["offices"] if form.is_valid() else "",
                 }
-    semaines, charge = charge_de(offices, charges, regles) if offices else ([], [])
+    charge = charge_de(offices, charges, regles) if offices else []
     if vue == "person":  # la liste des personnes : nom et barre
-        totaux = {masse.cle(t): n for t, n, _s, _r in charge}
+        totaux = {masse.cle(t): n for t, n, _r in charge}
         contexte["personnes"] = [(c, t, totaux.get(c, 0)) for c, t in personnes.items()]
     contexte |= {
         "fonction": fonction,
@@ -328,9 +338,8 @@ def attribution(request):
         "fonctions_periode": fonctions,
         "fonctions": detail(affiches),
         "a_pourvoir": sum(o.manque for o in affiches),
-        "semaines": semaines,
         "charge": charge,
-        "charge_max": max((n for _t, n, _s, _r in charge), default=0),
+        "charge_max": max((n for _t, n, _r in charge), default=0),
     }
     reponse = render(request, "planning/attribution.html", contexte)
     if voulue:

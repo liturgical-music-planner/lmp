@@ -20,6 +20,8 @@ from django.utils.translation import gettext_lazy
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from assistants.acces import retirer as retirer_assistants
+
 from . import debit, demo
 from . import double_auth as da
 from .droits import journaliser
@@ -324,6 +326,7 @@ def oublier(request):
         sf.jeton = secrets.token_hex(16)
         sf.save(update_fields=["jeton"])
         da.fermer_autres_sessions(request)
+        retirer_assistants(request.user)
         journaliser(request.user, gettext_lazy("Appareils mémorisés oubliés"), request.user, niveau=INFO)
         messages.success(request, _("Tous vos appareils sont oubliés et vos autres sessions fermées : un code sera redemandé à la prochaine connexion."))
     return redirect("double_auth")

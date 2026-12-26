@@ -189,6 +189,10 @@ class CreationTests(PlanningBase):
         self.assertEqual({localtime(o.debut).hour for o in offices}, {10})
         self.assertEqual(Poste.objects.count(), 10)
 
+    def test_sans_fin_un_an(self):
+        dates = jours(self.creer(repetition="semaine"))
+        self.assertEqual((len(dates), dates[-1]), (53, "2028-03-05"))
+
     def test_autres_repetitions(self):
         attendus = {
             "jour": ("2027-03-06", "2027-03-08", ["2027-03-06", "2027-03-07", "2027-03-08"]),
@@ -204,7 +208,6 @@ class CreationTests(PlanningBase):
 
     def test_refus(self):
         for champs in (
-            {"repetition": "semaine"},
             {"repetition": "semaine", "jusqu_au": "2027-03-01"},
             {"repetition": "semaine", "jusqu_au": "2028-04-01"},
             {"repetition": "dernier", "jusqu_au": "2027-06-01"},
@@ -324,7 +327,7 @@ class LanguesTests(PlanningBase):
         self.assertNotIn("quantième", page)
         self.assertIn('class="rangee"', page)
         self.assertIn('name="repetition" value="" checked', page)
-        donnees = {"type": self.messe.pk, "date": "2027-03-07", "heure": "10:30", "repetition": "personnalisee"}
+        donnees = {"type": self.messe.pk, "date": "2027-03-07", "heure": "10:30", "repetition": "personnalisee", "jusqu_au": "2027-03-01"}
         self.assertContains(self.client.post(reverse("office_creer"), donnees), 'value="personnalisee" checked')
 
     def fichier(self, chemin):
@@ -576,10 +579,10 @@ class MoisTests(PlanningBase):
     def test_case_vide_et_passe(self):
         for jour in range(1, 5):
             self.office(jour, (10, 0))
-        lien = f"{reverse('office_creer')}?date=2100-03-09&amp;type={self.messe.pk}&amp;time=10:00"
+        lien = f"{reverse('office_creer')}?date=2100-03-09&amp;type={self.messe.pk}"
         self.assertContains(self.page(), lien)
         form = self.client.get(lien.replace("&amp;", "&")).context["form"]
-        self.assertEqual([form[n].value() for n in ("date", "type", "heure")], ["2100-03-09", str(self.messe.pk), "10:00"])
+        self.assertEqual([form[n].value() for n in ("date", "type", "heure")], ["2100-03-09", str(self.messe.pk), None])
         self.assertContains(self.page(view="week"), f"{reverse('office_creer')}?date=2100-03-01")
         Office.objects.all().delete()
         ancien = make_aware(datetime(2020, 3, 4, 10))
@@ -1795,8 +1798,13 @@ class LotF4Tests(PlanningBase):
         self.assertContains(reponse, 'value="2027-03-26"')
         self.assertFalse(Office.objects.exists())
 
-    def test_pas_de_fin_refuse(self):
-        self.assertEqual(self.creer(repetition="personnalisee", unite="jour"), [])
+    def test_sans_fin_un_an_apres_la_date(self):
+        offices = self.creer(repetition="personnalisee", unite="jour")
+        self.assertEqual((min(jours(offices)), max(jours(offices)), len(offices)), ("2027-03-07", "2028-03-07", 365))  # 367 jours moins deux jours saints sans messe
+        Office.objects.all().delete()
+        self.assertEqual(jours(self.creer()), ["2027-03-07"])  # sans répétition : un seul office
+        Office.objects.all().delete()
+        self.assertEqual(self.creer(repetition="personnalisee", unite="jour", jusqu_au="2028-03-08"), [])  # plus d'un an
 
     def test_besoins_et_programme_choisis_a_la_creation(self):
         from repertoire.models import Moment, Programme
@@ -2208,13 +2216,34 @@ class AttributionTests(AffectationBase):
         reponse = self.page(suite)
         repere = self.postes[0].office_id
         lots = {r["lot"]: (r["possibles"], len(r["impossibles"])) for r in reponse.context["raccourcis"]}
-        self.assertEqual(lots, {f"day-{repere}": (2, 0), f"series-{repere}": (2, 0), "feast": (2, 0)})
+        self.assertEqual(lots, {f"series-{repere}": (2, 0), "feast": (2, 0)})
         self.assertContains(reponse, "2 possibles, 0 impossibles")
         self.assertContains(reponse, "(tous ceux à venir)")
         donnees = {"role": self.poste.fonction.pk, "person": f"u{self.ana.pk}", "lot": f"series-{repere}"}
         self.client.post(reverse("attribution_lot"), donnees)
         self.assertEqual(Poste.objects.filter(personne=self.ana).count(), 2)
         self.assertEqual(self.avis(self.ana), [])  # on prévient à la fin
+
+    def test_creneaux(self):
+        self.creer("2100-03-09", heure="18:00")  # un mardi isolé : créneau rare
+        suite = f"{self.PERIODE}&view=person&role={self.poste.fonction.pk}&person=u{self.ana.pk}"
+        reponse = self.page(suite)
+        [c] = reponse.context["creneaux"]
+        self.assertEqual((c["nom"], len(c["libres"]), len(c["prevus"])), ("Tous les dimanches à 10:30", 2, 0))
+        self.assertEqual(len(reponse.context["rares"]), 1)
+        self.assertContains(reponse, "Garder comme habitude")
+        donnees = {"role": self.poste.fonction.pk, "person": f"u{self.ana.pk}", "lot": "selection", "o": [l.office.pk for l in c["lignes"]]}
+        self.client.post(reverse("attribution_lot"), donnees)
+        self.assertEqual(Poste.objects.filter(personne=self.ana).count(), 2)
+        self.assertContains(self.page(suite), "Retirer partout")
+        self.poste.fonction.personnes.remove(self.ana)  # se retire même sans plus la fonction
+        self.client.post(reverse("attribution_lot"), donnees | {"retirer": "1"})
+        self.assertFalse(Poste.objects.filter(personne=self.ana).exists())
+        self.assertFalse(AvisEnAttente.objects.exists())
+
+    def test_hors_du_menu(self):
+        menu = self.client.get(reverse("planning")).context["menu"]
+        self.assertNotIn("attribution", [e["nom"] for _titre, groupe in menu for e in groupe])
 
     def test_apres_un_choix_propose_la_serie(self):
         Office.objects.update(serie=None)
@@ -2309,8 +2338,8 @@ class AttributionTests(AffectationBase):
             textes = [t for _o, _t, liste in reponse.context["alertes"] for t in liste]
             self.assertIn("absence validée", textes)
             self.assertTrue(any(t.startswith("plusieurs rôles") for t in textes))
-            self.assertEqual([(t, n) for t, n, _s, _r in reponse.context["charge"] if n], [(self.ana, 2)])
-        self.assertIn((self.bea, 0), [(t, n) for t, n, _s, _r in self.page(f"{self.PERIODE}&view=grid&chart=weeks&role={self.poste.fonction.pk}").context["charge"]])
+            self.assertEqual([(t, n) for t, n, _r in reponse.context["charge"] if n], [(self.ana, 2)])
+            self.assertIn((self.bea, 0), [(t, n) for t, n, _r in reponse.context["charge"]])
 
     def test_menage_des_offices_passes(self):
         self.choisir(self.ana)

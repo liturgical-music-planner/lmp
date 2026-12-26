@@ -53,6 +53,10 @@ def chants_lot(request):
         if autres:
             ignores[_("partition déposée par d'autres personnes (archivez plutôt)")] = len(autres)
         return bilan(request, "chants", supprimer_chacun([c for c in chants if c.pk not in autres], ignores), ignores)
+    if action == "archiver":
+        titre = ngettext("Archiver %d chant coché ?", "Archiver %d chants cochés ?", len(chants)) % len(chants)
+        if page := confirmer(request, titre, _("Archiver"), "chants"):
+            return page
     if action in ("archiver", "desarchiver"):
         for chant in chants:
             chant.archive = action == "archiver"
@@ -85,7 +89,7 @@ def chants_lot(request):
     remplacees = sum(1 for c in chants if messe and c.messe and c.messe != messe)
     detail = ""
     if ajout and remplacees:
-        detail = ngettext("%d chant a déjà une autre messe, qui sera remplacée.", "%d chants ont déjà une autre messe, qui sera remplacée.", remplacees) % remplacees
+        detail = ngettext("%d chant a déjà un autre ordinaire de messe, qui sera remplacé.", "%d chants ont déjà un autre ordinaire de messe, qui sera remplacé.", remplacees) % remplacees
     if not ajout or detail:
         titre = ngettext("Modifier %d chant coché ?", "Modifier %d chants cochés ?", len(chants)) % len(chants)
         if page := confirmer(request, titre, _("Appliquer"), "chants", detail):

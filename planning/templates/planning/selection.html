@@ -1,18 +1,19 @@
 {% extends "socle/base.html" %}{% load i18n %}
 {% block contenu %}
 {# Choisir rafraîchit l'aperçu ; seul le second formulaire agit. #}
-<form class="carte champs" method="get"{% if danger %} data-lot{% endif %} hx-get="{{ request.path }}" hx-trigger="change" hx-target="#apercu" hx-select="#apercu" hx-swap="outerHTML" hx-replace-url="true">{{ form.as_div }}{% if danger %}{% include "socle/_tout.html" with tout=_("Tous les types") rien=_("Aucun") %}{% endif %}<noscript><button class="b">{% translate "Voir" %}</button></noscript></form>
+<form class="carte champs" method="get" hx-get="{{ request.path }}" hx-trigger="change" hx-target="#apercu" hx-select="#apercu" hx-swap="outerHTML" hx-replace-url="true">{{ form.non_field_errors }}{% for champ in form %}<div{% if champ.name == "type" %} data-lot{% endif %}>{{ champ.as_field_group }}{% if champ.name == "type" %}{% include "socle/_tout.html" with tout=_("Tous les types") rien=_("Aucun") %}{% endif %}</div>{% endfor %}<noscript><button class="b">{% translate "Voir" %}</button></noscript></form>
 <section class="carte apercu-offices" id="apercu" aria-live="polite">
 {% if offices is None %}<p class="doux">{{ form.errors|yesno:_("Corrigez les dates pour voir l'aperçu.,Choisissez les offices ci-dessus pour voir l'aperçu.") }}</p>
-{% elif not offices %}<p class="doux">{{ aucun }}</p>
+{% elif not offices and not option %}<p class="doux">{{ aucun }}</p>
 {% else %}<h2>{{ resume }}</h2>
-<ul class="effets">{% for classe, texte in effets %}<li><span class="e {{ classe }}">{{ texte }}</span></li>{% endfor %}</ul>
+{% if effets %}<ul class="effets">{% for classe, texte in effets %}<li><span class="e {{ classe }}">{{ texte }}</span></li>{% endfor %}</ul>{% endif %}
 {% if prevenus %}<p class="ps">{% for p in prevenus %}<span class="p" style="{{ p.style }}">{{ p }}</span>{% endfor %}</p>{% endif %}
 {% if charge %}<h3>{% translate "Charge à vérifier" %}</h3>
 <ul>{% for p, textes in charge %}<li><span class="p" style="{{ p.style }}">{{ p }}</span> {{ textes|join:", " }}</li>{% endfor %}</ul>{% endif %}
 <form method="post">{% csrf_token %}{% for champ in form %}{{ champ.as_hidden }}{% endfor %}<input type="hidden" name="nombre" value="{{ offices|length }}">
+{% if option %}<label class="case"><input type="checkbox" name="programmes" value="1"{% if not offices %} required{% endif %}> {{ option }}</label>{% endif %}
 {% if danger %}<label class="case"><input type="checkbox" name="confirmer" required> {{ confirmer }}</label>{% endif %}
 <div class="actions"><button class="b {{ danger|yesno:'danger,plein' }}">{{ bouton }}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></div></form>
-<ul>{% for o in offices %}<li><a class="rang" href="{% url 'office' o.pk %}">{% include "planning/_date.html" with d=o.debut %}<span class="t"><b>{{ o }}</b><span>{{ o.debut|date:"j F, H:i" }}{% if o.lieu %} · {{ o.lieu }}{% endif %}</span></span><span class="e {{ o.etat.0 }}">{{ o.etat.1 }}</span></a></li>{% endfor %}</ul>{% endif %}
+{% if offices %}<ul>{% for o in offices %}<li><a class="rang" href="{% url 'office' o.pk %}">{% include "planning/_date.html" with d=o.debut %}<span class="t"><b>{{ o }}</b><span>{{ o.debut|date:"j F, H:i" }}{% if o.lieu %} · {{ o.lieu }}{% endif %}</span></span><span class="e {{ o.etat.0 }}">{{ o.etat.1 }}</span></a></li>{% endfor %}</ul>{% endif %}{% endif %}
 </section>
 {% endblock %}

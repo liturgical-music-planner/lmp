@@ -80,7 +80,25 @@ Actions en masse : dans la vue mois, « Sélectionner » permet d'affecter quelq
 
 Répertoire : export filtrable en un fichier zip, réimportable sur une autre instance sans rien écraser ; l'historique des imports permet d'en supprimer un avec son contenu. Paroles relevées depuis les partitions, scans compris (OCR), à relire avant d'enregistrer. L'image de l'application grossit d'environ 130 Mo.
 
-Onglet « Expérimental » (non stable, absent d'une version stable) : connecteur MCP, qui permet à un assistant de lire et de modifier le planning, le répertoire, les orgues et les demandes. Éteint par défaut, réservé aux administrateurs, autorisé par OAuth seulement ; jamais de comptes, de droits ni de secrets. L'éteindre ou changer de mot de passe retire les accès, et une restauration ne les reprend pas.
+Réglages › Assistants connectés (MCP) : connecteur MCP, qui permet à un assistant de lire et de modifier le planning, le répertoire, les orgues et les demandes. Disponible aussi en version stable, éteint par défaut, réservé aux administrateurs, autorisé par OAuth seulement ; jamais de comptes, de droits ni de secrets. Un assistant qui crée une série doit donner une date de fin ou un nombre d'offices. L'éteindre, changer de mot de passe ou « Oublier mes appareils » retire les accès, et une restauration ne les reprend pas.
+
+Création d'un office : l'heure est vide par défaut ; une série sans « Jusqu'au » va jusqu'à un an après la première date.
+
+Programme type : un moment exclu pendant l'Avent et le Carême, comme le Gloria, l'est aussi le 2 novembre, même un dimanche. Nouvelle case « sauf en semaine dans l'octave de Pâques ».
+
+Attribution des rôles : vue « Par personne » par créneaux, pour mettre ou retirer une personne sur toute la période ; charge en barres seules. La page n'est plus dans le menu et s'ouvre depuis le planning.
+
+Préparer les programmes : copie d'un programme vers les offices similaires du jour, rappels « Avant » et « Après » entre offices comparables (une messe anticipée compte comme un dimanche), partition ouverte dans une fenêtre, récapitulatif d'une semaine avec les programmes identiques regroupés. Un moment qui reprend une partition saisie compte comme rempli.
+
+« Publier » sur le planning : case, décochée, pour publier aussi les programmes terminés de la période.
+
+Répertoire : partition « par défaut » d'un chant ; « Messe » devient « Ordinaire de messe » ; annexes retirées de la liste des recueils ; un clic sur la couverture ouvre le PDF ; l'export peut inclure les chants archivés et contient les couvertures.
+
+Orgues : avertissement quand le lieu de l'orgue en occupe un autre où un orgue est déjà réservé.
+
+Extérieurs : la suppression est bloquée tant qu'il reste des affectations ou des réservations à venir ; « Libérer » les retire. Ce bouton demande le droit d'effacer les données d'une personne, et agit même sans le droit d'affecter ou de gérer les orgues.
+
+Réglages : carte « Relancer l'assistant de configuration ».
 
 Réglages : un accueil rangé par thèmes, avec une recherche, et des pages courtes à la place de la page « Général ».
 

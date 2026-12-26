@@ -140,7 +140,7 @@ LOGIN_REDIRECT_URL = "accueil"
 LOGOUT_REDIRECT_URL = "connexion"
 PASSWORD_RESET_TIMEOUT = 3 * 24 * 3600  # liens d'activation et de réinitialisation : 3 jours
 
-# Serveur d'autorisation OAuth 2.1 pour les assistants (assistants/oauth.py), ouvert avec le connecteur MCP (`Instance.mcp_actif`).
+# Serveur d'autorisation OAuth 2.1 pour les assistants (assistants/oauth.py), ouvert avec le connecteur MCP (`Instance.mcp`).
 # Il donne accès à l'application ; il n'y connecte jamais personne par un compte extérieur.
 POINT_MCP = f"{URL_PUBLIQUE}/mcp"  # seul destinataire des jetons
 OAUTH2_PROVIDER = {

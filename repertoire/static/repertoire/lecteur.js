@@ -147,6 +147,9 @@ document.addEventListener("click", e => {
   e.preventDefault();
   fenetre.querySelector("h2").textContent = lien.dataset.lecteur;
   fenetre.querySelector("[download]").href = `${lien.href}?download`;
+  const fiche = fenetre.querySelector("[data-fiche]");
+  fiche.hidden = !lien.dataset.fiche;
+  if (lien.dataset.fiche) fiche.querySelector("a").href = lien.dataset.fiche;
   fenetre.showModal();
   fenetre.querySelector(".feuilles").focus(); // les flèches font défiler aussitôt
   fermer = ouvrir(fenetre, lien.href, +lien.dataset.pages);

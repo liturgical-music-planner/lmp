@@ -11,6 +11,13 @@ const lire = li => { // nom du moment, tel que le programme l'enregistre ("" san
 };
 // Chants de l'office précédent et du suivant au même moment.
 const rappeler = (zone, nom) => zone.querySelectorAll("[data-voisin]").forEach(e => { e.textContent = voisins[e.dataset.voisin][nom] || e.dataset.vide || ""; });
+// Une ligne qui reprend la partition d'un moment déjà pourvu est faite (voir `relier` côté serveur).
+const reprendre = () => [...liste.children].forEach(li => {
+  const o = li.querySelector("[name=score] option[value=shared]");
+  li.classList.toggle("maker-repris", !!o?.selected && [...liste.children].some(x => x.querySelector("[name=moment]").value === o.dataset.partage
+    && x.querySelector("[name=song]").value && x.querySelector("[name=score]").value !== "shared"));
+});
+reprendre();
 const habiller = li => {
   const { nom, titre } = lire(li);
   li.querySelector("[data-nom]").textContent = titre;
@@ -45,6 +52,7 @@ liste.addEventListener("click", e => { if (e.target.closest("[data-cibler]")) ch
 liste.addEventListener("change", e => {
   const li = e.target.closest("li");
   habiller(li);
+  reprendre();
   if (["moment", "custom"].includes(e.target.name) && li === cible) { cible = null; viser(li); }
 });
 volet.addEventListener("click", e => {
@@ -74,6 +82,7 @@ form.addEventListener("change", noter);
 new MutationObserver(faits => { // chant posé, ligne ajoutée, retirée ou déplacée
   if (faits.every(x => x.target.closest("[data-nom], [data-texte], [data-voisin]"))) return; // écrits par `habiller` : rien à enregistrer
   [...liste.children].forEach(habiller);
+  reprendre();
   if (!liste.contains(cible)) { cible = null; viser(liste.children[Math.min(rang, liste.children.length - 1)]); }
   noter();
 }).observe(liste, { childList: true, subtree: true });

@@ -2,8 +2,12 @@
 <details class="carte" id="maker-notes"{% if office.note_reunion %} open{% endif %}><summary><h2>{% translate "Notes de réunion" %}</h2></summary>
 <form id="maker-note" hx-post="{{ request.get_full_path }}" hx-trigger="input changed delay:600ms from:find textarea, change" hx-target="find [role=status]" hx-sync="this:queue last">{% csrf_token %}<textarea name="meeting" rows="4" maxlength="5000" aria-label="{% translate 'Notes de réunion' %}">{{ office.note_reunion }}</textarea>
 <p class="doux">{% translate "Visibles seulement par les comptes qui composent ce programme." %} <span role="status"></span></p></form></details>
-{% if messes %}<details class="carte" id="maker-messes"><summary><h2>{% translate "Messe entière" %}</h2></summary>
-<select name="mass" aria-label="{% translate 'Messe' %}"><option value="">{% translate "Choisir…" %}</option>{% for m in messes %}<option>{{ m }}</option>{% endfor %}</select>
+{% if messes %}<details class="carte" id="maker-messes"><summary><h2>{% translate "Ordinaire de messe" %}</h2></summary>
+<select name="mass" aria-label="{% translate 'Ordinaire de messe' %}"><option value="">{% translate "Choisir…" %}</option>{% for m in messes %}<option>{{ m }}</option>{% endfor %}</select>
 <label class="case"><input type="checkbox" name="replace" value="1"> {% translate "Remplacer aussi les lignes déjà remplies" %}</label>
 <button type="button" class="b" hx-post="{{ request.get_full_path }}" hx-include="#maker-form, #maker-messes" hx-target="#maker-form [data-lignes]">{% translate "Poser sur cet office" %}</button>
-<div id="maker-messe" role="status"></div></details>{% endif %}</div>
+<div id="maker-messe" role="status"></div></details>{% endif %}
+{% if similaires %}<details class="carte" id="maker-similaires"><summary><h2>{% translate "Offices similaires du jour" %}</h2></summary>
+<form method="post" action="{{ request.get_full_path }}" data-confirmer="{% translate 'Copier ce programme sur les offices cochés ? Leur programme actuel sera remplacé.' %}">{% csrf_token %}
+{% for x in similaires %}<label class="case"><input type="checkbox" name="similar" value="{{ x.pk }}:{{ x.version }}"{% if not x.rempli %} checked{% endif %}> {{ x.debut|date:"H:i" }} {{ x }}{% if x.lieu %} · {{ x.lieu }}{% endif %}{% if x.publie_deja %} <b class="e at">{% translate "Déjà publié, sera remplacé et l'équipe prévenue" %}</b>{% elif x.rempli %} <b class="e at">{% translate "Déjà rempli, sera remplacé" %}</b>{% endif %}</label>
+{% endfor %}<button class="b" name="copy" value="1">{% translate "Utiliser ce programme" %}</button></form></details>{% endif %}</div>

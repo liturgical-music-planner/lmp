@@ -1,13 +1,13 @@
 {% extends "socle/reglages.html" %}{% load i18n %}
 {% block rubrique %}
-<p class="message error" role="note"><strong>{% translate "Non stable et dangereux." %}</strong> {% translate "Ces fonctionnalités sont à l'essai : elles peuvent changer, cesser de fonctionner, montrer des données à un service extérieur ou les abîmer. Ne les activez pas sur une instance en service réel, et faites d'abord une sauvegarde. Elles n'existent pas dans les versions stables." %}</p>
+<p class="doux">{% translate "Réservé aux administrateurs : eux seuls peuvent activer ce connecteur et autoriser un assistant, chacun avec son propre compte." %}</p>
 <section class="carte champs"><h2>{% translate "Connecteur pour assistants (MCP)" %}</h2>
 <p>{% translate "Un assistant (intelligence artificielle) branché ici lit tout ce que voit le compte qui l'autorise, noms compris. Ce qu'il lit part chez son éditeur, selon les conditions de celui-ci. Il peut se tromper, ou suivre une consigne cachée dans un texte." %}</p>
 <div>{{ form.mcp.as_field_group }}</div>
 <p class="doux">{% translate "Éteindre le connecteur retire toutes les autorisations données aux assistants." %}</p>
 <div>{{ form.mcp_ecriture.as_field_group }}</div>
 <p class="message warning" role="note">{% translate "Avec l'écriture, un assistant peut modifier ou supprimer beaucoup d'éléments en quelques secondes." %}</p>
-{% if form.instance.mcp_actif %}<dl class="infos"><dt>{% translate "Adresse à donner à l'assistant" %}</dt><dd><code>{{ point }}</code></dd></dl>
+{% if form.instance.mcp %}<dl class="infos"><dt>{% translate "Adresse à donner à l'assistant" %}</dt><dd><code>{{ point }}</code></dd></dl>
 <p class="doux">{% translate "Donnez cette adresse à l'assistant : il vous renvoie ici pour l'autoriser. Réservé aux administrateurs." %} <a href="{% url 'assistants' %}">{% translate "Mes assistants" %}</a></p>{% endif %}
 </section>
 {% endblock %}

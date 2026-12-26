@@ -337,10 +337,11 @@ class NatureTests(TestCase):
             ("2027-03-27", ""): ("semaine", "sainte", False),
             ("2027-03-27", "veillee"): ("dimanche", "paques", True),
             ("2027-03-28", "veillee"): ("dimanche", "paques", True),  # avant l'aube : pas le lundi
-            ("2027-03-31", ""): ("solennite", "paques", True),  # octave de Pâques
+            ("2027-03-31", ""): ("solennite", "octave", True),  # octave de Pâques
             ("2027-04-06", ""): ("semaine", "paques", False),
             ("2027-10-31", "anticipee"): ("solennite", "ordinaire", True),  # veille de la Toussaint
-            ("2027-11-02", ""): ("semaine", "ordinaire", False),
+            ("2027-11-02", ""): ("semaine", "defunts", False),
+            ("2031-11-02", ""): ("dimanche", "defunts", False),  # pas de Gloria, même un dimanche
             ("2027-11-27", ""): ("semaine", "ordinaire", False),
             ("2027-11-27", "anticipee"): ("dimanche", "avent", False),
             ("2027-11-30", ""): ("fete", "avent", True),  # saint André

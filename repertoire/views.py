@@ -1,5 +1,6 @@
 import re
 import tempfile
+from copy import copy
 from datetime import timedelta
 from itertools import groupby
 from operator import itemgetter
@@ -28,7 +29,8 @@ from planning.filtres import ProgrammesForm, dimanches_et_fetes, filtre_offices
 from planning.models import Office, Poste, TypeOffice
 from planning.noms import simple
 from socle.droits import journaliser, titulaires
-from socle.langues import plus_tard
+from socle.journal import differences, inscrire
+from socle.langues import langue_commune, plus_tard
 from socle.models import Instance, Journal, Notification
 from socle.forms import Pastilles
 from socle.views import droit, formulaire, ranger, retenir, supprimer
@@ -90,7 +92,7 @@ def en_groupes(liste, groupe, seul=None):
     for pk in pks:
         for v in valeurs.get(pk, [None]):
             membres[v].append(pk)
-    sans = {"mass": _("Sans messe"), "moment": _("Sans moment"), "season": _("Sans temps liturgique"), "book": _("Sans recueil"), "language": _("Sans langue")}
+    sans = {"mass": _("Sans ordinaire de messe"), "moment": _("Sans moment"), "season": _("Sans temps liturgique"), "book": _("Sans recueil"), "language": _("Sans langue")}
     return [((rang, noms.get(v, sans[groupe])), pk) for rang, v in enumerate(membres) for pk in membres[v]]
 
 
@@ -165,6 +167,7 @@ def chant(request, pk):
         "references": objet.reference_set.select_related("recueil"),
         "partitions": [p for p in partitions if p.etat == Partition.Etat.PUBLIEE],
         "miennes": [p for p in partitions if p.etat != Partition.Etat.PUBLIEE and p.proprietaire_id == request.user.pk],
+        "choix_defaut": request.user.has_perm("repertoire.gerer_repertoire") and sum(p.etat == Partition.Etat.PUBLIEE for p in partitions) > 1,
         "retour": request.session.get("retour") or reverse("chants"),
     }
     return render(request, "repertoire/chant.html", contexte)
@@ -426,6 +429,20 @@ def partition_creer(request, pk):
     return deposer(request, nouvelle, titre % objet)
 
 
+@require_POST
+@droit("repertoire.gerer_repertoire")
+def partition_defaut(request, pk):
+    """La partition du chant prise d'office (`defaut` à 0 : plus aucune). Une partition réservée ne peut pas l'être."""
+    objet = get_object_or_404(Partition, pk=pk, etat=Partition.Etat.PUBLIEE, fonctions=None)
+    Partition.objects.filter(chant=objet.chant_id).update(par_defaut=False)
+    avant, objet.par_defaut = copy(objet), request.POST.get("defaut") == "1"
+    Partition.objects.filter(pk=pk).update(par_defaut=objet.par_defaut)  # pas `save` : il relancerait le relevé des paroles
+    with langue_commune():
+        if detail := differences(avant, objet):
+            inscrire(objet, _("Modification"), detail, Journal.Niveau.INFO)  # change ce que tout le monde reçoit
+    return redirect("chant", objet.chant_id)
+
+
 def partition_modifier(request, pk):
     objet = get_object_or_404(Partition.objects.modifiables(request.user), pk=pk)
     return deposer(request, objet, _("Modifier une partition"))
@@ -532,7 +549,7 @@ def recueils(request):
 
     tous = Recueil.objects.select_related("annexe_de").annotate(nombre=Count("reference"))
     tous = tous.order_by(*{"abbreviation": ["sigle"], "count": ["-nombre", "nom"]}.get(tri, ["nom"]), "pk")
-    liste = [r for r in tous if trouve(r.nom, r.sigle, r.categorie) and categorie in ("", r.categorie) and (r.fichier or not scannes)]
+    liste = [r for r in tous if not r.annexe_de_id and trouve(r.nom, r.sigle, r.categorie) and categorie in ("", r.categorie) and (r.fichier or not scannes)]
     groupe = "category" if request.GET.get("group") == "category" else ""
     groupes = {}
     for r in liste:
@@ -932,7 +949,7 @@ def programme_du_type(pk):
 
 
 def regle_form(ligne, donnees=None):
-    return modelform_factory(LigneType, fields=["jours", "sauf_avent", "sauf_careme"])(donnees, instance=ligne, prefix=f"m{ligne.pk}")
+    return modelform_factory(LigneType, fields=["jours", "sauf_avent", "sauf_careme", "sauf_octave"])(donnees, instance=ligne, prefix=f"m{ligne.pk}")
 
 
 @droit("repertoire.gerer_repertoire")
@@ -1096,6 +1113,16 @@ def programme_chercher(request, acces):
     trouves = trouves[: 100 if tout else 12]
     if voit_paroles:
         trouves = avec_extraits(trouves, q)
+    if "maker" in request.GET and voit_paroles:
+        trouves = list(trouves)
+        a_voir = Partition.objects.visibles(acces.titulaire).filter(chant__in=trouves).select_related("chant", "reference__recueil")
+        # Comme `partition_commune` d'abord : publiée et pour tous ; à défaut, la première que la personne peut ouvrir.
+        communes = set(a_voir.filter(etat=Partition.Etat.PUBLIEE, fonctions=None).values_list("pk", flat=True))
+        premieres = {}
+        for p in sorted(a_voir, key=lambda p: p.pk not in communes):
+            premieres.setdefault(p.chant_id, p)
+        for c in trouves:
+            c.a_voir = premieres.get(c.pk)
     contexte = {"acces": acces, "q": q, "moment": moment, "tout": tout, "chants": trouves, "maker": "maker" in request.GET}
     return render(request, "repertoire/_proposer.html", contexte)
 

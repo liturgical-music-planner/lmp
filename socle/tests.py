@@ -493,7 +493,7 @@ class PagesTests(Base):
         EmplacementSauvegarde.objects.create(mode="local")
         for route in urlpatterns:
             ignorees = {"deconnexion", "utilisateur_activer", "utilisateur_lien", "password_reset_confirm", "connexion", "signaler_lien", "signalement_supprimer", "verification", "double_auth_confirmer", "double_auth_codes", "double_auth_retirer_email", "double_auth_retirer_application", "double_auth_oublier", "double_auth_nom", "double_auth_retirer", "reserver_orgue_lien", "annuler_orgue_lien", "demander_orgue"}
-            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "recueil_couverture", "depots_ranger", "recueil_perso_ligne", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester", "reglages_verifications_actualiser", "attribution_cocher", "attribution_lot", "attribution_prevenir", "office_apercu", "types_lot", "chants_lot", "recueils_lot", "moments_lot", "temps_lot", "recueil_pdf_remplacer"} or route.name.startswith(("poste_", "programme_", "installation", "assistants")) or route.name in self.PUBLIQUES | {"reglages_experimental"}:  # ce dernier : absent d'une version stable
+            if route.name in ignorees | {"fonctions_ranger", "usages_ranger", "moments_ranger", "temps_ranger", "signalement_archiver", "photo", "office_annuler", "office_publier", "office_celebration", "acces", "acces_proposer", "agenda", "logo", "icone", "exterieur_lien", "exterieur_revoquer", "absence_traiter", "types_ranger", "type_programme_ranger", "chant_archiver", "recueil_fichier", "recueil_couverture", "depots_ranger", "recueil_perso_ligne", "partition", "partition_proposer", "partition_traiter", "logo_retirer", "icone_retirer", "email_retablir", "email_apercu", "email_essai", "mediatheque_image", "office_affecter", "orgue_archiver", "orgue_importer", "orgue_proposer_import", "signalement_fusionner", "reservation_supprimer", "donnees_valider", "accord_retirer", "export_profil", "export_compte", "export_exterieur", "depart_compte", "depart_exterieur", "reservation_traiter", "reservation_noter", "candidature_traiter", "autorisation_compte", "autorisation_exterieur", "autorisation_retirer_compte", "autorisation_retirer_exterieur", "autorisation_ouvrir", "notifications_tout", "notification_ouvrir", "notification_agir", "reglages_sauvegardes_maintenant", "reglages_sauvegardes_phrase", "reglages_verifications_tester", "reglages_verifications_actualiser", "attribution_cocher", "attribution_lot", "attribution_prevenir", "office_apercu", "types_lot", "chants_lot", "recueils_lot", "moments_lot", "temps_lot", "recueil_pdf_remplacer", "partition_defaut"} or route.name.startswith(("poste_", "programme_", "installation", "assistants")) or route.name in self.PUBLIQUES:
                 continue
             cle = "recueil_perso" if route.name.startswith("recueil_perso") else route.name.split("_")[0]
             args = [pks.get(cle, compte.pk)] if "<int:pk>" in str(route.pattern) else ["orgue_recue"] if "<email:cle>" in str(route.pattern) else ["local"] if "<slug:mode>" in str(route.pattern) else ["identite"] if "<slug:nom>" in str(route.pattern) else []
@@ -656,6 +656,7 @@ class ReglagesTests(Base):
         contexte = self.client.get(reverse("reglages")).context
         rangees = [c[0] for _titre, pages in contexte["groupes"] for c in pages]
         self.assertEqual(sorted(rangees + [contexte["vue"][0], contexte["assistant"][0]]), sorted(c[0] for c in contexte["cartes"]))
+        self.assertEqual(contexte["assistant"][1], "Relancer l'assistant de configuration")
 
     def test_recherche_limitee_aux_droits(self):
         ana = self.compte("ana@exemple.org", "regler_identite")
@@ -1979,6 +1980,26 @@ class DoubleAuthTests(Base):
         connu.cookies[f"appareil_{compte.pk}"] = reponse.cookies[f"appareil_{compte.pk}"].value
         self.assertRedirects(self.connecter(compte, connu), reverse("verification"))
 
+    def test_oublier_coupe_les_assistants_du_compte(self):
+        compte, autre = self.compte("ana@exemple.org"), self.compte("bob@exemple.org")
+        for c in (compte, autre):
+            c.is_superuser = True
+            c.save()
+        application = Application.objects.create(name="Essai", redirect_uris="https://exemple.org/", client_type="public", authorization_grant_type="authorization-code")
+        demain = timezone.now() + timedelta(days=1)
+        for c in (compte, autre):
+            commun = {"user": c, "application": application}
+            acces = AccessToken.objects.create(token=f"a{c.pk}", expires=demain, scope="read", **commun)
+            RefreshToken.objects.create(token=f"r{c.pk}", access_token=acces, **commun)
+            Grant.objects.create(code=f"g{c.pk}", expires=demain, redirect_uri="https://exemple.org/", scope="read", **commun)
+        Instance.objects.update(mcp=True)
+        self.entrer(compte)
+        self.facteur(compte)
+        self.assertContains(self.client.get(reverse("double_auth")), "perdent leur accès")
+        self.client.post(reverse("double_auth_oublier"))
+        for modele in (Grant, RefreshToken, AccessToken):
+            self.assertEqual([x.user for x in modele.objects.all()], [autre])
+
     def test_session_sans_jeton_garde_l_ancienne_empreinte(self):
         compte = self.compte("ana@exemple.org")
         ancienne = AbstractBaseUser._get_session_auth_hash(compte)
@@ -2808,6 +2829,11 @@ class DepartTests(Base):
         demande = Reservation.objects.create(orgue=orgue, debut=debut, fin=debut + timedelta(hours=1), personne=cible, email="cible@x.fr", contact="Zoé", note="secret")
         return cible, ext, poste, poste_ext, demande
 
+    def passer(self):
+        """Les offices de `monter` ont eu lieu : plus rien à venir pour l'extérieur."""
+        debut = timezone.now() - timedelta(days=30)
+        Office.objects.update(debut=debut, fin=debut + timedelta(hours=1))
+
     def test_page_d_une_personne_et_droits_de_ses_boutons(self):
         cible = self.compte("cible@x.fr")
         adresse = reverse("utilisateur_voir", args=[cible.pk])
@@ -2861,6 +2887,7 @@ class DepartTests(Base):
         from planning.models import Exterieur
 
         _cible, ext, _p, poste_ext, _d = self.monter()
+        self.passer()
         self.entrer(self.compte("rh@x.fr", "effacer_donnees_personne"))
         self.client.post(reverse("depart_exterieur", args=[ext.pk]), {"confirme": "1"})
         ext = Exterieur.objects.get(pk=ext.pk)
@@ -2870,6 +2897,7 @@ class DepartTests(Base):
 
     def test_depart_sans_nom_ni_coordonnees_au_journal(self):
         cible, ext, *_ = self.monter()
+        self.passer()
         self.entrer(self.compte("rh@x.fr", "effacer_donnees_personne", "voir_utilisateurs"))
         Journal.objects.all().delete()
         Instance.objects.update(journal_niveau=Journal.Niveau.DEBUG)  # le plus bavard : la fiche modifiée y figure
@@ -2882,6 +2910,7 @@ class DepartTests(Base):
 
     def test_supprimer_un_exterieur_deja_utilise_l_anonymise(self):
         _cible, ext, _p, poste_ext, _d = self.monter()
+        self.passer()
         adresse = reverse("exterieur_supprimer", args=[ext.pk])
         self.entrer(self.compte("sans@x.fr", "gerer_exterieurs"))
         for reponse in (self.client.get(adresse), self.client.post(adresse, {"confirme": "1"})):
@@ -2891,7 +2920,6 @@ class DepartTests(Base):
         self.entrer(self.compte("rh@x.fr", "gerer_exterieurs", "effacer_donnees_personne"))
         page = self.client.get(adresse)
         self.assertContains(page, "anonymisée")
-        self.assertContains(page, "Affectations à venir : 1.")
         self.client.post(adresse)  # case non cochée, ou fiche servie depuis l'ouverture de la confirmation : rien
         ext.refresh_from_db()
         self.assertEqual(ext.nom, "Dupont")
@@ -2899,6 +2927,69 @@ class DepartTests(Base):
         poste_ext.refresh_from_db()
         self.assertEqual((poste_ext.exterieur, poste_ext.exterieur.nom), (ext, "Ancien membre"))
         self.assertEqual(list(self.client.get(reverse("exterieurs")).context["exterieurs"]), [])
+
+    def test_exterieur_attendu_se_libere_avant_de_se_supprimer(self):
+        _cible, ext, poste, poste_ext, demande = self.monter()
+        commun = {"orgue": demande.orgue, "exterieur": ext}
+        ancien, futur = timezone.now() - timedelta(days=30), demande.debut + timedelta(days=1)
+        passee = Reservation.objects.create(debut=ancien, fin=ancien + timedelta(hours=1), acceptee=True, **commun)
+        refusee = Reservation.objects.create(debut=futur, fin=futur + timedelta(hours=1), refusee=True, **commun)
+        attente = Reservation.objects.create(debut=futur, fin=futur + timedelta(hours=1), **commun)
+        self.entrer(self.compte("rh@x.fr", "gerer_exterieurs", "effacer_donnees_personne"))
+        adresse = reverse("exterieur_supprimer", args=[ext.pk])
+        page = self.client.get(adresse)
+        self.assertContains(page, "Affectations à venir : 1.")
+        self.assertContains(page, "Réservations d'orgue à venir : 1.")
+        for chemin in (adresse, reverse("depart_exterieur", args=[ext.pk])):
+            self.client.post(chemin, {"confirme": "1"})  # suppression bloquée
+        self.assertContains(self.client.post(adresse, {"liberer": "1"}), "Cochez la case")
+        ext.refresh_from_db()
+        poste_ext.refresh_from_db()
+        self.assertEqual((ext.nom, poste_ext.exterieur), ("Dupont", ext))
+        self.assertTrue(Reservation.objects.filter(pk=attente.pk).exists())
+        self.assertRedirects(self.client.post(adresse, {"liberer": "1", "confirme": "1"}), adresse)
+        poste_ext.refresh_from_db()
+        self.assertEqual((poste_ext.titulaire, poste_ext.confirme), (None, False))
+        poste.refresh_from_db()
+        self.assertIsNotNone(poste.personne)  # les autres gardent leur place
+        self.assertEqual(set(Reservation.objects.filter(exterieur=ext)), {passee, refusee})
+        self.assertTrue(Reservation.objects.filter(pk=demande.pk).exists())
+        self.client.post(adresse, {"liberer": "1", "confirme": "1"})  # envoyé deux fois
+        ext.refresh_from_db()
+        self.assertEqual(ext.nom, "Dupont")
+        self.assertRedirects(self.client.post(adresse, {"confirme": "1"}), reverse("exterieurs"))
+        passee.refresh_from_db()
+        self.assertEqual((passee.exterieur, passee.exterieur.nom), (ext, "Ancien membre"))
+
+    def test_reservation_seule_bloque_aussi_la_suppression(self):
+        _cible, ext, _p, _poste, demande = self.monter()
+        self.passer()
+        Reservation.objects.filter(pk=demande.pk).update(personne=None, exterieur=ext, acceptee=True)
+        self.entrer(self.compte("rh@x.fr", "gerer_exterieurs", "effacer_donnees_personne"))
+        self.client.post(reverse("exterieur_supprimer", args=[ext.pk]), {"confirme": "1"})
+        ext.refresh_from_db()
+        self.assertEqual(ext.nom, "Dupont")
+
+    def test_liberer_deux_fois_n_efface_pas_une_fiche_devenue_libre(self):
+        _cible, ext, _p, poste_ext, _d = self.monter()
+        self.entrer(self.compte("rh@x.fr", "gerer_exterieurs", "effacer_donnees_personne"))
+        adresse = reverse("exterieur_supprimer", args=[ext.pk])
+        for _fois in range(2):
+            self.assertRedirects(self.client.post(adresse, {"liberer": "1", "confirme": "1"}), adresse)
+            self.assertTrue(Exterieur.objects.filter(pk=ext.pk, nom="Dupont").exists())
+        poste_ext.refresh_from_db()
+        self.assertIsNone(poste_ext.titulaire)
+        self.client.post(adresse)
+        self.assertFalse(Exterieur.objects.filter(pk=ext.pk).exists())
+
+    def test_liberer_prend_les_affectations_avant_les_orgues(self):
+        _cible, ext, _p, _poste, _d = self.monter()
+        self.entrer(self.compte("rh@x.fr", "gerer_exterieurs", "effacer_donnees_personne"))
+        with CaptureQueriesContext(connection) as requetes:
+            self.client.post(reverse("exterieur_supprimer", args=[ext.pk]), {"liberer": "1", "confirme": "1"})
+        verrous = [q["sql"] for q in requetes if "FOR UPDATE" in q["sql"]]
+        self.assertIn('FROM "socle_instance"', verrous[0])
+        self.assertIn('FROM "orgues_orgue"', verrous[1])
 
     def test_supprimer_un_exterieur_jamais_utilise_l_efface(self):
         neuf = Exterieur.objects.create(nom="Jamais venu")

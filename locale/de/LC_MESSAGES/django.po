@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LMP\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 23:23+0100\n"
+"POT-Creation-Date: 2026-12-26 03:10+0100\n"
 "Language-Team: de\n"
 "Language: de\n"
 "MIME-Version: 1.0\n"
@@ -237,21 +237,10 @@ msgid "Refuser"
 msgstr "Ablehnen"
 
 #: assistants/templates/assistants/experimental.html
-msgid "Non stable et dangereux."
-msgstr "Nicht stabil und gefährlich."
-
-#: assistants/templates/assistants/experimental.html
 msgid ""
-"Ces fonctionnalités sont à l'essai : elles peuvent changer, cesser de "
-"fonctionner, montrer des données à un service extérieur ou les abîmer. Ne "
-"les activez pas sur une instance en service réel, et faites d'abord une "
-"sauvegarde. Elles n'existent pas dans les versions stables."
-msgstr ""
-"Diese Funktionen sind in der Erprobung: Sie können sich ändern, nicht mehr "
-"funktionieren, Daten an einen externen Dienst weitergeben oder sie "
-"beschädigen. Aktivieren Sie sie nicht auf einer produktiv genutzten Instanz "
-"und erstellen Sie vorher eine Sicherung. In stabilen Versionen gibt es sie "
-"nicht."
+"Réservé aux administrateurs : eux seuls peuvent activer ce connecteur et "
+"autoriser un assistant, chacun avec son propre compte."
+msgstr "Nur für Administratoren: Nur sie können diesen Konnektor aktivieren und einen Assistenten zulassen, jeder mit seinem eigenen Konto."
 
 #: assistants/templates/assistants/experimental.html
 msgid "Connecteur pour assistants (MCP)"
@@ -310,8 +299,8 @@ msgid "Réglages enregistrés."
 msgstr "Einstellungen gespeichert."
 
 #: assistants/views.py socle/views.py
-msgid "Fonctionnalités expérimentales"
-msgstr "Experimentelle Funktionen"
+msgid "Assistants connectés (MCP)"
+msgstr "Verbundene Assistenten (MCP)"
 
 #: assistants/views.py
 msgid "Assistant retiré"
@@ -1135,7 +1124,7 @@ msgstr "Dieses Zeitfenster stornieren?"
 #: socle/templates/socle/base.html socle/templates/socle/depart.html
 #: socle/templates/socle/double_auth_confirmer.html
 #: socle/templates/socle/droits.html socle/templates/socle/formulaire.html
-#: socle/templates/socle/modele.html
+#: socle/templates/socle/liberer.html socle/templates/socle/modele.html
 #: socle/templates/socle/modele_appliquer.html
 #: socle/templates/socle/sauvegardes_ajouter.html
 #: socle/templates/socle/sauvegardes_etape.html
@@ -1251,7 +1240,7 @@ msgstr "Aus dem Archiv holen"
 
 #: orgues/templates/orgues/_signalement.html orgues/templates/orgues/orgue.html
 #: repertoire/templates/repertoire/_lot_chants.html
-#: repertoire/templates/repertoire/chant.html
+#: repertoire/templates/repertoire/chant.html repertoire/vues_lot.py
 msgid "Archiver"
 msgstr "Archivieren"
 
@@ -1286,7 +1275,8 @@ msgstr "Diese anfragende Person löschen"
 #: planning/templates/planning/_lot_types.html
 #: planning/templates/planning/planning.html planning/views.py
 #: repertoire/templates/repertoire/_lot_supprimer.html repertoire/vues_lot.py
-#: socle/templates/socle/depart.html socle/templates/socle/notifications.html
+#: socle/templates/socle/depart.html socle/templates/socle/liberer.html
+#: socle/templates/socle/notifications.html
 #: socle/templates/socle/supprimer.html socle/templatetags/socle.py
 msgid "Supprimer"
 msgstr "Löschen"
@@ -1460,6 +1450,7 @@ msgstr "Orgelbauer hinzufügen"
 #: orgues/templates/orgues/facteurs.html orgues/templates/orgues/orgue.html
 #: orgues/templates/orgues/reservation.html orgues/templates/orgues/usages.html
 #: planning/templates/planning/_case_calendrier.html
+#: planning/templates/planning/_creneau.html
 #: planning/templates/planning/_habitudes.html
 #: planning/templates/planning/_types.html
 #: planning/templates/planning/calendrier_liste.html
@@ -2001,6 +1992,11 @@ msgstr "Monat"
 #, python-format
 msgid "L'orgue est déjà pris : %s"
 msgstr "Die Orgel ist bereits belegt: %s"
+
+#: orgues/views.py
+#, python-format
+msgid "Ce lieu en occupe un autre, où un orgue est déjà réservé : %s"
+msgstr "Dieser Ort belegt einen anderen, an dem bereits eine Orgel reserviert ist: %s"
 
 #: orgues/views.py
 msgid "Demande envoyée : vous serez prévenu de la réponse."
@@ -3582,7 +3578,7 @@ msgstr "Wochen"
 msgid "mois"
 msgstr "Monate"
 
-#: planning/forms.py planning/models.py
+#: planning/forms.py planning/models.py repertoire/models.py
 #: repertoire/templates/repertoire/_ligne_programme.html
 msgid "Tous les jours"
 msgstr "Jeden Tag"
@@ -3692,8 +3688,8 @@ msgid "Jusqu'au"
 msgstr "Bis zum"
 
 #: planning/forms.py
-msgid "Un an au plus après la date."
-msgstr "Höchstens ein Jahr nach dem Datum."
+msgid "Vide : un an après la date, qui est aussi le maximum."
+msgstr "Leer: ein Jahr nach dem Datum, was auch das Maximum ist."
 
 #: planning/forms.py
 msgid "Ou après"
@@ -3790,10 +3786,6 @@ msgstr ""
 "Kein Gottesdienst anzulegen: Haken Sie mindestens einen der Kartage an."
 
 #: planning/forms.py
-msgid "Indiquez la fin de la répétition."
-msgstr "Geben Sie das Ende der Wiederholung an."
-
-#: planning/forms.py
 msgid "Cette date doit suivre la première, d'un an au maximum."
 msgstr "Dieses Datum muss nach dem ersten liegen, höchstens ein Jahr später."
 
@@ -3860,7 +3852,7 @@ msgid "Un an au plus."
 msgstr "Höchstens ein Jahr."
 
 #: planning/forms.py planning/templates/planning/absences_planning.html
-#: planning/templates/planning/attribution.html socle/models.py
+#: socle/models.py
 msgid "Personne"
 msgstr "Person"
 
@@ -4495,9 +4487,6 @@ msgid "En résumé"
 msgstr "Zusammengefasst"
 
 #: planning/models.py planning/templates/planning/_lectures_textes.html
-#: repertoire/templates/repertoire/_lot_chants.html
-#: repertoire/templates/repertoire/_maker_cote.html
-#: repertoire/templates/repertoire/chant.html
 msgid "Messe"
 msgstr "Messe"
 
@@ -5076,18 +5065,6 @@ msgstr "Rolle"
 msgid "Charge : rôle"
 msgstr "Belastung: Funktion"
 
-#: planning/templates/planning/_attribution_choix.html
-msgid "Charge : affichage"
-msgstr "Belastung: Anzeige"
-
-#: planning/templates/planning/_attribution_choix.html
-msgid "Barres"
-msgstr "Balken"
-
-#: planning/templates/planning/_attribution_choix.html
-msgid "Tableau par semaine"
-msgstr "Tabelle je Woche"
-
 #: planning/templates/planning/_attribution_lots.html
 #, python-format
 msgid "%(qui)s, %(nom)s : %(n)s possibles, %(m)s impossibles. Continuer ?"
@@ -5104,6 +5081,7 @@ msgid "0 possibles, %(m)s impossibles"
 msgstr "0 möglich, %(m)s unmöglich"
 
 #: planning/templates/planning/_attribution_lots.html
+#: planning/templates/planning/_creneau.html
 msgid "Garder comme habitude"
 msgstr "Als Dauerzuteilung behalten"
 
@@ -5152,6 +5130,27 @@ msgid "Aucun office à pourvoir avec ces filtres."
 msgstr "Mit diesen Filtern ist kein Gottesdienst zu besetzen."
 
 #: planning/templates/planning/_attribution_personne.html
+msgid "Ses créneaux dans la semaine"
+msgstr "Zeitfenster dieser Person in der Woche"
+
+#: planning/templates/planning/_attribution_personne.html
+msgid "Autres créneaux"
+msgstr "Andere Zeitfenster"
+
+#: planning/templates/planning/_attribution_personne.html
+#, python-format
+msgid "%(n)s office ponctuel"
+msgid_plural "%(n)s offices ponctuels"
+msgstr[0] "%(n)s einmaliger Gottesdienst"
+msgstr[1] "%(n)s einmalige Gottesdienste"
+
+#: planning/templates/planning/_attribution_personne.html
+msgid ""
+"Un créneau = un jour et une heure. « Mettre partout » ne prend que les dates "
+"libres ; ouvrir la ligne pour les exceptions."
+msgstr "Ein Zeitfenster = ein Tag und eine Uhrzeit. „Überall eintragen“ nimmt nur die freien Termine; für Ausnahmen die Zeile öffnen."
+
+#: planning/templates/planning/_attribution_personne.html
 msgid ""
 "✓ prévu · ○ libre · ▨ impossible · • tenu par quelqu'un d'autre. Un clic met "
 "ou retire."
@@ -5160,63 +5159,13 @@ msgstr ""
 "Klick setzt oder entfernt."
 
 #: planning/templates/planning/_attribution_personne.html
-#: repertoire/templates/repertoire/maker_agenda.html
-msgid "Lun"
-msgstr "Mo"
-
-#: planning/templates/planning/_attribution_personne.html
-#: repertoire/templates/repertoire/maker_agenda.html
-msgid "Mar"
-msgstr "Di"
-
-#: planning/templates/planning/_attribution_personne.html
-#: repertoire/templates/repertoire/maker_agenda.html
-msgid "Mer"
-msgstr "Mi"
-
-#: planning/templates/planning/_attribution_personne.html
-#: repertoire/templates/repertoire/maker_agenda.html
-msgid "Jeu"
-msgstr "Do"
-
-#: planning/templates/planning/_attribution_personne.html
-#: repertoire/templates/repertoire/maker_agenda.html
-msgid "Ven"
-msgstr "Fr"
-
-#: planning/templates/planning/_attribution_personne.html
-#: repertoire/templates/repertoire/maker_agenda.html
-msgid "Sam"
-msgstr "Sa"
-
-#: planning/templates/planning/_attribution_personne.html
-#: repertoire/templates/repertoire/maker_agenda.html
-msgid "Dim"
-msgstr "So"
-
-#: planning/templates/planning/_attribution_personne.html
-#: planning/templates/planning/_mois.html
-#: planning/templates/planning/_semaine.html
 #: planning/templates/planning/attribution.html
-#: repertoire/templates/repertoire/_programme.html repertoire/vues_maker.py
-msgid "Brouillon"
-msgstr "Entwurf"
-
-#: planning/templates/planning/_attribution_personne.html
-msgid "prévu"
-msgstr "eingeplant"
-
-#: planning/templates/planning/_attribution_personne.html
-msgid "libre"
-msgstr "frei"
-
-#: planning/templates/planning/_attribution_personne.html
-msgid "tenu par"
-msgstr "besetzt von"
-
-#: planning/templates/planning/_attribution_personne.html
-msgid "impossible :"
-msgstr "unmöglich:"
+msgid ""
+"Chaque choix est enregistré aussitôt. Personne n'est prévenu avant "
+"« Prévenir »."
+msgstr ""
+"Jede Auswahl wird sofort gespeichert. Niemand wird vor „Benachrichtigen“ "
+"benachrichtigt."
 
 #: planning/templates/planning/_calendrier_bloc.html
 msgid ""
@@ -5327,6 +5276,64 @@ msgstr "Neue Feier"
 msgid "Nouvel office"
 msgstr "Neuer Gottesdienst"
 
+#: planning/templates/planning/_creneau.html
+#, python-format
+msgid "%(n)s sur %(total)s"
+msgstr "%(n)s von %(total)s"
+
+#: planning/templates/planning/_creneau.html
+#, python-format
+msgid "%(n)s exception"
+msgid_plural "%(n)s exceptions"
+msgstr[0] "%(n)s Ausnahme"
+msgstr[1] "%(n)s Ausnahmen"
+
+#: planning/templates/planning/_creneau.html
+#: planning/templates/planning/_mois.html
+#: planning/templates/planning/_semaine.html
+#: planning/templates/planning/attribution.html
+#: repertoire/templates/repertoire/_programme.html repertoire/vues_maker.py
+msgid "Brouillon"
+msgstr "Entwurf"
+
+#: planning/templates/planning/_creneau.html
+msgid "prévu"
+msgstr "eingeplant"
+
+#: planning/templates/planning/_creneau.html
+msgid "libre"
+msgstr "frei"
+
+#: planning/templates/planning/_creneau.html
+msgid "tenu par"
+msgstr "besetzt von"
+
+#: planning/templates/planning/_creneau.html
+msgid "impossible :"
+msgstr "unmöglich:"
+
+#: planning/templates/planning/_creneau.html
+msgid "Mettre partout"
+msgstr "Überall eintragen"
+
+#: planning/templates/planning/_creneau.html
+#, python-format
+msgid "Retirer %(qui)s de ces dates (%(nom)s, %(n)s) ?"
+msgstr "%(qui)s von diesen Terminen entfernen (%(nom)s, %(n)s)?"
+
+#: planning/templates/planning/_creneau.html
+msgid "Retirer partout"
+msgstr "Überall entfernen"
+
+#: planning/templates/planning/_creneau.html
+msgid "Habitude"
+msgstr "Dauerzuteilung"
+
+#: planning/templates/planning/_creneau.html
+#: planning/templates/planning/_habitudes.html planning/vues_habitudes.py
+msgid "Arrêter"
+msgstr "Beenden"
+
 #: planning/templates/planning/_filtres.html
 msgid "Masquer les offices complets"
 msgstr "Vollständig besetzte Gottesdienste ausblenden"
@@ -5357,10 +5364,6 @@ msgstr ""
 #, python-format
 msgid "à partir du %(debut)s"
 msgstr "ab dem %(debut)s"
-
-#: planning/templates/planning/_habitudes.html planning/vues_habitudes.py
-msgid "Arrêter"
-msgstr "Beenden"
 
 #: planning/templates/planning/_habitudes.html
 #, python-format
@@ -5818,7 +5821,7 @@ msgstr "Abwesenheiten zu bestätigen"
 msgid "Voir toutes les demandes"
 msgstr "Alle Anfragen ansehen"
 
-#: planning/templates/planning/attribution.html socle/contexte.py
+#: planning/templates/planning/attribution.html
 msgid "Attribution des rôles"
 msgstr "Rollenvergabe"
 
@@ -5853,34 +5856,17 @@ msgid "Aussi :"
 msgstr "Außerdem:"
 
 #: planning/templates/planning/attribution.html
-msgid ""
-"Chaque choix est enregistré aussitôt. Personne n'est prévenu avant "
-"« Prévenir »."
-msgstr ""
-"Jede Auswahl wird sofort gespeichert. Niemand wird vor „Benachrichtigen“ "
-"benachrichtigt."
+#: socle/templates/socle/reglages_donnees.html
+msgid "Alertes"
+msgstr "Warnungen"
 
 #: planning/templates/planning/attribution.html
 msgid "Pas encore prévenus :"
 msgstr "Noch nicht benachrichtigt:"
 
 #: planning/templates/planning/attribution.html
-#: socle/templates/socle/reglages_donnees.html
-msgid "Alertes"
-msgstr "Warnungen"
-
-#: planning/templates/planning/attribution.html
 msgid "Charge sur la période"
 msgstr "Einsätze im Zeitraum"
-
-#: planning/templates/planning/attribution.html
-#, python-format
-msgid "Sem. du %(jour)s"
-msgstr "Woche vom %(jour)s"
-
-#: planning/templates/planning/attribution.html
-msgid "Total"
-msgstr "Gesamt"
 
 #: planning/templates/planning/attribution.html
 msgid "Aucun poste"
@@ -6383,7 +6369,7 @@ msgid "Supprimer les offices cochés"
 msgstr "Angehakte Gottesdienste löschen"
 
 #: planning/templates/planning/office.html
-#: planning/templates/planning/planning.html
+#: planning/templates/planning/planning.html planning/views.py
 #: repertoire/templates/repertoire/_programme.html
 #: repertoire/templates/repertoire/demandes.html
 #: repertoire/templates/repertoire/maker_publier.html
@@ -6867,6 +6853,7 @@ msgid "La liste a changé depuis l'aperçu : vérifiez-la de nouveau."
 msgstr "Die Liste hat sich seit der Vorschau geändert: Prüfen Sie sie erneut."
 
 #: planning/views.py planning/vues_masse.py socle/templates/socle/depart.html
+#: socle/templates/socle/liberer.html
 msgid "Cochez la case pour confirmer."
 msgstr "Setzen Sie das Häkchen zur Bestätigung."
 
@@ -6927,6 +6914,13 @@ msgid "%d office publié."
 msgid_plural "%d offices publiés."
 msgstr[0] "%d Gottesdienst veröffentlicht."
 msgstr[1] "%d Gottesdienste veröffentlicht."
+
+#: planning/views.py
+#, python-format
+msgid "Publier aussi %d programme terminé"
+msgid_plural "Publier aussi %d programmes terminés"
+msgstr[0] "Auch %d fertiges Programm veröffentlichen"
+msgstr[1] "Auch %d fertige Programme veröffentlichen"
 
 #: planning/views.py
 msgid "Publier les brouillons d'une période"
@@ -7186,6 +7180,13 @@ msgstr "mehrere Rollen bei diesem Gottesdienst"
 msgid "Toute la série : %(office)s du %(jour)s à %(heure)s"
 msgstr "Die ganze Serie: %(office)s vom %(jour)s um %(heure)s"
 
+#: planning/vues_attribution.py
+#, python-format
+msgid "%d affectation retirée."
+msgid_plural "%d affectations retirées."
+msgstr[0] "%d Einteilung entfernt."
+msgstr[1] "%d Einteilungen entfernt."
+
 #: planning/vues_attribution.py planning/vues_habitudes.py
 #, python-format
 msgid "%d affectation enregistrée."
@@ -7401,6 +7402,18 @@ msgstr ""
 #: repertoire/forms.py repertoire/templates/repertoire/chant_paroles.html
 msgid "Mise en forme possible : **gras** et *italique*."
 msgstr "Mögliche Formatierung: **fett** und *kursiv*."
+
+#: repertoire/forms.py repertoire/templates/repertoire/_lot_chants.html
+#: repertoire/templates/repertoire/_maker_cote.html
+#: repertoire/templates/repertoire/chant.html
+msgid "Ordinaire de messe"
+msgstr "Messordinarium"
+
+#: repertoire/forms.py
+msgid ""
+"Facultatif : pour un Kyrie, un Gloria, un Sanctus…, le nom de l'ordinaire de "
+"messe dont il fait partie."
+msgstr "Optional: bei einem Kyrie, Gloria, Sanctus … der Name des Messordinariums, zu dem es gehört."
 
 #: repertoire/forms.py
 msgid "Titre, paroles, auteur, cote, recueil…"
@@ -8475,12 +8488,13 @@ msgid "Harmonisation des couplets"
 msgstr "Satz der Strophen"
 
 #: repertoire/models.py
-msgid "messe"
-msgstr "Messe"
+msgid "ordinaire de messe"
+msgstr "Messordinarium"
 
 #: repertoire/models.py
-msgid "Facultatif : pour un chant du commun, le nom de sa messe."
-msgstr "Optional: bei einem Gesang des Ordinariums der Name seiner Messe."
+msgid ""
+"Facultatif : pour un chant de l'ordinaire, le nom de son ordinaire de messe."
+msgstr "Optional: bei einem Gesang des Ordinariums der Name seines Messordinariums."
 
 #: repertoire/models.py
 msgid "auteur du texte"
@@ -8712,6 +8726,10 @@ msgid "Ex. : droits d'auteur, arrangement. Simple information."
 msgstr "Z. B.: Urheberrecht, Arrangement. Reine Information."
 
 #: repertoire/models.py
+msgid "par défaut"
+msgstr "Standard"
+
+#: repertoire/models.py
 msgid "partition"
 msgstr "Noten"
 
@@ -8754,6 +8772,14 @@ msgstr ""
 #: repertoire/models.py
 msgid "programme type"
 msgstr "Standardprogramm"
+
+#: repertoire/models.py
+msgid "sauf en semaine dans l'octave de Pâques"
+msgstr "außer an Werktagen in der Osteroktav"
+
+#: repertoire/models.py
+msgid "sauf octave de Pâques"
+msgstr "außer Osteroktav"
 
 #: repertoire/models.py
 msgid "lectures"
@@ -8873,6 +8899,10 @@ msgstr "Anderen Gesang wählen"
 #: repertoire/templates/repertoire/recueil_perso_formulaire.html
 msgid "Titre, paroles, auteur…"
 msgstr "Titel, Text, Autor …"
+
+#: repertoire/templates/repertoire/_lecteur.html
+msgid "Aller à la fiche du chant"
+msgstr "Zur Seite des Gesangs"
 
 #: repertoire/templates/repertoire/_lecteur.html
 #: repertoire/templates/repertoire/_partition.html
@@ -9057,8 +9087,8 @@ msgid "Temps…"
 msgstr "Kirchenjahreszeit…"
 
 #: repertoire/templates/repertoire/_lot_chants.html
-msgid "Messe…"
-msgstr "Messe…"
+msgid "Ordinaire de messe…"
+msgstr "Messordinarium…"
 
 #: repertoire/templates/repertoire/_lot_chants.html
 #: repertoire/templates/repertoire/recueil_perso_formulaire.html
@@ -9172,10 +9202,6 @@ msgid "Visibles seulement par les comptes qui composent ce programme."
 msgstr "Nur für Konten sichtbar, die dieses Programm zusammenstellen."
 
 #: repertoire/templates/repertoire/_maker_cote.html
-msgid "Messe entière"
-msgstr "Vollständige Messe"
-
-#: repertoire/templates/repertoire/_maker_cote.html
 msgid "Choisir…"
 msgstr "Wählen…"
 
@@ -9186,6 +9212,28 @@ msgstr "Auch bereits ausgefüllte Zeilen ersetzen"
 #: repertoire/templates/repertoire/_maker_cote.html
 msgid "Poser sur cet office"
 msgstr "In diesen Gottesdienst einfügen"
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Offices similaires du jour"
+msgstr "Ähnliche Gottesdienste des Tages"
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid ""
+"Copier ce programme sur les offices cochés ? Leur programme actuel sera "
+"remplacé."
+msgstr "Dieses Programm auf die angekreuzten Gottesdienste kopieren? Ihr aktuelles Programm wird ersetzt."
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Déjà publié, sera remplacé et l'équipe prévenue"
+msgstr "Bereits veröffentlicht: wird ersetzt und das Team benachrichtigt"
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Déjà rempli, sera remplacé"
+msgstr "Bereits ausgefüllt: wird ersetzt"
+
+#: repertoire/templates/repertoire/_maker_cote.html
+msgid "Utiliser ce programme"
+msgstr "Dieses Programm verwenden"
 
 #: repertoire/templates/repertoire/_maker_entete.html
 msgid "Jour liturgique"
@@ -9265,8 +9313,8 @@ msgid "Pas de ligne à ce moment :"
 msgstr "Keine Zeile für diesen Teil:"
 
 #: repertoire/templates/repertoire/_maker_messe.html
-msgid "Choisissez une messe."
-msgstr "Wählen Sie eine Messe."
+msgid "Choisissez un ordinaire de messe."
+msgstr "Wählen Sie ein Messordinarium."
 
 #: repertoire/templates/repertoire/_maker_nav.html
 msgid "Offices à préparer"
@@ -9316,6 +9364,10 @@ msgid "Partitions proposées"
 msgstr "Vorgeschlagene Noten"
 
 #: repertoire/templates/repertoire/_partition.html
+msgid "Par défaut"
+msgstr "Standard"
+
+#: repertoire/templates/repertoire/_partition.html
 #: repertoire/templates/repertoire/depots.html
 #: repertoire/templates/repertoire/recueil.html
 #, python-format
@@ -9323,6 +9375,14 @@ msgid "%(n)s page"
 msgid_plural "%(n)s pages"
 msgstr[0] "%(n)s Seite"
 msgstr[1] "%(n)s Seiten"
+
+#: repertoire/templates/repertoire/_partition.html
+msgid "Ne plus prendre par défaut"
+msgstr "Nicht mehr als Standard verwenden"
+
+#: repertoire/templates/repertoire/_partition.html
+msgid "Prendre par défaut"
+msgstr "Als Standard verwenden"
 
 #: repertoire/templates/repertoire/_partition.html
 msgid "Retirer la demande"
@@ -9435,10 +9495,6 @@ msgid "À choisir"
 msgstr "Noch zu wählen"
 
 #: repertoire/templates/repertoire/_programme.html
-msgid "Programme vide."
-msgstr "Leeres Programm."
-
-#: repertoire/templates/repertoire/_programme.html
 msgid "Pas encore de programme pour cet office."
 msgstr "Noch kein Programm für diesen Gottesdienst."
 
@@ -9486,7 +9542,6 @@ msgstr[0] "%(n)s Gesang"
 msgstr[1] "%(n)s Gesänge"
 
 #: repertoire/templates/repertoire/_recueil_vignette.html
-#: repertoire/templates/repertoire/recueils.html
 #, python-format
 msgid "Annexe de %(nom)s"
 msgstr "Anhang zu %(nom)s"
@@ -9649,8 +9704,8 @@ msgid "Sans regroupement"
 msgstr "Ohne Gruppierung"
 
 #: repertoire/templates/repertoire/chants.html
-msgid "Grouper par messe"
-msgstr "Nach Messe gruppieren"
+msgid "Grouper par ordinaire de messe"
+msgstr "Nach Messordinarium gruppieren"
 
 #: repertoire/templates/repertoire/chants.html
 msgid "Grouper par moment"
@@ -9846,8 +9901,12 @@ msgid "Tout exporter"
 msgstr "Alles exportieren"
 
 #: repertoire/templates/repertoire/exporter.html
-msgid "Tous les chants non archivés, sans aucun filtre."
-msgstr "Alle nicht archivierten Gesänge, ohne jeden Filter."
+msgid "Inclure les chants archivés"
+msgstr "Archivierte Gesänge einschließen"
+
+#: repertoire/templates/repertoire/exporter.html
+msgid "Sans aucun filtre."
+msgstr "Ohne jeden Filter."
 
 #: repertoire/templates/repertoire/exporter.html
 msgid "Ou choisir les chants"
@@ -9966,6 +10025,34 @@ msgid "Vider la sélection"
 msgstr "Auswahl leeren"
 
 #: repertoire/templates/repertoire/maker_agenda.html
+msgid "Lun"
+msgstr "Mo"
+
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Mar"
+msgstr "Di"
+
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Mer"
+msgstr "Mi"
+
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Jeu"
+msgstr "Do"
+
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Ven"
+msgstr "Fr"
+
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Sam"
+msgstr "Sa"
+
+#: repertoire/templates/repertoire/maker_agenda.html
+msgid "Dim"
+msgstr "So"
+
+#: repertoire/templates/repertoire/maker_agenda.html
 msgid "Tous les offices du"
 msgstr "Alle Gottesdienste vom"
 
@@ -10063,11 +10150,10 @@ msgstr ""
 
 #: repertoire/templates/repertoire/programme_type.html
 msgid ""
-"Sous chaque moment : les jours où il est prévu. « Sauf » ne s'applique ni "
-"aux solennités ni aux fêtes ; la Semaine sainte compte avec le Carême."
-msgstr ""
-"Unter jedem Teil: die Tage, an denen er vorgesehen ist. „Außer“ gilt weder "
-"für Hochfeste noch für Feste; die Karwoche zählt zur Fastenzeit."
+"Sous chaque moment : les jours où il est prévu. « Sauf Avent » et « sauf "
+"Carême » ne s'appliquent ni aux solennités ni aux fêtes ; la Semaine sainte "
+"compte avec le Carême."
+msgstr "Unter jedem Teil: die Tage, an denen er vorgesehen ist. „Außer Advent“ und „außer Fastenzeit“ gelten weder für Hochfeste noch für Feste; die Karwoche zählt zur Fastenzeit."
 
 #: repertoire/templates/repertoire/programme_type.html
 msgid "Appliquer les règles habituelles de la messe"
@@ -10285,8 +10371,8 @@ msgstr ""
 "Lassen Sie das zweite Feld leer. Keine Noten: Lassen Sie beide leer."
 
 #: repertoire/views.py
-msgid "Sans messe"
-msgstr "Ohne Messe"
+msgid "Sans ordinaire de messe"
+msgstr "Ohne Messordinarium"
 
 #: repertoire/views.py
 msgid "Sans temps liturgique"
@@ -10421,6 +10507,10 @@ msgstr "Meine Noten zu „%s“"
 #, python-format
 msgid "Partition de « %s »"
 msgstr "Noten zu „%s“"
+
+#: repertoire/views.py socle/journal.py
+msgid "Modification"
+msgstr "Änderung"
 
 #: repertoire/views.py
 msgid "Modifier une partition"
@@ -10631,6 +10721,13 @@ msgid "partition déposée par d'autres personnes (archivez plutôt)"
 msgstr "von anderen Personen hochgeladene Noten (lieber archivieren)"
 
 #: repertoire/vues_lot.py
+#, python-format
+msgid "Archiver %d chant coché ?"
+msgid_plural "Archiver %d chants cochés ?"
+msgstr[0] "%d angekreuzten Gesang archivieren?"
+msgstr[1] "%d angekreuzte Gesänge archivieren?"
+
+#: repertoire/vues_lot.py
 msgid "déjà dans le recueil"
 msgstr "bereits in der Sammlung"
 
@@ -10641,10 +10738,11 @@ msgstr "höchstens %d Gesänge je Sammlung"
 
 #: repertoire/vues_lot.py
 #, python-format
-msgid "%d chant a déjà une autre messe, qui sera remplacée."
-msgid_plural "%d chants ont déjà une autre messe, qui sera remplacée."
-msgstr[0] "%d Gesang hat bereits eine andere Messe, die ersetzt wird."
-msgstr[1] "%d Gesänge haben bereits eine andere Messe, die ersetzt wird."
+msgid "%d chant a déjà un autre ordinaire de messe, qui sera remplacé."
+msgid_plural ""
+"%d chants ont déjà un autre ordinaire de messe, qui sera remplacé."
+msgstr[0] "%d Gesang hat bereits ein anderes Messordinarium, das ersetzt wird."
+msgstr[1] "%d Gesänge haben bereits ein anderes Messordinarium, das ersetzt wird."
 
 #: repertoire/vues_lot.py
 #, python-format
@@ -10687,16 +10785,25 @@ msgid "Déjà publié"
 msgstr "Bereits veröffentlicht"
 
 #: repertoire/vues_maker.py
+msgid "Rien à copier : ce programme est vide."
+msgstr "Nichts zu kopieren: Dieses Programm ist leer."
+
+#: repertoire/vues_maker.py
+#, python-format
+msgid "Programme copié : %s."
+msgstr "Programm kopiert: %s."
+
+#: repertoire/vues_maker.py
+#, python-format
+msgid "Non copié, modifié entre-temps : %s."
+msgstr "Nicht kopiert, inzwischen geändert: %s."
+
+#: repertoire/vues_maker.py
 #, python-format
 msgid "%d programme publié."
 msgid_plural "%d programmes publiés."
 msgstr[0] "%d Programm veröffentlicht."
 msgstr[1] "%d Programme veröffentlicht."
-
-#: repertoire/vues_maker.py
-#, python-format
-msgid "Non publié, modifié entre-temps : %s."
-msgstr "Nicht veröffentlicht, inzwischen geändert: %s."
 
 #: repertoire/vues_maker.py
 msgid "Programmes des chants"
@@ -10705,6 +10812,11 @@ msgstr "Gesangsprogramme"
 #: repertoire/vues_maker.py
 msgid "Voir les programmes"
 msgstr "Programme ansehen"
+
+#: repertoire/vues_maker.py
+#, python-format
+msgid "Non publié, modifié entre-temps : %s."
+msgstr "Nicht veröffentlicht, inzwischen geändert: %s."
 
 #: socle/annuaire.py socle/views.py
 msgid "Utilisateur"
@@ -12689,10 +12801,6 @@ msgstr "Anlegen"
 #: socle/journal.py
 msgid "Correction après coup"
 msgstr "Nachträgliche Berichtigung"
-
-#: socle/journal.py
-msgid "Modification"
-msgstr "Änderung"
 
 #: socle/journal.py
 msgid "Suppression"
@@ -14775,7 +14883,8 @@ msgstr ""
 msgid "Anonymiser"
 msgstr "Anonymisieren"
 
-#: socle/templates/socle/depart.html socle/templates/socle/supprimer.html
+#: socle/templates/socle/depart.html socle/templates/socle/liberer.html
+#: socle/templates/socle/supprimer.html
 #, python-format
 msgid "Supprimer « %(objet)s » ?"
 msgstr "„%(objet)s“ löschen?"
@@ -14809,20 +14918,6 @@ msgstr ""
 
 #: socle/templates/socle/depart.html
 msgid ""
-"Ses affectations et ses réservations d'orgue à venir ne sont pas retirées : "
-"elles restent sous « Ancien membre ». Pour les libérer, retirez-les d'abord."
-msgstr ""
-"Ihre künftigen Zuteilungen und Orgelreservierungen werden nicht entfernt: "
-"Sie bleiben unter „Ehemaliges Mitglied“. Um sie freizugeben, entfernen Sie "
-"sie zuerst."
-
-#: socle/templates/socle/depart.html
-#, python-format
-msgid "Affectations à venir : %(a_venir)s."
-msgstr "Künftige Zuteilungen: %(a_venir)s."
-
-#: socle/templates/socle/depart.html
-msgid ""
 "Seront effacés, définitivement : nom, prénom, e-mail, téléphones, motifs "
 "d'absence, liens d'accès, notifications, double authentification, sessions, "
 "coordonnées saisies dans ses demandes d'orgue. Le compte est désactivé."
@@ -14840,7 +14935,7 @@ msgstr ""
 "Die Historie (Gottesdienste, Einteilungen, Programme) bleibt, mit "
 "„Ehemaliges Mitglied“ anstelle des Namens."
 
-#: socle/templates/socle/depart.html
+#: socle/templates/socle/depart.html socle/templates/socle/liberer.html
 msgid "Je confirme : cette opération est irréversible."
 msgstr "Ich bestätige: Dieser Vorgang ist nicht rückgängig zu machen."
 
@@ -14937,6 +15032,10 @@ msgstr "Geräte"
 #: socle/templates/socle/double_auth.html
 msgid "Ferme aussi vos autres sessions ouvertes."
 msgstr "Beendet auch Ihre anderen offenen Sitzungen."
+
+#: socle/templates/socle/double_auth.html
+msgid "Les assistants que vous avez autorisés perdent leur accès."
+msgstr "Die von Ihnen zugelassenen Assistenten verlieren ihren Zugang."
 
 #: socle/templates/socle/double_auth.html
 msgid "Oublier mes appareils"
@@ -15124,6 +15223,33 @@ msgstr ""
 #: socle/templates/socle/langues.html
 msgid "Chercher une langue"
 msgstr "Sprache suchen"
+
+#: socle/templates/socle/liberer.html
+msgid ""
+"Suppression bloquée : cette personne a encore des affectations ou des "
+"réservations d'orgue à venir."
+msgstr "Löschen blockiert: Diese Person hat noch bevorstehende Einteilungen oder Orgelreservierungen."
+
+#: socle/templates/socle/liberer.html
+#, python-format
+msgid "Affectations à venir : %(postes)s."
+msgstr "Bevorstehende Einteilungen: %(postes)s."
+
+#: socle/templates/socle/liberer.html
+#, python-format
+msgid "Réservations d'orgue à venir : %(reservations)s."
+msgstr "Bevorstehende Orgelreservierungen: %(reservations)s."
+
+#: socle/templates/socle/liberer.html
+msgid ""
+"« Libérer » les retire : les postes redeviennent à pourvoir, les créneaux et "
+"les demandes d'orgue sont supprimés. La personne n'est pas prévenue. Vous "
+"pourrez ensuite supprimer sa fiche."
+msgstr "„Freigeben“ entfernt sie: Die Stellen sind wieder zu besetzen, die Zeitfenster und Orgelanfragen werden gelöscht. Die Person wird nicht benachrichtigt. Danach können Sie ihr Profil löschen."
+
+#: socle/templates/socle/liberer.html
+msgid "Libérer"
+msgstr "Freigeben"
 
 #: socle/templates/socle/lien.html socle/templates/socle/utilisateur.html
 msgid "Lien d'accès"
@@ -16781,8 +16907,8 @@ msgid "Niveau"
 msgstr "Stufe"
 
 #: socle/views.py
-msgid "Assistant de configuration"
-msgstr "Konfigurationsassistent"
+msgid "Relancer l'assistant de configuration"
+msgstr "Einrichtungsassistenten erneut starten"
 
 #: socle/views.py
 msgid "Régler l'application en répondant à des questions sur vos habitudes."
@@ -16916,6 +17042,12 @@ msgstr "Sie können Ihr eigenes Konto nicht löschen."
 #, python-format
 msgid "Compte n° %d"
 msgstr "Konto Nr. %d"
+
+#: socle/views.py
+msgid ""
+"Affectations et réservations à venir libérées : la suppression est "
+"maintenant possible."
+msgstr "Bevorstehende Einteilungen und Reservierungen freigegeben: Das Löschen ist jetzt möglich."
 
 #: socle/vues_assistant.py
 msgid "Comment vous présentez-vous ?"

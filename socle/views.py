@@ -504,12 +504,11 @@ def cartes_reglages(utilisateur):
     """[(nom d'adresse, titre, description)] des pages de réglages permises."""
     cartes = [(f"reglages_{cle}", titre, DESCRIPTIONS[cle]) for cle, (titre, droit, _f) in RUBRIQUES.items() if utilisateur.has_perm(droit)]
     if utilisateur.is_superuser:
-        cartes.insert(0, ("assistant", _("Assistant de configuration"), _("Régler l'application en répondant à des questions sur vos habitudes.")))
+        cartes.insert(0, ("assistant", _("Relancer l'assistant de configuration"), _("Régler l'application en répondant à des questions sur vos habitudes.")))
         cartes.insert(0, ("reglages_verifications", _("Vue d'ensemble"), _("Avertissements de sécurité, versions et essai des envois.")))
         cartes.append(("reglages_serveur_email", _("Serveur d'e-mails"), _("Hôte, expéditeur, essai de connexion et d'envoi.")))
         cartes.append(("reglages_sauvegardes", _("Sauvegardes"), _("Emplacements, fréquence, phrase secrète et restauration.")))
-        if versions.experimental():
-            cartes.append(("reglages_experimental", _("Fonctionnalités expérimentales"), _("Connecteur pour assistants (MCP).")))
+        cartes.append(("reglages_experimental", _("Assistants connectés (MCP)"), _("Connecteur pour assistants (MCP).")))
     return cartes
 
 
@@ -815,6 +814,23 @@ def depart_compte(request, pk):
 
 @droit("socle.effacer_donnees_personne")
 def depart_exterieur(request, pk):
+    """Bloqué tant qu'il a des affectations ou des réservations à venir : « Libérer » les retire d'abord."""
     personne = get_object_or_404(apps.get_model("planning", "Exterieur"), pk=pk)
-    a_venir = personne.poste_set.filter(office__annule=False, office__fin__gte=now()).count()
-    return depart_personne(request, personne, _("Extérieur n° %d") % pk, "exterieurs", exterieur=True, a_venir=a_venir)
+    postes = personne.poste_set.filter(office__annule=False, office__fin__gt=now())
+    reservations = personne.reservation_set.filter(refusee=False, fin__gt=now())
+    liberer = request.method == "POST" and "liberer" in request.POST
+    if liberer and request.POST.get("confirme") == "1":
+        from planning.views import verrou  # module chargé à la demande
+
+        verrou()  # les affectations d'abord, puis les orgues, comme partout
+        # Même verrou que `orgues.occupation.verrouiller` : une réponse ou une modification en cours recréerait le créneau.
+        list(apps.get_model("orgues", "Orgue").objects.select_for_update().filter(pk__in=reservations.values("orgue")).order_by("pk"))
+        for poste in postes:
+            poste.affecter(None)
+        for reservation in reservations:
+            reservation.delete()
+        messages.success(request, _("Affectations et réservations à venir libérées : la suppression est maintenant possible."))
+        return redirect(request.path)
+    if postes or reservations:
+        return render(request, "socle/liberer.html", {"personne": personne, "retour": reverse("exterieurs"), "postes": len(postes), "reservations": len(reservations), "erreur": liberer})
+    return depart_personne(request, personne, _("Extérieur n° %d") % pk, "exterieurs", exterieur=True)

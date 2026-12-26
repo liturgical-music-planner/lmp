@@ -241,7 +241,16 @@ def genres(offices):
     dates = [localdate(o.debut) for o in offices]
     tous = calendrier(min(dates), max(dates) + jours(1))
     celebres = [jour_celebre(jour, o.celebration, tous) for jour, o in zip(dates, offices)]
-    return [(nature(j), saison(j.date)) for j in celebres]
+    return [(nature(j), saison_de_regle(j)) for j in celebres]
+
+
+def saison_de_regle(jour):
+    """La saison, plus deux cas à part pour les règles : le 2 novembre et les jours de semaine de l'octave de Pâques."""
+    if jour.celebration and jour.celebration.rang == Rang.DEFUNTS:
+        return "defunts"
+    if jour.preseance == GRAND_JOUR and jour.date.weekday() != 6 and saison(jour.date) == "paques":
+        return "octave"
+    return saison(jour.date)
 
 
 def preseance(celebration):

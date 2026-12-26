@@ -50,12 +50,6 @@ def canal_installe():
     return next(c for c, stade in CANAUX.items() if not actuelle or actuelle[3] >= stade)
 
 
-def experimental():
-    """Version alpha ou bêta : ailleurs, les fonctionnalités expérimentales n'existent pas."""
-    actuelle = analyser(ACTUELLE)
-    return bool(actuelle) and actuelle[3] <= STADES["beta"]
-
-
 def canal():
     return Instance.objects.values_list("canal_versions", flat=True).get() or canal_installe()
 

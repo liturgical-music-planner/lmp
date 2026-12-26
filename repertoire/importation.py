@@ -28,17 +28,18 @@ from socle.journal import demandeur
 from socle.models import Instance
 
 from .export import FORMAT, MANIFESTE_MAX, NOMBRE_MAX, TAILLE_MAX, VERSION
-from .models import Chant, ChantRecueil, Etiquette, Import, Ligne, Moment, Partition, Recueil, Reference, Temps, chemin, retirer
+from .models import Chant, ChantRecueil, Etiquette, Import, Ligne, Moment, Partition, Recueil, Reference, Temps, chemin, chemin_couverture, retirer
 from .pdf import assembler, controler, sans_liens
 
 
 IDENTITE = ("titre", *Chant.CREDITS, "cote")
 CHAMPS = (*IDENTITE, "langue", "paroles", "note")
+COUVERTURE_MAX = 15 * 1024**2  # comme à l'envoi (`ChampCouverture`)
 ENTIER, RENVOI = (int, type(None)), (str, type(None))
 SCHEMA = {
     "moments": [{"id": str, "nom": str, "etiquettes": [str], "reprend": RENVOI}],
     "temps": [{"id": str, "nom": str, "saison": str}],
-    "recueils": [{"id": str, "nom": str, "sigle": str, "categorie": str, "fichier": RENVOI, "annexe_de": RENVOI}],
+    "recueils": [{"id": str, "nom": str, "sigle": str, "categorie": str, "fichier": RENVOI, "annexe_de": RENVOI, "couverture": RENVOI}],
     "chants": [
         dict.fromkeys(CHAMPS, str)
         | {
@@ -48,7 +49,7 @@ SCHEMA = {
             "moments": [str],
             "temps": [str],
             "references": [{"recueil": str, "nature": str, "numero": str, "premiere": ENTIER, "derniere": ENTIER}],
-            "partitions": [{"libelle": str, "note": str, "fonctions": [str], "fichier": RENVOI, "reference": ENTIER}],
+            "partitions": [{"libelle": str, "note": str, "fonctions": [str], "fichier": RENVOI, "reference": ENTIER, "defaut": bool}],
         }
     ],
 }
@@ -112,10 +113,14 @@ def lire(archive):
         for c in m["chants"] if isinstance(m.get("chants"), list) else []:
             if isinstance(c, dict):  # « messe » manque aux exports d'avant ce champ
                 c.setdefault("messe", "")
+                for p in c["partitions"] if isinstance(c.get("partitions"), list) else []:
+                    if isinstance(p, dict):
+                        p.setdefault("defaut", False)
         for r in m["recueils"] if isinstance(m.get("recueils"), list) else []:
-            if isinstance(r, dict):  # de même « categorie » et « annexe_de »
+            if isinstance(r, dict):  # de même « categorie », « annexe_de » et « couverture »
                 r.setdefault("categorie", "")
                 r.setdefault("annexe_de", None)
+                r.setdefault("couverture", None)
         if m.get("version") != VERSION:
             raise ValidationError(_("Cet export vient d'une version plus récente de l'application : mettez d'abord celle-ci à jour."))
         if not conforme(m, SCHEMA) or len(m["chants"]) > NOMBRE_MAX:
@@ -132,7 +137,10 @@ def lire(archive):
                     fichiers.append(p["fichier"])
                 elif p["reference"] is None or not 0 <= p["reference"] < len(c["references"]):
                     raise ValueError
-        if len(set(fichiers)) < len(fichiers):  # un seul PDF cité mille fois remplirait le disque
+        couvertures = [r["couverture"] for r in m["recueils"] if r["couverture"]]
+        if len(set(fichiers + couvertures)) < len(fichiers + couvertures):  # un seul PDF cité mille fois remplirait le disque
+            raise ValueError
+        if any(archive.getinfo(nom).file_size > COUVERTURE_MAX for nom in couvertures):  # son contenu : vérifié à l'ajout
             raise ValueError
         for nom in fichiers:
             if archive.getinfo(nom).file_size > maximum * 1024 * 1024:
@@ -256,6 +264,8 @@ def identiques(a, b):
 
 
 def _ajouter(archive, m, ecrits):
+    from .forms import ChampCouverture  # `forms` importe ce module
+
     plan, place = analyser(m), TAILLE_MAX
 
     def extraire(nom, titre):
@@ -274,6 +284,17 @@ def _ajouter(archive, m, ecrits):
         nom = chemin(modele, "")
         ecrits.append(nom)  # avant l'écriture : disque plein, il en resterait un morceau
         return default_storage.save(nom, contenu)
+
+    def illustrer(contenu):
+        """Réencodée comme une image envoyée : ce qui n'en est pas une est refusé."""
+        nonlocal place
+        image = ChampCouverture(required=False).reduire(contenu)
+        place -= image.size
+        if place < 0:
+            raise ValidationError(_("Le contenu de ce fichier est trop gros."))
+        nom = chemin_couverture(None, "")
+        ecrits.append(nom)
+        return default_storage.save(nom, image)
 
     def decouper(feuilles, r, chant, titre):
         """Les pages d'un recueil dont le PDF ne vient pas ici, en partition à part."""
@@ -320,6 +341,9 @@ def _ajouter(archive, m, ecrits):
                 ici = Recueil(nom=fiche["nom"], sigle=fiche["sigle"], categorie=fiche["categorie"], pages=pages)
                 if pdf:
                     ici.fichier = deposer(Recueil, pdf)
+                if fiche["couverture"]:
+                    with extraire(fiche["couverture"], fiche["nom"]) as image:
+                        ici.image = illustrer(image)
                 enregistrer(ici, fiche["nom"])
                 recueils_crees.append(ici)
                 annexes.append((ici, fiche["annexe_de"]))
@@ -360,7 +384,7 @@ def _ajouter(archive, m, ecrits):
                     r = c["references"][p["reference"]]
                     partition = decouper(recueils[r["recueil"]][2], r, chant, c["titre"])
                     libelle = libelle or str(reference)[:100]
-                partition.libelle, partition.note = libelle, p["note"]
+                partition.libelle, partition.note, partition.par_defaut = libelle, p["note"], p["defaut"]
                 try:
                     partition.clean_fields(exclude=["fichier", "reference", "proprietaire"])
                 except ValidationError as e:
@@ -386,7 +410,7 @@ def empreintes(pks):
             sorted(x.pk for x in c.moments.all()),
             sorted(x.pk for x in c.temps.all()),
             sorted([r.pk, r.recueil_id, r.nature, r.numero, r.premiere, r.derniere] for r in c.reference_set.all()),
-            sorted([p.pk, p.fichier.name, p.libelle, p.note, p.etat, p.proprietaire_id, sorted(f.pk for f in p.fonctions.all())] for p in c.partition_set.all()),
+            sorted([p.pk, p.fichier.name, p.libelle, p.note, p.etat, p.proprietaire_id, sorted(f.pk for f in p.fonctions.all()), *["defaut"] * p.par_defaut] for p in c.partition_set.all()),
         ]
         resultat[c.pk] = hashlib.sha256(json.dumps(etat).encode()).hexdigest()
     return resultat

@@ -38,6 +38,7 @@ urlpatterns = [
     path("<int:pk>/delete/", views.chant_supprimer, name="chant_supprimer"),
     path("<int:pk>/scores/new/", views.partition_creer, name="chant_partition"),
     path("scores/<int:pk>/", views.partition, name="partition"),
+    path("scores/<int:pk>/default/", views.partition_defaut, name="partition_defaut"),
     path("scores/<int:pk>/edit/", views.partition_modifier, name="partition_modifier"),
     path("scores/<int:pk>/delete/", views.partition_supprimer, name="partition_supprimer"),
     path("scores/<int:pk>/submit/", views.partition_proposer, name="partition_proposer"),

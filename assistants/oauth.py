@@ -47,7 +47,7 @@ def si_mcp(vue):
 
     @wraps(vue)
     def enveloppe(request, *args, **kwargs):
-        if not Instance.objects.get().mcp_actif:
+        if not Instance.objects.get().mcp:
             raise Http404
         return vue(request, *args, **kwargs)
 

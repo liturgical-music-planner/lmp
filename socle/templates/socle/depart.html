@@ -4,7 +4,6 @@
 {% block contenu %}
 {% if exterieur %}<p>{% translate "La fiche d'une personne qui a déjà servi (office ou réservation d'orgue) n'est pas supprimée mais anonymisée : elle disparaît des listes, et l'historique (offices, affectations, réservations) reste, avec « Ancien membre » à la place du nom." %}</p>
 <p>{% translate "Seront effacés, définitivement : nom, e-mail, téléphone, fonctions, liens d'accès, autorisation parentale, coordonnées saisies dans ses demandes d'orgue." %}</p>
-<p>{% translate "Ses affectations et ses réservations d'orgue à venir ne sont pas retirées : elles restent sous « Ancien membre ». Pour les libérer, retirez-les d'abord." %}{% if a_venir %} <strong>{% blocktranslate %}Affectations à venir : {{ a_venir }}.{% endblocktranslate %}</strong>{% endif %}</p>
 {% else %}<p>{% translate "Seront effacés, définitivement : nom, prénom, e-mail, téléphones, motifs d'absence, liens d'accès, notifications, double authentification, sessions, coordonnées saisies dans ses demandes d'orgue. Le compte est désactivé." %}</p>
 <p>{% translate "L'historique (offices, affectations, programmes) reste, avec « Ancien membre » à la place du nom." %}</p>
 {% endif %}{% if erreur %}<p class="erreur">{% translate "Cochez la case pour confirmer." %}</p>{% endif %}

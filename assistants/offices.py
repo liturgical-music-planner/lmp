@@ -95,7 +95,7 @@ def voir_office(compte, id):
     parametres=CHAMPS | {
         "moments": {"type": "array", "maxItems": 100, "items": {"type": "string"}, "description": "Moments du programme, par leur nom, dans l'ordre."},
         "anticipee": {"type": "boolean", "description": "Vrai : la veille au soir, célébrer la messe du lendemain."},
-        "repetition": {"type": "string", "enum": [cle for cle, _t in OfficeCreationForm.base_fields["repetition"].choices if cle], "description": "Avec jusqu_au ou occurrences."},
+        "repetition": {"type": "string", "enum": [cle for cle, _t in OfficeCreationForm.base_fields["repetition"].choices if cle], "description": "Exige jusqu_au ou occurrences."},
         "jusqu_au": JOUR,
         "occurrences": {"type": "integer", "maximum": 366},
         "intervalle": {"type": "integer", "maximum": 99, "description": "Répétition personnalisée : tous les N…"},
@@ -106,6 +106,8 @@ def voir_office(compte, id):
     requis=["type", "date", "heure"],
 )
 def creer_office(compte, moments=(), **champs):
+    if champs.get("repetition") and not champs.get("jusqu_au") and not champs.get("occurrences"):
+        raise ErreurOutil("Une série se borne : préciser jusqu_au ou occurrences.")
     request = requete(compte, _saisie(champs) | {"moments": par_nom(Moment, moments)})
     form = OfficeCreationForm(request.POST)
     if not form.is_valid() or not views.enregistrer_sans_conflit(request, form):

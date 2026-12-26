@@ -1,4 +1,4 @@
-"""Pages des administrateurs : réglage expérimental, et assistants autorisés (chacun les siens)."""
+"""Pages des administrateurs : réglage du connecteur, et assistants autorisés (chacun les siens)."""
 
 from django.conf import settings
 from django.contrib import messages
@@ -10,7 +10,6 @@ from django.utils.translation import gettext_lazy
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from socle import versions
 from socle.droits import journaliser
 from socle.models import Instance, Journal
 
@@ -21,8 +20,6 @@ from .forms import ExperimentalForm
 def experimental(request):
     if not request.user.is_superuser:
         raise PermissionDenied
-    if not versions.experimental():
-        raise Http404
     form = ExperimentalForm(request.POST or None, instance=Instance.objects.get())
     if form.is_valid():
         instance = form.save()
@@ -31,7 +28,7 @@ def experimental(request):
             journaliser(request.user, gettext_lazy("Connecteur MCP éteint"), instance, gettext_lazy("Accès de tous les assistants retirés"), niveau=Journal.Niveau.WARNING, module="assistants")
         messages.success(request, _("Réglages enregistrés."))
         return redirect("reglages_experimental")
-    contexte = {"form": form, "titre": _("Fonctionnalités expérimentales"), "retour": resolve_url("reglages"), "point": settings.POINT_MCP}
+    contexte = {"form": form, "titre": _("Assistants connectés (MCP)"), "retour": resolve_url("reglages"), "point": settings.POINT_MCP}
     return render(request, "assistants/experimental.html", contexte)
 
 
@@ -39,7 +36,7 @@ def experimental(request):
 def assistants(request):
     if not request.user.is_superuser:
         raise PermissionDenied
-    if not Instance.objects.get().mcp_actif:
+    if not Instance.objects.get().mcp:
         raise Http404
     contexte = {"point": settings.POINT_MCP, "applications": applications(request.user), "retour": resolve_url("profil")}
     return render(request, "assistants/assistants.html", contexte)
@@ -47,7 +44,7 @@ def assistants(request):
 
 def _retour():
     """La liste peut avoir disparu entre-temps (réglage éteint) : révoquer reste possible."""
-    return redirect("assistants" if Instance.objects.get().mcp_actif else "profil")
+    return redirect("assistants" if Instance.objects.get().mcp else "profil")
 
 
 @require_POST

@@ -589,7 +589,7 @@ def candidature_traiter(request, pk):
 
 @droit("planning.creer_office")
 def office_creer(request):
-    form = OfficeCreationForm(request.POST or None, initial={"date": request.GET.get("date"), "type": request.GET.get("type"), "heure": request.GET.get("time")})
+    form = OfficeCreationForm(request.POST or None, initial={"date": request.GET.get("date"), "type": request.GET.get("type")})
     if form.is_valid() and enregistrer_sans_conflit(request, form):
         offices = form.offices
         n = len(offices)
@@ -799,6 +799,7 @@ def selection(request, form, offices, agir, textes):
     """Aperçu d'une action sur les offices d'une période, puis l'action elle-même si rien n'a changé entre-temps.
 
     `offices` et `agir` reçoivent les données du formulaire ; `textes` complète la page.
+    `option`, s'il renvoie un texte, est une case à cocher, proposée même sans office.
     """
     contexte = {"form": form, "offices": None, "retour": request.session.get("retour") or reverse("planning")} | textes
     if form.is_valid():
@@ -808,16 +809,20 @@ def selection(request, form, offices, agir, textes):
         contexte["offices"] = choisis = list(choisis)
         preparer(choisis)
         n = len(choisis)
-        if request.method == "POST" and n:
+        contexte["option"] = option = textes["option"]() if "option" in textes else ""
+        if request.method == "POST" and (n or option):
             if request.POST.get("nombre") != str(n):
                 messages.warning(request, _("La liste a changé depuis l'aperçu : vérifiez-la de nouveau."))
-            elif textes.get("danger") and not request.POST.get("confirmer"):
+            elif textes.get("danger") and not request.POST.get("confirmer") or not n and not request.POST.get("programmes"):
                 messages.error(request, _("Cochez la case pour confirmer."))
             else:
                 agir(choisis)
                 if not request.user.has_perm("planning.voir_planning"):
                     return redirect("accueil")
                 return redirect(request.session.get("retour") or f"{reverse('planning')}?date={form.cleaned_data['du']}")
+        if not n:
+            contexte |= {"resume": textes["aucun"], "bouton": _("Publier")}
+            return render(request, "planning/selection.html", contexte)
         a_venir = [o for o in choisis if not o.passe and (o.publie or not textes.get("danger"))]
         contexte["prevenus"] = prevenus = trier({p for p, _o in concernes(a_venir)} - {request.user})
         manque = sum(o.manque for o in choisis if not o.annule)
@@ -869,21 +874,38 @@ def offices_supprimer(request):
 
 @droit("planning.publier_planning")
 def publier(request):
+    form = PublicationForm(periode(request))
+
+    def de_la_periode(d):
+        return Office.objects.visibles(request.user).filter(annule=False, debut__date__range=(d["du"], d["au"]))
+
     def offices(d):
-        brouillons = Office.objects.visibles(request.user).filter(publie=False, annule=False)
-        return brouillons.filter(debut__date__range=(d["du"], d["au"]))
+        return de_la_periode(d).filter(publie=False)
+
+    def termines():  # offices déjà publiés compris ; `finis` écarte ce que la personne n'a pas le droit de publier
+        return finis(request.user, de_la_periode(form.cleaned_data))
 
     def agir(choisis):
-        n = publier_offices(request.user, Office.objects.filter(pk__in=[o.pk for o in choisis], publie=False))
-        messages.success(request, ngettext("%d office publié.", "%d offices publiés.", n) % n)
+        if choisis:
+            n = publier_offices(request.user, Office.objects.filter(pk__in=[o.pk for o in choisis], publie=False))
+            messages.success(request, ngettext("%d office publié.", "%d offices publiés.", n) % n)
+        if request.POST.get("programmes"):
+            annoncer(request, [o for o in termines() if publier_brouillon(o)])
+
+    def option():
+        n = len(termines())
+        return ngettext("Publier aussi %d programme terminé", "Publier aussi %d programmes terminés", n) % n if n else ""
+
+    from repertoire.vues_maker import annoncer, finis, publier_brouillon  # le planning ne dépend du répertoire que pour cette case
 
     textes = {
+        "option": option,
         "titre": _("Publier les brouillons d'une période"),
         "aucun": _("Aucun brouillon à publier sur cette période."),
         "resume": NN("%d office sera publié", "%d offices seront publiés"),
         "bouton": NN("Publier %d office", "Publier %d offices"),
     }
-    return selection(request, PublicationForm(periode(request)), offices, agir, textes)
+    return selection(request, form, offices, agir, textes)
 
 
 # Types d'office et fonctions
@@ -1099,6 +1121,8 @@ def exterieur_supprimer(request, pk):
         if not request.user.has_perm("socle.effacer_donnees_personne"):
             raise PermissionDenied(_("« %s » a déjà servi (office ou réservation d'orgue) : effacer ses données demande un droit que vous n'avez pas.") % objet)
         return depart_exterieur(request, pk)
+    if "liberer" in request.POST:  # « Libérer » envoyé deux fois : rien ne retient plus la fiche, mais l'effacer se confirme à part
+        return redirect(request.path)
     if request.method == "POST":
         objet.nom = _("Extérieur n° %d") % objet.pk  # la fiche est effacée : le journal n'en garde pas le nom
     detail = _("Cette fiche n'a jamais servi : elle sera effacée définitivement, avec ses liens d'accès, ses propositions et son autorisation parentale s'il y en a.")

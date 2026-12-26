@@ -611,6 +611,24 @@ class LieuxLiesTests(OrguesBase):
         choeur = Orgue.objects.create(nom="Orgue de chœur", lieu=self.lieu)
         self.assertTrue(self.reserver(self.bob, orgue=choeur.pk))  # deux orgues d'un même lieu ne se gênent pas
 
+    def test_reserver_le_lieu_qui_occupe_avertit_sans_bloquer(self):
+        self.assertTrue(self.reserver(self.bob, orgue=self.positif.pk))
+        for conflits in ("priorite", "bloquer"):
+            self.regler(orgue_conflits=conflits)
+            r = self.reserver(self.ana)
+            self.assertTrue(r and r.acceptee)
+            self.assertContains(self.page, "où un orgue est déjà réservé : 14:00 – 15:00 (réservé)")
+            r.delete()
+        self.assertTrue(self.reserver(self.ana, "15:00", "16:00"))
+        self.assertNotContains(self.page, "où un orgue est déjà réservé")
+
+    def test_occupation_reciproque_bloque_toujours(self):
+        self.crypte.occupe_aussi.add(self.lieu)
+        self.assertTrue(self.reserver(self.bob, orgue=self.positif.pk))
+        self.assertIsNone(self.reserver(self.ana))
+        self.assertContains(self.page, "déjà pris")
+        self.assertNotContains(self.page, "où un orgue est déjà réservé")
+
     def test_semaine(self):
         self.office()
         self.reserver(self.ana)
@@ -1385,6 +1403,17 @@ class ExterieurReserveTests(OrguesBase):
         ):
             self.assertEqual(reponse.status_code, 404)
         self.assertEqual(Reservation.objects.count(), 1)
+
+    def test_reservation_d_un_autre_lieu_tue_a_l_exterieur(self):
+        crypte = Lieu.objects.create(nom="Crypte")
+        self.lieu.occupe_aussi.add(crypte)
+        self.regler(orgue_direct_exterieurs=True)
+        self.assertTrue(self.reserver(self.ana, orgue=Orgue.objects.create(nom="Positif", lieu=crypte).pk))
+        reponse = self.demander()
+        textes = [str(m) for m in reponse.wsgi_request._messages]
+        self.assertTrue(textes)
+        self.assertFalse([t for t in textes if "déjà réservé" in t])
+        self.assertTrue(Reservation.objects.filter(exterieur=self.paul, acceptee=True).exists())
 
     def test_lien_expire_ou_revoque(self):
         Lien.objects.update(expire=now() - timedelta(minutes=1))

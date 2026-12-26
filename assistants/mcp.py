@@ -77,7 +77,7 @@ def _origine_admise(request):
 @login_not_required
 def point(request):
     instance = Instance.objects.get()
-    if not instance.mcp_actif:
+    if not instance.mcp:
         raise Http404
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])

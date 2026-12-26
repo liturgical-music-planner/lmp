@@ -137,23 +137,25 @@ class ChantQuerySet(models.QuerySet):
     def proposes(self, moment, temps, jour, tout=False):
         """Ceux de ce moment, ou tout le répertoire avec `tout` ou sans moment.
 
-        D'abord ceux qu'un recueil prévoit pour ce jour, puis ceux de ce temps liturgique, puis ceux de toute l'année.
+        D'abord ceux qu'un recueil prévoit pour ce jour (l'année A/B/C ou paire/impaire avant une référence sans année), puis ceux de ce temps liturgique, puis ceux de toute l'année.
         """
         du_moment = models.Exists(Chant.moments.through.objects.filter(chant=models.OuterRef("pk"), moment=moment))
         if moment and not tout:
             self = self.filter(du_moment)
         prevus = Reference.objects.filter(chant=models.OuterRef("pk"), nature=Reference.Nature.CELEBRATION)
         du_jour = reduce(or_, (models.Q(numero__iexact=nom) for nom in noms_du_jour(jour)))
+        de_l_annee = reduce(or_, (models.Q(numero__iexact=nom) for nom in noms_du_jour(jour) if separer_annee(nom)[1] is not None), models.Q(pk=None))
         du_temps = Chant.temps.through.objects.filter(chant=models.OuterRef("pk"))
         return self.annotate(
             du_moment=du_moment,
             du_jour=models.Exists(prevus.filter(du_jour)),
+            de_l_annee=models.Exists(prevus.filter(de_l_annee)),
             du_temps=models.Case(
                 models.When(models.Exists(du_temps.filter(temps__in=temps)), then=2),
                 models.When(~models.Exists(du_temps), then=1),
                 default=0,
             ),
-        ).order_by("-du_moment", "-du_jour", "-du_temps", Lower("titre"), "pk")
+        ).order_by("-du_moment", "-du_jour", "-de_l_annee", "-du_temps", Lower("titre"), "pk")
 
     def pour_reunion(self, office):
         """Après `avec_usage` et `proposes`, dont l'ordre reste premier : ensuite, un chant chanté récemment descend, un chant bien connu remonte."""
@@ -161,7 +163,7 @@ class ChantQuerySet(models.QuerySet):
         reglages = Instance.objects.get()
         depuis = office.debut - timedelta(weeks=reglages.chante_recemment_semaines)
         return self.annotate(recent=vrai(derniere__gte=depuis), connu=vrai(fois__gte=reglages.bien_connu_fois)).order_by(
-            "-du_moment", "-du_jour", "-du_temps", "recent", "-connu", Lower("titre"), "pk"
+            "-du_moment", "-du_jour", "-de_l_annee", "-du_temps", "recent", "-connu", Lower("titre"), "pk"
         )
 
     def chercher(self, texte, paroles=True):
@@ -204,7 +206,7 @@ class Chant(models.Model):
 
     titre = models.CharField(_("titre"), max_length=200)
     messe = models.CharField(
-        _("messe"), max_length=200, blank=True, help_text=_("Facultatif : pour un chant du commun, le nom de sa messe.")
+        _("ordinaire de messe"), max_length=200, blank=True, help_text=_("Facultatif : pour un chant de l'ordinaire, le nom de son ordinaire de messe.")
     )
     auteur = models.CharField(_("auteur du texte"), max_length=200, blank=True)
     compositeur = models.CharField(_("compositeur"), max_length=200, blank=True)
@@ -312,6 +314,8 @@ class Chant(models.Model):
                     r.delete()
                 else:
                     jumelle.delete()
+        if self.partition_set.filter(par_defaut=True).exists():
+            autre.partition_set.update(par_defaut=False)
         autre.partition_set.update(chant=self)
         autre.reference_set.update(chant=self)
         autre.ligne_set.update(chant=self)
@@ -528,7 +532,7 @@ def indispensables(partitions):
 def relayer(partitions):
     """Avant de les supprimer : les programmes passés prennent une autre partition du même chant, commune si possible."""
     for ligne in servies(partitions):
-        autres = restantes(partitions).filter(chant=ligne.chant_id).annotate(n=models.Count("fonctions")).order_by("n", "pk")
+        autres = restantes(partitions).filter(chant=ligne.chant_id).annotate(n=models.Count("fonctions")).order_by("n", "-par_defaut", "pk")
         Ligne.objects.filter(pk=ligne.pk).update(partition=autres.first())
 
 
@@ -557,11 +561,14 @@ class Partition(models.Model):
     etat = models.CharField(max_length=15, choices=Etat.choices, default=Etat.PUBLIEE, editable=False)
     proprietaire = models.ForeignKey(Utilisateur, models.CASCADE, null=True, editable=False)
 
+    # Devant les autres partout où l'on prend la première ; les réservées et les invisibles restent écartées comme avant.
+    par_defaut = models.BooleanField(_("par défaut"), default=False, editable=False)
+
     objects = PartitionQuerySet.as_manager()
 
     class Meta:
         verbose_name = _("partition")
-        ordering = ["libelle", "pk"]
+        ordering = ["-par_defaut", "libelle", "pk"]
         default_permissions = ()
         permissions = [("publier_partitions", N("Publier les partitions proposées"))]
 
@@ -730,7 +737,7 @@ class ProgrammeType(models.Model):
         """Moments et règles d'un autre programme type."""
         self.remplacer(source.moments)
         for x in source.lignetype_set.all():
-            self.lignetype_set.filter(moment=x.moment_id).update(jours=x.jours, sauf_avent=x.sauf_avent, sauf_careme=x.sauf_careme)
+            self.lignetype_set.filter(moment=x.moment_id).update(jours=x.jours, sauf_avent=x.sauf_avent, sauf_careme=x.sauf_careme, sauf_octave=x.sauf_octave)
 
     def moments_du_jour(self, genre):
         """Moments prévus un jour de ce genre (`planning.liturgie.genres`)."""
@@ -751,6 +758,7 @@ class LigneType(Ordonnee, SelonLeJour):
 
     programme = models.ForeignKey(ProgrammeType, models.CASCADE)
     moment = models.ForeignKey(Moment, models.CASCADE)
+    sauf_octave = models.BooleanField(_("sauf en semaine dans l'octave de Pâques"), default=False)
 
     class Meta:
         ordering = ["ordre"]
@@ -759,6 +767,15 @@ class LigneType(Ordonnee, SelonLeJour):
 
     def __str__(self):
         return str(self.moment)
+
+    @property
+    def regle(self):
+        if not self.sauf_octave:
+            return super().regle
+        return ", ".join([super().regle or _("Tous les jours"), _("sauf octave de Pâques")])
+
+    def prevu(self, nature, saison):
+        return not (self.sauf_octave and saison == "octave") and super().prevu(nature, saison)
 
 
 class Lectures(models.Model):
@@ -778,6 +795,15 @@ class Lectures(models.Model):
     @property
     def est_passe(self):
         return self.office.est_passe
+
+    @property
+    def affiche(self):
+        """`texte` où les groupes de versets après le premier ne se coupent pas (espaces insécables)."""
+        lignes = []
+        for ligne in self.texte.split("\n"):
+            debut, virgule, suite = ligne.partition(", ")
+            lignes.append(debut + virgule + re.sub(r", (?=\d)", ",\u00a0", suite))
+        return "\n".join(lignes)
 
     def __str__(self):
         return str(self.office)
@@ -835,6 +861,11 @@ class Ligne(models.Model):
     @property
     def nom_moment(self):
         return self.libre or str(self.moment or "")
+
+    @property
+    def remplie(self):
+        """Un chant, un texte, ou la partition reprise d'une autre ligne (`relier` d'abord)."""
+        return bool(self.chant_id or self.texte or getattr(self, "source", None))
 
 
 def relier(lignes):

@@ -21,7 +21,7 @@ from django.utils.translation import gettext_lazy
 from planning.acces import trouver
 from planning.aelf import references_deduites
 from planning.avis import avertir
-from planning.liturgie import ANTICIPEE, calendrier, choix, genres, saison
+from planning.liturgie import ANTICIPEE, calendrier, choix, genres, jour_celebre, nature, saison
 from planning.models import Exterieur, Office, Poste
 from planning.noms import simple
 from socle.droits import journaliser
@@ -184,7 +184,8 @@ def contexte(acces):
         for avant, x in zip([None, *lignes], lignes):
             x.lien = x.chant_id in ouverts
             x.suite = bool(avant and x.nom_moment and avant.nom_moment == x.nom_moment)  # le moment n'est pas répété
-    return {"acces": acces, "office": acces.office, "programme": acces.programme, "lignes": lignes}
+    vide = not any(x.chant_id or x.texte or x.source for x in lignes)
+    return {"acces": acces, "office": acces.office, "programme": acces.programme, "lignes": lignes, "vide": vide}
 
 
 # Composition : une ligne en cours de saisie est une `Ligne` sans identifiant.
@@ -328,7 +329,8 @@ def copiables(acces):
 def voisins(acces):
     """[(titre, programme ou None, ses lignes)] : juste avant et juste après, les programmes avec un chant que la personne peut voir.
 
-    Même type d'office et même genre de jour : un dimanche se compare au dimanche, pas à la messe du lundi."""
+    Même type d'office et même genre de jour : dimanches et fêtes entre eux, semaine avec semaine. Le jour compté est celui
+    célébré (le samedi soir anticipé vaut le dimanche), et ce même jour n'est ni avant ni après."""
     office, personne = acces.office, acces.titulaire
     programmes = Programme.objects.filter(
         office__in=Office.objects.visibles(personne), office__type=office.type, office__annule=False, office__programmepdf=None, ligne__chant__isnull=False
@@ -343,8 +345,12 @@ def voisins(acces):
     def premier(suite):
         # shortcut: 120 programmes regardés, à augmenter si une solennité n'en retrouve pas une autre malgré des messes chaque jour
         suite = list(suite[:120])
-        voulu, *natures = [nature for nature, _saison in genres([office, *(p.office for p in suite)])]
-        return next((p for p, nature in zip(suite, natures) if nature == voulu), None)
+        offices = [office, *(p.office for p in suite)]
+        dates = [localdate(o.debut) for o in offices]
+        tous = calendrier(min(dates), max(dates) + timedelta(days=1))
+        ici, *jours = [jour_celebre(d, o.celebration, tous) for d, o in zip(dates, offices)]
+        fetes = nature(ici) != "semaine"
+        return next((p for p, j in zip(suite, jours) if j.date != ici.date and (nature(j) != "semaine") == fetes), None)
 
     trouves = [(_("Avant"), premier(avant.order_by("-office__debut", "-office"))), (_("Après"), premier(apres.order_by("office__debut", "office")))]
     return [(titre, p, p.ligne_set.exclude(chant=None).select_related("moment", "chant") if p else []) for titre, p in trouves]

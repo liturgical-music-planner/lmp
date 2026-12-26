@@ -1,0 +1,10 @@
+{% extends "socle/base.html" %}{% load i18n %}
+{% block titre %}{% translate "Supprimer" %}{% endblock %}
+{% block h1 %}{% blocktranslate with objet=personne %}Supprimer « {{ objet }} » ?{% endblocktranslate %}{% endblock %}
+{% block contenu %}
+<p>{% translate "Suppression bloquée : cette personne a encore des affectations ou des réservations d'orgue à venir." %} <strong>{% if postes %}{% blocktranslate %}Affectations à venir : {{ postes }}.{% endblocktranslate %}{% endif %} {% if reservations %}{% blocktranslate %}Réservations d'orgue à venir : {{ reservations }}.{% endblocktranslate %}{% endif %}</strong></p>
+<p>{% translate "« Libérer » les retire : les postes redeviennent à pourvoir, les créneaux et les demandes d'orgue sont supprimés. La personne n'est pas prévenue. Vous pourrez ensuite supprimer sa fiche." %}</p>
+{% if erreur %}<p class="erreur">{% translate "Cochez la case pour confirmer." %}</p>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="liberer" value="1"><p><label><input type="checkbox" name="confirme" value="1" required> {% translate "Je confirme : cette opération est irréversible." %}</label></p>
+<button class="b plein">{% translate "Libérer" %}</button> <a class="b" href="{{ retour }}">{% translate "Annuler" %}</a></form>
+{% endblock %}

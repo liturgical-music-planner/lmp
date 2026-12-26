@@ -24,6 +24,7 @@
 <div class="trouves" role="status"></div></section></div>
 {% include "repertoire/_maker_cote.html" %}
 {% if vue != "list" %}{% include "repertoire/_maker_filtres.html" %}<div id="grille">{% include "repertoire/_maker_aucun.html" %}</div>{% endif %}
+{% include "repertoire/_lecteur.html" %}
 {{ chants_voisins|json_script:"maker-voisins" }}
 <script src="{% static 'repertoire/maker.js' %}" defer></script>
 {% endblock %}

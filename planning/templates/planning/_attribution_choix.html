@@ -1,4 +1,3 @@
 {% load i18n %}<input type="hidden" name="view" value="{{ vue }}">
 <div><label for="attribution-role">{% if vue == "person" %}{% translate "Rôle" %}{% else %}{% translate "Charge : rôle" %}{% endif %}</label><select id="attribution-role" name="role">{% for f in fonctions_periode %}<option value="{{ f.pk }}"{% if f == fonction %} selected{% endif %}>{{ f }}</option>{% endfor %}</select></div>
-{% if vue == "person" %}<input type="hidden" id="attribution-personne" name="person" value="{{ cle }}">{% for o in selection %}<input type="hidden" name="o" value="{{ o }}">{% endfor %}
-{% else %}<div><label for="attribution-graphe">{% translate "Charge : affichage" %}</label><select id="attribution-graphe" name="chart"><option value="bars">{% translate "Barres" %}</option><option value="weeks"{% if graphe == "weeks" %} selected{% endif %}>{% translate "Tableau par semaine" %}</option></select></div>{% endif %}
+{% if vue == "person" %}<input type="hidden" id="attribution-personne" name="person" value="{{ cle }}">{% for o in selection %}<input type="hidden" name="o" value="{{ o }}">{% endfor %}{% endif %}

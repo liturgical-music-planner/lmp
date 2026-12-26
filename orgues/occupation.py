@@ -58,6 +58,14 @@ def chercher_genes(reservations, instance):
         ]
 
 
+def reservations_occupees(reservation):
+    """Réservations acceptées des lieux que celui de cet orgue occupe : elles n'interdisent rien, on les signale."""
+    occupants, lieu = Lieu.occupants(), reservation.orgue.lieu_id
+    occupes = {pk for pk, siens in occupants.items() if lieu in siens} - occupants[lieu]  # occupation réciproque : déjà dans `autres`
+    memes_heures = Reservation.objects.filter(orgue__lieu__in=occupes, acceptee=True, debut__lt=reservation.fin, fin__gt=reservation.debut)
+    return list(memes_heures.exclude(pk=reservation.pk).select_related("orgue__lieu"))
+
+
 def vaguement(genes, reservation):
     """Pour qui n'a pas de compte : seulement de quand à quand l'orgue est pris autour du créneau, sans dire par quoi ni combien de fois."""
     blocs = []

@@ -1,7 +1,7 @@
 {% extends "socle/base.html" %}{% load i18n %}
 {% block contenu %}
-<form class="carte champs" method="get" data-lot hx-get="{{ request.path }}" hx-trigger="change" hx-target="#apercu" hx-select="#apercu" hx-swap="outerHTML" hx-replace-url="true">{{ form.as_div }}
-{% include "socle/_tout.html" %}<noscript><button class="b">{% translate "Voir" %}</button></noscript></form>
+<form class="carte champs" method="get" data-lot hx-get="{{ request.path }}" hx-trigger="change" hx-target="#apercu" hx-select="#apercu" hx-swap="outerHTML" hx-replace-url="true">{{ form.non_field_errors }}
+<div>{{ form.competences.as_field_group }}{% include "socle/_tout.html" %}</div><noscript><button class="b">{% translate "Voir" %}</button></noscript></form>
 <section class="carte" id="apercu" aria-live="polite">
 {% if not personnes %}<p class="doux">{% if form.is_bound %}{% translate "Personne n'a ces fonctions et une adresse email." %}{% else %}{% translate "Choisissez une ou plusieurs fonctions." %}{% endif %}</p>
 {% else %}<h2>{% blocktranslate count n=personnes|length %}{{ n }} destinataire{% plural %}{{ n }} destinataires{% endblocktranslate %}</h2>

@@ -38,7 +38,7 @@ from .effacement import effacer_demandeur
 from .forms import EffacerDemandeurForm, EntretienForm, OrgueForm, ReservationForm, SignalementForm
 from .models import Entretien, Facteur, Orgue, Photo, Reservation, Signalement, Usage
 from .frise import ECHELLES, dessiner, periode_frise
-from .occupation import chercher_genes, decrire_genes, marges, prises, verrouiller
+from .occupation import chercher_genes, decrire_genes, marges, prises, reservations_occupees, verrouiller
 
 COMPLETES = ("orgue__lieu", "personne", "exterieur")
 
@@ -205,6 +205,9 @@ def ajouter(request, reservation, instance, form=None):
             form.add_error(None, texte) if form else messages.error(request, texte)
             return False
         messages.warning(request, texte)
+    reservation.offices, reservation.autres = [], reservations_occupees(reservation)
+    if reservation.autres and request.user.is_authenticated:  # un extérieur n'a pas à connaître les réservations des autres
+        messages.warning(request, _("Ce lieu en occupe un autre, où un orgue est déjà réservé : %s") % decrire_genes(reservation, request.user, instance))
     return True
 
 

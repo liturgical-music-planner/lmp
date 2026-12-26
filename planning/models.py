@@ -315,8 +315,12 @@ class SelonLeJour(models.Model):
         return ", ".join(map(str, [self.get_jours_display() or _("Tous les jours"), *sauf])) if self.jours or sauf else ""
 
     def prevu(self, nature, saison):
-        """Le genre du jour vient de `liturgie.genres`. Solennités et fêtes échappent à « sauf » ; la Semaine sainte compte avec le Carême."""
+        """Le genre du jour vient de `liturgie.genres`. Solennités et fêtes échappent à « sauf » ; la Semaine sainte compte avec le Carême.
+
+        Ce qui s'efface pendant l'Avent et le Carême (le Gloria) s'efface aussi le 2 novembre, même un dimanche.
+        """
         exclu = self.sauf_avent and saison == "avent" or self.sauf_careme and saison in ("careme", "sainte")
+        exclu = exclu or saison == "defunts" and self.sauf_avent and self.sauf_careme
         if exclu and nature in ("dimanche", "semaine"):
             return False
         return not self.jours or nature in self.NATURES[self.jours]

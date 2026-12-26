@@ -292,7 +292,7 @@ class OfficeCreationForm(BesoinsForm):
         ],
     )
     jusqu_au = champ_date(
-        gettext_lazy("Jusqu'au"), required=False, help_text=gettext_lazy("Un an au plus après la date.")
+        gettext_lazy("Jusqu'au"), required=False, help_text=gettext_lazy("Vide : un an après la date, qui est aussi le maximum.")
     )
     occurrences = forms.IntegerField(
         label=gettext_lazy("Ou après"),
@@ -467,8 +467,6 @@ class OfficeCreationForm(BesoinsForm):
         return lambda debut, j: regle_personnalisee(debut, j, n, unite, jours, mois)
 
     def dates(self, debut, fin, occurrences, retenu, strict):
-        if not (fin or occurrences):
-            raise ValidationError({"jusqu_au": _("Indiquez la fin de la répétition.")})
         limite = debut + timedelta(days=366)
         if fin and not debut <= fin <= limite:
             raise ValidationError({"jusqu_au": _("Cette date doit suivre la première, d'un an au maximum.")})

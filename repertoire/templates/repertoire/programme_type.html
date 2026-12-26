@@ -5,7 +5,7 @@
 <p class="doux">{% translate "Moments proposés au départ quand on compose le programme d'un office de ce type. Glissez-les pour changer l'ordre ; les programmes déjà créés ne changent pas." %}</p>
 <section><div class="outil"><h2>{% translate "Programme" %}</h2></div>
 <ul class="fiches" data-ranger="{% url 'type_programme_ranger' type.pk %}">{% for x in lignes %}{% include "repertoire/_ligne_programme.html" with id=x.pk ligne=x.pk nom=x.moment regle=x.form %}{% empty %}<li class="doux">{% translate "Aucun moment." %}</li>{% endfor %}</ul>
-<p class="doux">{% translate "Sous chaque moment : les jours où il est prévu. « Sauf » ne s'applique ni aux solennités ni aux fêtes ; la Semaine sainte compte avec le Carême." %}</p>
+<p class="doux">{% translate "Sous chaque moment : les jours où il est prévu. « Sauf Avent » et « sauf Carême » ne s'appliquent ni aux solennités ni aux fêtes ; la Semaine sainte compte avec le Carême." %}</p>
 {% if habituelles %}<form method="post" class="carte">{% csrf_token %}<input type="hidden" name="action" value="habituelles"><button class="b">{% translate "Appliquer les règles habituelles de la messe" %}</button>
 <ul class="doux">{% for x, regle in habituelles %}<li>{{ x.moment }}{% if regle.sauf_avent %} : {% translate "dimanches, solennités et fêtes, sauf Avent et Carême" %}{% else %} : {% translate "dimanches et solennités" %}{% endif %}</li>{% endfor %}</ul></form>{% endif %}
 {% if adaptables %}<form method="post" class="carte">{% csrf_token %}<input type="hidden" name="action" value="adapter"><h3>{% translate "Programmes déjà ouverts" %}</h3><p>{% translate "Ces programmes, encore sans aucun chant, ne suivent pas les jours réglés ici. Décochez ceux à laisser tels quels." %}</p>

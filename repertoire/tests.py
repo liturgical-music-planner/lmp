@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from django.conf import settings
 from django.core import mail
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.shortcuts import get_object_or_404
@@ -48,7 +49,8 @@ from .livret import feuille, sur_une_page
 from .models import Chant, ChantRecueil, Depot, Etiquette, Import, Lectures, Ligne, LigneType, Moment, Partition, Programme, ProgrammePdf, ProgrammeType, Recueil, RecueilPersonnalise, Reference, Temps, relever_scan
 from .paroles import Mot, composer, ocr_possible, relever
 from .pdf import assembler, pages
-from .programme import LIGNES_MAX, Acces, depart
+from .programme import LIGNES_MAX, Acces, depart, partition_commune
+from .vues_maker import etats
 from .views import RELEVES, poids
 from .programme import jour_liturgique, temps_du_jour, voisins
 
@@ -297,6 +299,15 @@ class ExportTests(RepertoireBase):
         self.assertEqual(self.lire("repertoire_exporter").status_code, 403)
 
 
+    def test_archives_au_choix(self):
+        Chant.objects.create(titre="Actif")
+        Chant.objects.create(titre="Rangé", archive=True)
+        for options, attendus in (({}, {"Actif"}), ({"archives": "avec"}, {"Actif", "Rangé"})):
+            reponse = self.lire("repertoire_exporter", download=1, **options)
+            with zipfile.ZipFile(BytesIO(b"".join(reponse.streaming_content))) as archive:
+                self.assertEqual({c["titre"] for c in json.loads(archive.read("export.json"))["chants"]}, attendus)
+
+
 class ImportTests(RepertoireBase):
     def setUp(self):
         super().setUp()
@@ -405,6 +416,23 @@ class ImportTests(RepertoireBase):
         self.assertEqual([p.mediabox.width for p in PdfReader(extrait.fichier.open()).pages], [400, 400])
         self.supprimer(objet)
         self.assertEqual(list(Recueil.objects.all()), [ici])
+
+    def test_couverture_exportee_et_reimportee(self):
+        image = BytesIO()
+        Image.new("RGB", (30, 40), "red").save(image, "JPEG")
+        self.recueil.image.save("c.jpg", ContentFile(image.getvalue()))
+        contenu = b"".join(self.lire("repertoire_exporter", download=1).streaming_content)
+        self.vider()
+        self.importer(contenu)
+        self.assertTrue(Recueil.objects.get().image.name.startswith("couvertures/"))
+
+        with zipfile.ZipFile(BytesIO(contenu)) as source, zipfile.ZipFile(faux := BytesIO(), "w") as cible:
+            for nom in source.namelist():
+                cible.writestr(nom, b"pas une image" if nom.endswith(".jpg") else source.read(nom))
+        self.vider()
+        Import.objects.all().delete()
+        self.importer(faux.getvalue())
+        self.assertFalse(Recueil.objects.exists())
 
     def test_annexe(self):
         maitre = Recueil.objects.create(nom="Principal", sigle="PR")
@@ -848,7 +876,7 @@ class GroupesTests(RepertoireBase):
         Chant.objects.create(titre="A", langue="Latin")
         Chant.objects.create(titre="C")
         self.assertEqual(self.groupes("chants", group="language"), [("Français", ["B · Messe des anges"]), ("Latin", ["A", "B · Messe des anges"]), ("Sans langue", ["C"])])
-        self.assertEqual(self.groupes("chants", group="mass"), [("Messe des anges", ["B · Messe des anges"]), ("Sans messe", ["A", "C"])])
+        self.assertEqual(self.groupes("chants", group="mass"), [("Messe des anges", ["B · Messe des anges"]), ("Sans ordinaire de messe", ["A", "C"])])
         for groupe in ("moment", "season", "book"):
             self.assertEqual(len(self.groupes("chants", group=groupe)[0][1]), 3)
         self.assertContains(self.lire("chants", group="language"), "<h2>Latin</h2>")
@@ -1100,7 +1128,7 @@ class RecueilTests(RepertoireBase):
         annexe = Recueil.objects.get(sigle="CC")
         self.assertEqual(annexe.annexe_de, self.recueil)
         for page in (self.lire("recueils"), self.lire("recueils", view="list")):
-            self.assertContains(page, "Annexe de Chants notés")
+            self.assertNotContains(page, reverse("recueil", args=[annexe.pk]))
         self.assertContains(self.lire("recueil", self.recueil.pk), "Contrechants")
         self.assertContains(self.lire("recueil", annexe.pk), reverse("recueil", args=[self.recueil.pk]))
         # Un seul niveau
@@ -1480,6 +1508,16 @@ class ReglesTests(ProgrammeBase):
         self.envoyer("type_programme", vepres.pk, action="copier", source=self.messe.programmetype.pk)
         self.assertEqual(vepres.programmetype.lignetype_set.get(moment=self.gloria).jours, "semaine")
 
+    def test_priere_universelle_dans_l_octave_de_paques(self):
+        debut = make_aware(datetime(2027, 3, 31, 10))  # mercredi de Pâques
+        mercredi = Office.objects.create(type=self.messe, debut=debut, fin=debut + timedelta(hours=1), publie=True)
+        ligne = self.messe.programmetype.lignetype_set.get(moment=self.pu)
+        LigneType.objects.filter(pk=ligne.pk).update(jours="solennites")
+        self.assertIn(self.pu, self.prevus(mercredi))  # gardée par défaut
+        self.envoyer("type_programme", self.messe.pk, action="regle", ligne=ligne.pk, **{f"m{ligne.pk}-jours": "solennites", f"m{ligne.pk}-sauf_octave": "on"})
+        self.assertNotIn(self.pu, self.prevus(mercredi))
+        self.assertIn(self.pu, self.prevus(self.dimanche))
+
     def test_adapter_les_programmes_encore_vides(self):
         LigneType.objects.filter(programme__type=self.messe, moment__in=[self.gloria, self.pu]).update(jours="dimanches")
         vide = self.ouvrir(self.lundi, self.entree, self.gloria, self.envoi)
@@ -1783,7 +1821,7 @@ class ValeursLimitesTests(ProgrammeBase):
         self.assertContains(self.client.post(adresse, donnees, headers={"HX-Request": "true"}), "Enregistré.")
         x = Ligne.objects.get()
         self.assertEqual((x.libre, x.texte), ("Avant tout", "Silence"))
-        self.assertContains(self.client.post(adresse, donnees | {"mass": "a\0"}, headers={"HX-Request": "true"}), "Choisissez une messe.", status_code=200)
+        self.assertContains(self.client.post(adresse, donnees | {"mass": "a\0"}, headers={"HX-Request": "true"}), "Choisissez un ordinaire de messe.", status_code=200)
 
 
 class ProgrammePdfTests(ProgrammeBase):
@@ -2148,6 +2186,28 @@ class RecueilPersonnalisePdfTests(LivretBase):
         self.assertEqual(self.lire("recueil_perso_pdf", objet.pk).status_code, 403)
 
 
+class PartitionParDefautTests(LivretBase):
+    def test_choix_droits_et_repli(self):
+        premiere = self.partition(self.ave, 300, libelle="A")
+        voulue = self.partition(self.ave, 301, libelle="B")
+        self.assertEqual(partition_commune(self.ave), premiere)
+        self.assertContains(self.lire("chant", self.ave.pk), reverse("partition_defaut", args=[voulue.pk]))
+        self.envoyer("partition_defaut", voulue.pk, defaut="1")
+        self.assertEqual(partition_commune(self.ave), voulue)
+        ligne = Journal.objects.get(action="Modification : partition", detail__contains="par défaut")
+        self.assertEqual((ligne.cible, ligne.detail), (str(voulue), "par défaut : non → oui"))
+        sortie = BytesIO()
+        export.ecrire(sortie, Chant.objects.filter(pk=self.ave.pk))
+        [chant] = json.loads(zipfile.ZipFile(sortie).read("export.json"))["chants"]
+        self.assertEqual([p["defaut"] for p in chant["partitions"]], [True, False])
+        voulue.fonctions.add(self.orgue)  # réservée : la commune reste la première
+        self.assertEqual(partition_commune(self.ave), premiere)
+        voulue.delete()
+        self.assertEqual(partition_commune(self.ave), premiere)
+        self.entrer(self.bob)
+        self.assertEqual(self.envoyer("partition_defaut", premiere.pk, defaut="1").status_code, 403)
+
+
 class PartitionPartageeTests(LivretBase):
     """L'acclamation reprend la partition du psaume."""
 
@@ -2173,7 +2233,7 @@ class PartitionPartageeTests(LivretBase):
     def test_propose_d_office(self):
         page = self.lire("programme_composer", self.office.pk)
         self.assertEqual([x.moment for x in page.context["lignes"] if x.partagee], [self.acclamation])
-        self.assertContains(page, '<option value="shared" selected>Même partition que « Psaume »</option>', html=True)
+        self.assertContains(page, f'<option value="shared" data-partage="{self.psaume.pk}" selected>Même partition que « Psaume »</option>', html=True)
         ligne = lambda **p: self.lire("programme_ligne", self.office.pk, **p).context["ligne"]  # noqa: E731
         vide = {"song": "", "score": "", "text": "", "custom": ""}
         self.assertTrue(ligne(change="", moment=self.acclamation.pk, **vide).partagee)
@@ -2646,6 +2706,21 @@ class MakerTests(ProgrammeBase):
         self.ave.temps.add(*temps_du_jour(self.office))  # moment et temps passent d'abord
         self.assertEqual(chants(maker=1).context["chants"][0], self.ave)
 
+    def test_bonne_annee_d_abord(self):
+        jour = jour_liturgique(self.office)
+        recueil = Recueil.objects.create(nom="Psautier", sigle="PS")
+        for chant, numero in ((self.ave, jour.nom), (self.salve, f"{jour.nom}, {jour.annee}")):
+            Reference.objects.create(recueil=recueil, chant=chant, nature=Reference.Nature.CELEBRATION, numero=numero)
+        self.assertEqual(list(Chant.objects.proposes(None, [], jour))[:2], [self.salve, self.ave])
+
+    def test_programme_vide(self):
+        self.composer((self.entree, None, None, ""))
+        self.assertContains(self.lire("office", self.office.pk), "Pas encore de programme pour cet office.")
+
+    def test_lectures_insecables(self):
+        lectures = Lectures(texte="Psaume : Ps 30 (31), 3cd-4, 6.8a.9b, 17.20cd")
+        self.assertEqual(lectures.affiche, "Psaume : Ps 30 (31), 3cd-4,\u00a06.8a.9b,\u00a017.20cd")
+
     def test_seuils_reglables(self):
         Programme.objects.create(office=self.creer_office(-70), publie=True).ligne_set.create(ordre=0, chant=self.ave)
         aides = lambda: [(c.recent, c.connu) for c in Chant.objects.filter(pk=self.ave.pk).avec_usage().proposes(None, [], jour_liturgique(self.office)).pour_reunion(self.office)]  # noqa: E731
@@ -2706,9 +2781,9 @@ class MakerTests(ProgrammeBase):
             office.poste_set.create(fonction=self.orgue, personne=self.ana)
             Programme.objects.create(office=office, publie=publie).ligne_set.create(ordre=0, moment=self.entree, chant=self.salve)
         self.entrer(self.ana)
-        genres = mock.patch("repertoire.programme.genres", lambda offices: [("semaine", "ordinaire")] * len(offices))  # ces offices suivent la date du jour
-        genres.start()
-        self.addCleanup(genres.stop)
+        semaine = mock.patch("repertoire.programme.nature", lambda jour: "semaine")  # ces offices suivent la date du jour
+        semaine.start()
+        self.addCleanup(semaine.stop)
         page = self.ouvrir()
         self.assertEqual([p.office for _t, p, _c in page.context["voisins"]], [avant, apres])  # pas le brouillon d'un autre
         self.assertEqual(page.context["chants_voisins"], [{"Entrée": "Salve Regina"}] * 2)
@@ -2733,6 +2808,55 @@ class MakerTests(ProgrammeBase):
         proches = lambda office: [p and p.office for _t, p, _c in voisins(Acces(office, self.maitre))]  # noqa: E731
         self.assertEqual(proches(dimanche), [avant, apres])
         self.assertEqual(proches(lundi), [autre_lundi, None])
+
+    def test_voisins_le_samedi_soir_compte_comme_un_dimanche(self):
+        """Juin 2100 : les 6, 13 et 20 sont des dimanches."""
+        def le(jour, **champs):
+            debut = make_aware(datetime(2100, 6, jour, 18))
+            office = Office.objects.create(type=self.messe, debut=debut, fin=debut + timedelta(hours=1), publie=True, **champs)
+            Programme.objects.create(office=office).ligne_set.create(ordre=0, moment=self.entree, chant=self.ave)
+            return office
+
+        avant, samedi, dimanche, apres = le(6), le(12, celebration="anticipee"), le(13), le(20)
+        le(14)
+        proches = lambda office: [p and p.office for _t, p, _c in voisins(Acces(office, self.maitre))]  # noqa: E731
+        self.assertEqual(proches(samedi), [avant, apres])
+        self.assertEqual(proches(dimanche), [avant, apres])
+        self.assertEqual(proches(apres)[0], dimanche)
+
+    def test_copier_sur_les_offices_similaires(self):
+        def le(heure, **champs):
+            debut = make_aware(datetime(2100, 6, 13, heure))
+            return Office.objects.create(**{"type": self.messe, "debut": debut, "fin": debut + timedelta(hours=1), "publie": True} | champs)
+
+        source, vide, rempli = le(9), le(11), le(17)
+        le(19, celebration="anticipee"), le(15, type=TypeOffice.objects.get(nom="Vêpres"))
+        for office in (source, vide, rempli):
+            office.poste_set.create(fonction=self.chef, personne=self.ana)
+        le(20)  # ana n'y compose pas
+        source.poste_set.create(fonction=self.orgue, personne=self.bob)
+        self.entrer(self.ana)
+        self.composer((self.entree, self.ave, "", ""), office=source)
+        self.composer((self.entree, self.salve, "", ""), office=rempli)
+        page = self.ouvrir(source)
+        self.assertEqual([(o, o.rempli) for o in page.context["similaires"]], [(vide, False), (rempli, True)])
+        self.assertContains(page, "Déjà rempli, sera remplacé")
+        copier = lambda *coches: self.client.post(reverse("maker_office", args=[source.pk]), {"copy": "1", "similar": coches})  # noqa: E731
+        chants = lambda o: [x.chant for x in Programme.objects.get(office=o).ligne_set.all()]
+        copier(f"{vide.pk}:0", f"{rempli.pk}:0")  # version périmée pour le second
+        self.assertEqual((chants(vide), chants(rempli), chants(source)), ([self.ave], [self.salve], [self.ave]))
+        copier(f"{rempli.pk}:1")
+        self.assertEqual(chants(rempli), [self.ave])
+        self.entrer(self.bob)
+        self.assertEqual(copier(f"{vide.pk}:1").status_code, 403)
+
+    def test_voir_ouvre_la_partition_avec_le_lien_vers_la_fiche(self):
+        partition = Partition.objects.create(chant=self.ave, pages=1, fichier="x.pdf", etat=Partition.Etat.PUBLIEE)
+        self.entrer(self.maitre)
+        page = self.lire("programme_chercher", self.office.pk, q="Ave", maker="1")
+        self.assertContains(page, f'href="{reverse("partition", args=[partition.pk])}" data-lecteur=')
+        self.assertContains(page, f'data-fiche="{reverse("chant", args=[self.ave.pk])}"')
+        self.assertContains(self.ouvrir(), 'id="lecteur"')
 
     def test_etats_et_offices_complets_masques(self):
         partiel, fini, publie = self.creer_office(3), self.creer_office(4), self.creer_office(5)
@@ -2781,7 +2905,7 @@ class MakerTests(ProgrammeBase):
         self.assertEqual([page.context[c] for c in ("poses", "laisses", "absents")], [[kyrie], [gloria], [sanctus]])
         self.assertContains(page, "laissé tel quel")
         self.assertEqual([x.chant for x in envoyer(replace="1").context["lignes"]], [k, g])
-        self.assertContains(envoyer(mass=""), "Choisissez une messe.")
+        self.assertContains(envoyer(mass=""), "Choisissez un ordinaire de messe.")
         self.assertFalse(Programme.objects.exists())  # la page enregistre ensuite, comme tout autre choix
 
     def test_vues_liste_et_tableau(self):
@@ -2808,6 +2932,28 @@ class MakerTests(ProgrammeBase):
         page = self.client.get(reverse("maker_publier"), self.periode())
         self.assertEqual(sum(bool(c[0]) for _nom, c in page.context["rangees"]), 1)
         self.assertContains(page, "non prévu ce jour")
+
+    def test_recapitulatif_regroupe_les_offices_identiques_du_jour(self):
+        debut = localtime(self.office.debut).replace(hour=8, minute=0)
+        matin, soir = (Office.objects.create(type=self.messe, debut=d, fin=d + timedelta(hours=1), publie=True) for d in (debut, debut.replace(hour=18)))
+        Office.objects.filter(pk=self.office.pk).delete()
+        for office in (matin, soir):
+            self.composer((self.entree, self.ave, "", ""), office=office)
+            psaume, acclamation = Moment.objects.get(nom="Psaume"), Moment.objects.get(nom="Acclamation de l'Évangile")
+            programme = Programme.objects.get(office=office)
+            programme.ligne_set.create(ordre=1, moment=psaume, chant=self.ave)
+            programme.ligne_set.create(ordre=2, moment=acclamation, partagee=True)  # la reprise n'empêche pas de regrouper
+        self.entrer(self.maitre)
+        adresse = f"{reverse('maker_publier')}?{urlencode(self.periode())}"
+        [o] = self.client.get(adresse).context["offices"]
+        self.assertEqual(o.groupe, [matin, soir])
+        coche = ",".join(f"{x.pk}:{Programme.objects.get(office=x).version}" for x in o.groupe)
+        self.client.post(adresse, {"p": [coche]})
+        self.assertEqual(Programme.objects.filter(publie=True).count(), 2)
+        Programme.objects.get(office=soir).ligne_set.update(texte="autre")
+        self.assertEqual(len(self.client.get(adresse).context["offices"]), 2)
+        form = self.client.get(reverse("maker_publier")).context["form"]  # sans période : une semaine
+        self.assertEqual(form.cleaned_data["au"] - form.cleaned_data["du"], timedelta(days=6))
 
     def test_agenda_sans_passe(self):
         passe = self.creer_office(-3)
@@ -2842,6 +2988,49 @@ class MakerTests(ProgrammeBase):
         self.assertFalse(Programme.objects.get(office=second).publie)
         self.entrer(self.bob)
         self.assertEqual(self.client.post(adresse, {"p": coches}).status_code, 403)
+
+    def test_publier_du_planning_avec_les_programmes_termines(self):
+        fini, partiel = self.creer_office(5, publie=False), self.creer_office(6, publie=False)
+        self.composer((self.entree, self.ave, "", ""), office=fini)
+        self.composer((self.entree, self.ave, "", ""), (self.envoi, "", "", ""), office=partiel)
+        self.maitre.user_permissions.add(permission("publier_planning"))
+        self.entrer(self.maitre)
+        periode = {"from": localdate().isoformat(), "to": (localdate() + timedelta(days=10)).isoformat()}
+        page = self.client.get(reverse("publier"), periode)
+        self.assertContains(page, '<input type="checkbox" name="programmes" value="1"> Publier aussi 1 programme terminé')
+        self.client.post(reverse("publier"), periode | {"nombre": 2, "programmes": "1"})
+        self.assertEqual(list(Programme.objects.filter(publie=True).values_list("office", flat=True)), [fini.pk])
+        # Office déjà publié, programme resté en brouillon : proposé même sans office à publier, et jamais sans la case.
+        Office.objects.filter(pk=partiel.pk).update(publie=True)
+        Programme.objects.update(publie=False)
+        page = self.client.get(reverse("publier"), periode)
+        self.assertContains(page, "Aucun brouillon à publier")
+        self.assertContains(page, '<input type="checkbox" name="programmes" value="1" required> Publier aussi 1 programme terminé')
+        self.assertContains(self.client.post(reverse("publier"), periode | {"nombre": 0}), "Cochez la case")
+        self.assertFalse(Programme.objects.filter(publie=True).exists())
+        self.assertNotContains(self.client.post(reverse("publier"), periode | {"nombre": 0, "programmes": "1"}, follow=True), "0 office")
+        self.assertEqual(list(Programme.objects.filter(publie=True).values_list("office", flat=True)), [fini.pk])
+        self.assertNotContains(self.client.get(reverse("publier"), periode), 'name="programmes"')
+        Office.objects.filter(pk=partiel.pk).update(publie=False)
+        # Sans le droit de publier un programme : ni case, ni publication même forcée.
+        Programme.objects.update(publie=False)
+        Office.objects.filter(pk=fini.pk).update(publie=False)
+        self.bob.user_permissions.add(permission("publier_planning"), permission("voir_planning"))
+        self.entrer(self.bob)
+        self.assertNotContains(self.client.get(reverse("publier"), periode), 'name="programmes"')
+        self.client.post(reverse("publier"), periode | {"nombre": 1, "programmes": "1"})
+        self.assertFalse(Programme.objects.filter(publie=True).exists())
+
+    def test_partition_reprise_compte_comme_saisie(self):
+        psaume, acclamation = Moment.objects.get(nom="Psaume"), Moment.objects.get(nom="Acclamation de l'Évangile")
+        programme = Programme.objects.create(office=self.office)
+        programme.ligne_set.create(ordre=0, moment=psaume, chant=self.ave)
+        programme.ligne_set.create(ordre=1, moment=acclamation, partagee=True)
+        [o] = etats([Office.objects.get(pk=self.office.pk)])
+        self.assertEqual((o.faits, o.complet, o.statut), (2, True, "fini"))
+        programme.ligne_set.filter(ordre=0).update(chant=None)
+        [o] = etats([Office.objects.get(pk=self.office.pk)])
+        self.assertEqual((o.faits, o.complet), (0, False))
 
     def test_chef_par_sa_fonction(self):
         """Sans le droit « Composer les programmes » : le menu et la sélection du planning y mènent, pour ses offices."""
@@ -2920,6 +3109,12 @@ class LotTests(Base):
         reponse = self.lot("chants_lot", [self.a, self.b], action="supprimer", confirme="1")
         self.assertEqual(list(Chant.objects.all()), [self.a])
         self.assertContains(reponse, "encore utilisé")
+
+    def test_archiver_demande_confirmation(self):
+        self.assertContains(self.lot("chants_lot", [self.a], action="archiver"), 'name="confirme"')
+        self.assertFalse(Chant.objects.filter(archive=True).exists())
+        self.lot("chants_lot", [self.a], action="archiver", confirme="1")
+        self.assertEqual(list(Chant.objects.filter(archive=True)), [self.a])
 
     def test_recueil_personnalise_sans_doublon(self):
         perso = RecueilPersonnalise.objects.create(titre="Lot")

@@ -109,16 +109,19 @@ class ProtocoleTests(AvecMcp):
         self.ana = self.admin("ana@exemple.org")
         self.cle = self.jeton(self.ana)
 
-    def test_invisible_et_inactif_hors_alpha_et_beta(self):
-        self.entrer(self.ana)
-        for version, visible in [(ALPHA, True), ("0.2.0-beta.1", True), ("0.2.0-rc.1", False), (STABLE, False), ("", False)]:
+    def test_present_en_version_stable_pour_les_seuls_administrateurs(self):
+        bob = self.compte("bob@exemple.org", "modifier_instance")
+        cle_bob = self.jeton(bob)
+        for version in (ALPHA, STABLE):
             with self.subTest(version), en_version(version):
-                attendu = 200 if visible else 404
-                self.assertEqual(self.appeler(self.cle, "tools/list").status_code, attendu)
-                self.assertEqual(self.client.get("/mcp").status_code, 405 if visible else 404)
-                self.assertEqual(self.client.get(reverse("reglages_experimental")).status_code, attendu)
-                self.assertEqual(self.client.get(reverse("ressource_mcp")).status_code, attendu)
-                self.assertEqual("Fonctionnalités expérimentales" in self.client.get(reverse("reglages")).content.decode(), visible)
+                self.entrer(self.ana)
+                self.assertEqual(self.appeler(self.cle, "tools/list").status_code, 200)
+                self.assertEqual(self.client.get(reverse("reglages_experimental")).status_code, 200)
+                self.assertContains(self.client.get(reverse("reglages")), reverse("reglages_experimental"))
+                self.entrer(bob)
+                self.assertEqual(self.appeler(cle_bob, "tools/list").status_code, 401)
+                self.assertEqual(self.client.get(reverse("reglages_experimental")).status_code, 403)
+                self.assertNotContains(self.client.get(reverse("reglages")), reverse("reglages_experimental"))
 
     def test_eteint_par_defaut(self):
         champs = {n: Instance._meta.get_field(n).default for n in ("mcp", "mcp_ecriture")}
@@ -526,6 +529,7 @@ class PlanningOutilsTests(AvecMcp, AffectationBase):
         self.assertEqual((second.note, second.besoins()[self.fonction]), ("Salle froide", 2))
         self.refuse_outil("modifier_office", "date", id=premier.pk, date="demain")
         self.refuse_outil("modifier_office", "Clés possibles", id=premier.pk, celebration="jamais")
+        self.refuse_outil("creer_office", "jusqu_au ou occurrences", type=self.messe.pk, date="2100-04-04", heure="09:00", repetition="semaine")
         self.refuse_outil("creer_office", "Fonction inconnue", type=self.messe.pk, date="2100-04-04", heure="09:00", besoins=[{"fonction": 99999, "nombre": 1}])
         self.assertEqual(self.reussi("publier_offices", offices=[premier.pk, self.office.pk]), {"publies": 1})
         self.reussi("annuler_office", id=premier.pk, annule=True, motif="Travaux")
@@ -709,11 +713,12 @@ class ReglagesTests(AvecMcp):
     def test_administrateurs_seuls(self):
         ana = self.entrer(self.compte("ana@exemple.org", "modifier_instance"))
         self.assertEqual(self.client.post(reverse("reglages_experimental"), {"mcp": "on"}).status_code, 403)
-        self.assertNotContains(self.client.get(reverse("reglages")), "Fonctionnalités expérimentales")
+        self.assertNotContains(self.client.get(reverse("reglages")), "Assistants connectés (MCP)")
         ana.is_superuser = True
         ana.save()
         page = self.client.get(reverse("reglages_experimental"))
-        self.assertContains(page, "Non stable et dangereux")
+        self.assertContains(page, "Réservé aux administrateurs : eux seuls")
+        self.assertNotContains(page, "dangereux")
         self.client.post(reverse("reglages_experimental"), {"csrfmiddlewaretoken": "x"})
         self.assertFalse(Instance.objects.get().mcp or Instance.objects.get().mcp_ecriture)
         self.client.post(reverse("reglages_experimental"), {"mcp": "on"})
@@ -781,8 +786,6 @@ class OAuthTests(AvecMcp):
             self.assertEqual(self.client.post("/oauth/token/").status_code, 404)
             self.assertEqual(self.enregistrer().status_code, 404)
 
-        with en_version(STABLE):
-            ferme()
         Instance.objects.update(mcp=False)
         ferme()
 

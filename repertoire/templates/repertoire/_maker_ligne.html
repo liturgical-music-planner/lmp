@@ -2,7 +2,7 @@
 <button type="button" class="maker-moment" data-cibler><b data-nom>{{ ligne.nom_moment|default:_("Sans moment") }}</b>
 <span class="e ok maker-fait"><span aria-hidden="true">✓</span> {% translate "Fait" %}</span><span class="e oui maker-encours"><span aria-hidden="true">●</span> {% translate "En cours" %}</span><span class="e maker-afaire"><span aria-hidden="true">○</span> {% translate "À faire" %}</span>
 <span class="maker-chant">{% if ligne.chant %}{% include "repertoire/_titre.html" with chant=ligne.chant ref=ligne.partition.reference|default:ligne.chant.premiere_reference %} {% endif %}<i data-texte>{{ ligne.texte }}</i></span></button>
-<p class="maker-voisins"><span><span class="cache">{% translate "Avant :" %}</span> <span data-voisin="0"></span></span><span><span class="cache">{% translate "Après :" %}</span> <span data-voisin="1"></span></span></p>
+<p class="maker-voisins"><span>{% translate "Avant :" %} <span data-voisin="0"></span></span><span>{% translate "Après :" %} <span data-voisin="1"></span></span></p>
 <details class="maker-plus"><summary>{% translate "Partition, note et ordre" %}</summary>
 {% include "repertoire/_ligne_moment.html" %}
 {% include "repertoire/_ligne_partition.html" %}

@@ -13,5 +13,5 @@
 {% if vue %}<a class="carte reglages-vue" href="{% url vue.0 %}"><h2>{{ vue.1 }}</h2><p class="doux">{{ vue.2 }}</p></a>{% endif %}
 {% for titre, pages in groupes %}<h2 class="reglages-groupe">{{ titre }}</h2>
 <ul class="themes reglages-themes">{% for nom, titre_carte, description in pages %}<li><a class="carte" href="{% url nom %}"><h3>{{ titre_carte }}</h3><p class="doux">{{ description }}</p></a></li>{% endfor %}</ul>{% endfor %}
-{% if assistant %}<p class="reglages-assistant"><a href="{% url assistant.0 %}">{{ assistant.1 }}</a> <span class="doux">{{ assistant.2 }}</span></p>{% endif %}
+{% if assistant %}<p class="reglages-assistant"><a class="b" href="{% url assistant.0 %}">{{ assistant.1 }}</a> <span class="doux">{{ assistant.2 }}</span></p>{% endif %}
 {% endblock %}

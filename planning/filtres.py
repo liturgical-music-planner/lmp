@@ -21,10 +21,10 @@ class FiltreOffices(AttributionForm):
         label=gettext_lazy("Jours"), required=False, choices=[("", gettext_lazy("Tous")), ("feast", gettext_lazy("Dimanches et fêtes"))]
     )
 
-    def __init__(self, parametres):
-        """Sans période demandée, ou passée : les quatre semaines à venir. Jamais avant aujourd'hui."""
+    def __init__(self, parametres, duree=28):
+        """Sans période demandée, ou passée : les `duree` jours à venir (quatre semaines). Jamais avant aujourd'hui."""
         aujourdhui = localdate()
-        defaut = {"from": aujourdhui.isoformat(), "to": (aujourdhui + timedelta(days=27)).isoformat()}
+        defaut = {"from": aujourdhui.isoformat(), "to": (aujourdhui + timedelta(days=duree - 1)).isoformat()}
         donnees = defaut | parametres.dict()
         if "month" in donnees and "from" not in parametres:
             try:

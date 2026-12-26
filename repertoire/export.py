@@ -7,16 +7,16 @@ objets ont un identifiant propre au zip (« m1 », « t1 », « r1 », « c1 »)
      "moments":  [{"id", "nom", "etiquettes": [nom], "reprend": id de moment ou null}],  # dans l'ordre d'affichage
      "temps":    [{"id", "nom", "saison"}],                                             # saison : `Temps.Saison` ou ""
      "recueils": [{"id", "nom", "sigle", "categorie", "pages", "fichier": "files/….pdf" ou null,
-                   "annexe_de": id de recueil ou null}],
+                   "annexe_de": id de recueil ou null, "couverture": "files/….jpg" ou null}],
      "chants":   [{"id", "titre", "messe", les `Chant.CREDITS`, "cote", "langue", "paroles", "paroles_relevees", "note", "archive",
                    "moments": [id], "temps": [id],
                    "references": [{"recueil": id, "nature", "numero", "premiere", "derniere"}],  # pages : entiers ou null
                    "partitions": [{"libelle", "note", "pages", "fonctions": [nom], "fichier": "files/….pdf" ou null,
-                                   "reference": rang dans "references" ou null}]}]}
+                                   "reference": rang dans "references" ou null, "defaut": booléen}]}]}
 
 Seules les partitions publiées sont exportées. Celle d'un recueil a `reference` et pas de `fichier` : ses pages sont celles de la
 référence, dans le PDF du recueil (joint en entier, seulement s'il sert à un chant exporté). Le recueil dont un autre est l'annexe
-vient aussi. Les images de couverture envoyées ne sont pas exportées.
+vient aussi, comme les images de couverture envoyées.
 """
 
 import json
@@ -57,7 +57,7 @@ def ecrire(sortie, chants):
     with zipfile.ZipFile(sortie, "w") as archive:  # sans compression : les PDF le sont déjà
         nombre = taille = 0
 
-        def joindre(fichier):
+        def joindre(fichier, extension="pdf"):
             nonlocal nombre, taille
             if not fichier:
                 return None
@@ -65,14 +65,14 @@ def ecrire(sortie, chants):
             taille += fichier.size
             if nombre >= NOMBRE_MAX or taille > TAILLE_MAX:  # export.json compte aussi ; arrêt avant d'écrire
                 raise TropGros
-            nom = f"files/{nombre}.pdf"
+            nom = f"files/{nombre}.{extension}"
             archive.write(fichier.path, nom)
             return nom
 
         def recueil(r):
             if r.pk not in recueils:
                 maitre = recueil(r.annexe_de)["id"] if r.annexe_de else None
-                recueils[r.pk] = {"id": f"r{len(recueils) + 1}", "nom": r.nom, "sigle": r.sigle, "categorie": r.categorie, "pages": 0, "fichier": None, "annexe_de": maitre}
+                recueils[r.pk] = {"id": f"r{len(recueils) + 1}", "nom": r.nom, "sigle": r.sigle, "categorie": r.categorie, "pages": 0, "fichier": None, "annexe_de": maitre, "couverture": joindre(r.image, "jpg")}
             return recueils[r.pk]
 
         fiches = []
@@ -100,6 +100,7 @@ def ecrire(sortie, chants):
                         "fonctions": [f.nom for f in p.fonctions.all()],
                         "fichier": joindre(p.fichier),
                         "reference": rangs.get(p.reference_id),
+                        "defaut": p.par_defaut,
                     }
                     for p in c.partition_set.all()
                     if p.etat == Partition.Etat.PUBLIEE

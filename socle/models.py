@@ -366,7 +366,7 @@ class Instance(models.Model):
         default="personne",
         help_text=_("Les personnes concernées ont 14 jours pour l'activer, puis elle devient exigée. Un administrateur doit avoir l'application (l'e-mail peut s'y ajouter) ; les autres, l'un ou l'autre moyen. Les extérieurs ne sont pas concernés."),
     )
-    # Fonctionnalités expérimentales (`assistants`) : lire `mcp_actif`, jamais `mcp` seul.
+    # Connecteur pour assistants (`assistants`), réservé aux administrateurs.
     mcp = models.BooleanField(
         _("activer le connecteur pour assistants (MCP)"),
         default=False,
@@ -604,12 +604,6 @@ class Instance(models.Model):
 
     def __str__(self):
         return self.nom
-
-    @property
-    def mcp_actif(self):
-        from .versions import experimental
-
-        return self.mcp and experimental()
 
     @property
     def intitule(self):
