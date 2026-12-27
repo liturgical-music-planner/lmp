@@ -3793,6 +3793,7 @@ class SauvegardeTests(TransactionTestCase):
             demandes.append(demande)
             nom = demande.full_url.rsplit("/", 1)[-1]
             if demande.method == "PUT":
+                self.assertEqual(demande.get_header("Content-type"), "application/octet-stream")
                 distant[nom] = demande.data.read()
             elif demande.method == "MOVE":
                 distant[demande.get_header("Destination").rsplit("/", 1)[-1]] = distant.pop(nom)

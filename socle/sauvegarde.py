@@ -224,7 +224,8 @@ class WebDAV:
         partiel = f"{nom}.partiel"
         try:
             with open(chemin, "rb") as source:
-                self._demande("PUT", partiel, source, Content_Length=str(os.path.getsize(chemin))).close()
+                # Sans type, urllib annonce un formulaire : Nextcloud charge alors tout le fichier en mémoire (HTTP 500).
+                self._demande("PUT", partiel, source, Content_Type="application/octet-stream", Content_Length=str(os.path.getsize(chemin))).close()
             self._demande("MOVE", partiel, Destination=self.url + quote(nom), Overwrite="T").close()
         except OSError:
             with suppress(OSError):
