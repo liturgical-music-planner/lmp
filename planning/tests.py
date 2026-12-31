@@ -1882,7 +1882,7 @@ class AbsenceMotifTests(AffectationBase):
         return Absence.objects.create(personne=self.ana, debut=debut, fin=debut + timedelta(days=1), etat=Absence.Etat.VALIDEE, **champs)
 
     def test_motif_lisible_seulement_par_qui_valide(self):
-        self.absence(now() + timedelta(days=5), motif="Rendez-vous médical")
+        self.absence(now(), motif="Rendez-vous médical")  # mois en cours : « dans 5 jours » échouait en fin de mois
         lecteur = self.compte("lect@exemple.org", "voir_absences")
         for adresse in ("absences", "absences_planning"):
             self.entrer(self.responsable)
